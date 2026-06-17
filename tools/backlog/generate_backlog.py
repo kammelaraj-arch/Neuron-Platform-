@@ -175,19 +175,24 @@ BACKLOG = [
 
 INFRA_SERVERS = [
     # (Name, Environment, Provider, Location, IPv4, OS, RAM_GB, Storage_GB, Domains, Status, Notes)
-    ("ShitalEco Server01", "Production", "Vultr", "London, UK", "192.248.147.205",
+    ("ShitalEco Server01", "Shared Dev", "Vultr", "London, UK", "192.248.147.205",
      "Ubuntu 22.04 x64", 2, 55,
-     "shitaleco.com (existing); anvaya.one (pending DNS)",
-     "Active", "Shared server. Upgrade to 4-8 GB RAM before adding Neo4j + NestJS."),
+     "shitaleco.com; anvaya.one (pending DNS)",
+     "Active",
+     "Shared server (dev/staging). Nginx reverse-proxy routes by domain: "
+     "shitaleco.com -> existing app; anvaya.one -> localhost:3000 (Next.js). "
+     "Migrate Anvaya to dedicated India-region server before production launch."),
 ]
 
 INFRA_DOMAINS = [
-    # (Domain, Type, Target/IP, Provider, Registered, Expiry, Status, Notes)
+    # (Domain, Type, Target/IP, Registrar, Registered, Expiry, Status, Notes)
     ("anvaya.one", "A", "192.248.147.205", "TBC", "TBC", "TBC",
      "Pending — DNS not yet pointed",
-     "Point A record @ and www to 192.248.147.205 (ShitalEco Server01). Add Nginx vhost + certbot SSL."),
+     "Add A record @ + www -> 192.248.147.205. "
+     "Nginx vhost reverse-proxies to localhost:3000 (Anvaya Next.js). "
+     "certbot SSL: certbot --nginx -d anvaya.one -d www.anvaya.one"),
     ("shitaleco.com", "A", "192.248.147.205", "TBC", "TBC", "TBC",
-     "Active", "Existing site on ShitalEco Server01."),
+     "Active", "Existing site on ShitalEco Server01. Not affected by Anvaya addition."),
 ]
 
 MILESTONES = [
