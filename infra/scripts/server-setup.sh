@@ -18,8 +18,13 @@ apt-get install -y curl git unzip build-essential nginx certbot python3-certbot-
 
 # ---- Node.js 20 via NodeSource ----
 echo "==> Installing Node.js 20"
-curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-apt-get install -y nodejs
+if ! node -v 2>/dev/null | grep -q '^v20'; then
+  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+  # Some hosts carry Ubuntu's libnode-dev (Node 12), which ships
+  # /usr/include/node/common.gypi and collides with NodeSource's nodejs package.
+  # Force-overwrite the colliding header (harmless) so the install completes.
+  apt-get install -y nodejs -o Dpkg::Options::="--force-overwrite"
+fi
 
 # ---- pnpm ----
 echo "==> Installing pnpm 9"
