@@ -1,0 +1,64 @@
+name: Inspect Shital nginx (read-only)
+
+# READ-ONLY discovery of the ShitalEco Docker nginx + certbot wiring, so the
+# anvaya.one vhost can be added as a pure add-only file in the right place with a
+# working TLS path — WITHOUT modifying any Shital config. Commits findings to
+# deploy-diag/shital-nginx.txt (the only readback channel that works for the
+# maintainer: Actions log bodies + issues are unreachable). Touches NOTHING on the
+# server — only `docker inspect` / `cat` / `ls`.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/inspect-shital-nginx.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: SSH read-only inspect → commit
+        env:
+          DPW: ${{ secrets.DEPLOY_PASSWORD }}
+          DUSER: ${{ secrets.DEPLOY_USER }}
+          DHOST: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+        run: |
+          set +e
+          sudo apt-get update -qq && sudo apt-get install -y sshpass -qq
+          REMOTE='
+            NGINX=shitaleco-nginx-1
+            echo "### nginx container mounts ###"
+            sudo docker inspect "$NGINX" --format "{{json .Mounts}}" | python3 -m json.tool 2>/dev/null
+            echo; echo "### compose project dir + config files (labels) ###"
+            sudo docker inspect "$NGINX" --format "workdir={{ index .Config.Labels \"com.docker.compose.project.working_dir\" }}" 2>&1
+            sudo docker inspect "$NGINX" --format "configfiles={{ index .Config.Labels \"com.docker.compose.project.config_files\" }}" 2>&1
+            echo; echo "### container nginx.conf include lines ###"
+            sudo docker exec "$NGINX" sh -c "grep -nE \"include|conf.d|sites-enabled|server_name\" /etc/nginx/nginx.conf 2>&1"
+            echo; echo "### container /etc/nginx/conf.d listing ###"
+            sudo docker exec "$NGINX" sh -c "ls -la /etc/nginx/conf.d/ 2>&1; ls -la /etc/nginx/sites-enabled/ 2>&1"
+            echo; echo "### one Shital vhost (server_name + ssl_certificate lines only) ###"
+            sudo docker exec "$NGINX" sh -c "grep -rnE \"server_name|ssl_certificate|listen|proxy_pass|root\" /etc/nginx/conf.d/ 2>/dev/null | head -60"
+            echo; echo "### where certs live in container ###"
+            sudo docker exec "$NGINX" sh -c "ls -la /etc/letsencrypt/live/ 2>&1; ls -la /etc/nginx/ssl/ 2>&1; ls -la /etc/nginx/certs/ 2>&1"
+            echo; echo "### certbot container mounts ###"
+            sudo docker inspect shitaleco-certbot-1 --format "{{json .Mounts}}" 2>&1 | python3 -m json.tool 2>/dev/null
+            echo; echo "### docker network + host-gateway for nginx container ###"
+            sudo docker inspect "$NGINX" --format "networks={{range \$k,\$v := .NetworkSettings.Networks}}{{\$k}}({{\$v.Gateway}}) {{end}}" 2>&1
+            echo "host docker0:"; ip -4 addr show docker0 2>/dev/null | grep inet
+          '
+          DIAG=$(sshpass -p "$DPW" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=25 "$DUSER@$DHOST" "$REMOTE" 2>&1)
+          echo "$DIAG"
+          mkdir -p deploy-diag
+          { echo "inspect run ${GITHUB_RUN_ID} @ $(date -u +%FT%TZ)"; echo; printf '%s\n' "$DIAG"; } > deploy-diag/shital-nginx.txt
+          git config user.name  "anvaya-deploy-diag"
+          git config user.email "deploy-diag@anvaya.one"
+          git add -f deploy-diag/shital-nginx.txt
+          git commit -m "deploy-diag: shital nginx inspection (run ${GITHUB_RUN_ID}) [skip ci]" || true
+          git fetch origin main
+          git rebase origin/main || git rebase --abort
+          git push origin HEAD:main || echo "inspect push failed"
