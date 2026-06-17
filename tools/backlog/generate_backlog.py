@@ -268,12 +268,14 @@ CATALOG = [
 
     # ---- Anvaya domain entities to model (update as catalog is processed) ----
     ("ENT-001", "Domain entity", "Person (golden record / Digital DNA reference)",
-     "Anvaya domain", "DOM-001", "Not started", "",
-     "Cross-circle identity; name changes = versioned attributes, not new person."),
+     "Anvaya domain", "domain/src/family/versioned-attribute.ts", "Modeled", "5 unit",
+     "Cross-circle identity; name changes = versioned attributes (current/historic), not new person."),
     ("ENT-002", "Domain entity", "Family / Circle",
-     "Anvaya domain", "DOM-002", "Not started", "", "Family = Circle{circleType:family}."),
-    ("ENT-003", "Domain entity", "Relationship & Role",
-     "Anvaya domain", "DOM-003", "Not started", "", "Typed, temporal (validFrom/validTo)."),
+     "Anvaya domain", "contracts/src/types/circle.ts + fixtures/family.fixture.ts", "Modeled", "fixture",
+     "Family = Circle{circleType:family}; Membership(role,scope,since)."),
+    ("ENT-003", "Domain entity", "Relationship & Role (typed, temporal)",
+     "Anvaya domain", "contracts/src/types/relationship.ts + domain/src/family/temporal.ts", "Tested", "9 unit",
+     "RelationshipType vocabulary; edges carry validFrom/validTo; symmetric vs directed inverses."),
     ("ENT-004", "Domain entity", "Contact point & Address",
      "Anvaya domain", "DOM-004", "Not started", "", ""),
     ("ENT-005", "Domain entity", "Document & evidence link",
@@ -285,9 +287,29 @@ CATALOG = [
     ("ENT-008", "Domain entity", "Financial account / Asset / Organization",
      "Anvaya domain", "DOM-007/008/009", "Not started", "", ""),
     ("ENT-009", "Domain entity", "Life event & timeline",
-     "Anvaya domain", "DOM-014", "Not started", "", "Birth/marriage/house/job/retirement."),
+     "Anvaya domain", "domain/src/family/temporal.ts", "Modeled", "9 unit",
+     "Marriage opens a spouse_of edge (validFrom); divorce/death closes it (validTo); resolveSpouseAsOf. Birth/house/job/retirement to follow."),
     ("ENT-010", "Domain entity", "Media & album",
      "Anvaya domain", "DOM-013", "Not started", "", ""),
+
+    # ---- Family domain helpers (@anvaya/domain) — before/after marriage ----
+    ("FAM-001", "Domain logic", "Temporal relationship helpers",
+     "—", "domain/src/family/temporal.ts", "Tested", "9 unit",
+     "isActiveAsOf, openRelationship, closeRelationship, activeRelationships, resolveSpouseAsOf, otherEnd, isSymmetric."),
+    ("FAM-002", "Domain logic", "Versioned attribute (name change on marriage)",
+     "—", "domain/src/family/versioned-attribute.ts", "Tested", "5 unit",
+     "applyChange retires current->historic and sets new current; provenance (marriage cert); never duplicates Person."),
+    ("FAM-003", "Catalog vocab", "RelationshipType + MaritalStatus enums",
+     "—", "contracts/src/types/relationship.ts", "Tested", "typecheck+unit",
+     "spouse_of/partner_of/parent_of/child_of/guardian_of/ward_of/sibling_of/member_of/owns; symmetric + inverse maps."),
+
+    # ---- Secrets / API-key management (@anvaya/domain + contracts) ----
+    ("SEC-001", "Security contract", "ApiKey + SecretRef + scopes/status",
+     "docs/security-secrets-management.md", "contracts/src/types/secrets.ts", "Modeled", "typecheck",
+     "No plaintext field (hashedSecret only); least-privilege scopes; region-bound; SecretRef = handle, not value."),
+    ("SEC-002", "Security logic", "API-key crypto + lifecycle primitives",
+     "—", "domain/src/secrets/api-key.ts", "Tested", "13 unit",
+     "generateApiKey (CSPRNG, shown once), sha256 salted hash, timing-safe verify, scope checks, rotate/revoke state machine."),
 ]
 
 MILESTONES = [
