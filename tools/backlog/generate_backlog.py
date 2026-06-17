@@ -173,6 +173,23 @@ BACKLOG = [
     ("GOV-004", "Governance/Security", "M2 Platform", "Country-specific compliance", "US (state laws/CCPA), India (DPDP Act 2023), UK-GDPR; data residency, retention per jurisdiction.", "P1", "Not started", "OF-009,OF-011", "US/India/UK"),
 ]
 
+INFRA_SERVERS = [
+    # (Name, Environment, Provider, Location, IPv4, OS, RAM_GB, Storage_GB, Domains, Status, Notes)
+    ("ShitalEco Server01", "Production", "Vultr", "London, UK", "192.248.147.205",
+     "Ubuntu 22.04 x64", 2, 55,
+     "shitaleco.com (existing); anvaya.one (pending DNS)",
+     "Active", "Shared server. Upgrade to 4-8 GB RAM before adding Neo4j + NestJS."),
+]
+
+INFRA_DOMAINS = [
+    # (Domain, Type, Target/IP, Provider, Registered, Expiry, Status, Notes)
+    ("anvaya.one", "A", "192.248.147.205", "TBC", "TBC", "TBC",
+     "Pending — DNS not yet pointed",
+     "Point A record @ and www to 192.248.147.205 (ShitalEco Server01). Add Nginx vhost + certbot SSL."),
+    ("shitaleco.com", "A", "192.248.147.205", "TBC", "TBC", "TBC",
+     "Active", "Existing site on ShitalEco Server01."),
+]
+
 MILESTONES = [
     ("M1 Control Library", "In progress", "Standard reusable, metadata-driven UI control library (current focus)."),
     ("M2 Platform", "Not started", "OneFabric platform + NestJS/Neo4j backend foundation, command pipeline, security/encryption."),
@@ -270,6 +287,64 @@ def build():
     ms.add_data_validation(dv_ms)
     dv_ms.add(f"B2:B{ms.max_row}")
 
+    # --- Infrastructure sheet ---
+    infra = wb.create_sheet("Infrastructure")
+
+    # Servers sub-table
+    server_header = ["Name", "Environment", "Provider", "Location", "IPv4",
+                     "OS", "RAM (GB)", "Storage (GB)", "Domains", "Status", "Notes"]
+    infra.append(server_header)
+    for row in INFRA_SERVERS:
+        infra.append(list(row))
+
+    # blank separator + domain sub-header
+    infra.append([])
+    domain_header = ["Domain", "Type", "Target / IP", "Registrar", "Registered",
+                     "Expiry", "Status", "Notes"]
+    infra.append(domain_header)
+    for row in INFRA_DOMAINS:
+        infra.append(list(row))
+
+    # style headers (row 1 = servers header, row after gap = domains header)
+    style_header(infra, len(server_header))
+    domain_header_row = len(INFRA_SERVERS) + 3  # 1 header + N servers + 1 blank + 1 domain header
+    for c in range(1, len(domain_header) + 1):
+        cell = infra.cell(row=domain_header_row, column=c)
+        cell.fill = HEADER_FILL
+        cell.font = HEADER_FONT
+        cell.alignment = Alignment(vertical="center", horizontal="left")
+        cell.border = BORDER
+
+    # borders + wrap on all data rows
+    for r in range(2, infra.max_row + 1):
+        for c in range(1, max(len(server_header), len(domain_header)) + 1):
+            cell = infra.cell(row=r, column=c)
+            if cell.value is not None:
+                cell.alignment = WRAP
+                cell.border = BORDER
+
+    # Status dropdown on server rows (col J = 10) and domain rows (col G = 7)
+    infra_statuses = ["Active", "Pending", "Planned", "Decommissioned"]
+    dv_infra_s = DataValidation(type="list",
+                                formula1='"%s"' % ",".join(infra_statuses),
+                                allow_blank=False)
+    dv_infra_d = DataValidation(type="list",
+                                formula1='"%s"' % ",".join(infra_statuses),
+                                allow_blank=False)
+    infra.add_data_validation(dv_infra_s)
+    infra.add_data_validation(dv_infra_d)
+    if INFRA_SERVERS:
+        dv_infra_s.add(f"J2:J{1 + len(INFRA_SERVERS)}")
+    if INFRA_DOMAINS:
+        d_start = domain_header_row + 1
+        d_end = domain_header_row + len(INFRA_DOMAINS)
+        dv_infra_d.add(f"G{d_start}:G{d_end}")
+
+    # column widths
+    infra_widths = [22, 13, 10, 14, 17, 20, 9, 12, 38, 12, 50]
+    for i, w in enumerate(infra_widths, start=1):
+        infra.column_dimensions[get_column_letter(i)].width = w
+
     # --- Legend sheet ---
     lg = wb.create_sheet("Legend")
     lg.append(["Field", "Values / Meaning"])
@@ -279,6 +354,7 @@ def build():
         ("Area", " | ".join(AREAS)),
         ("Rule", "Programme metadata only (tasks/features). No product business data in this file."),
         ("Update", "Edit Status/Priority via dropdowns in the Backlog/Milestones sheets. Add tasks to the seed in tools/backlog/generate_backlog.py."),
+        ("Infrastructure", "Servers table (top) + Domains table (below blank row). Add new servers/domains to INFRA_SERVERS / INFRA_DOMAINS in generate_backlog.py and re-run."),
     ]
     for row in legend_rows:
         lg.append(list(row))
