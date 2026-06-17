@@ -1,0 +1,17 @@
+version: '3.9'
+
+services:
+  web-dev:
+    build:
+      context: ../../
+      dockerfile: infra/docker/Dockerfile.dev
+    image: anvaya-web-dev:latest
+    container_name: anvaya-web-dev
+    ports:
+      - '3001:3001'
+    volumes:
+      - ../../apps/web/src:/app/apps/web/src:ro
+      - ../../apps/web/public:/app/apps/web/public:ro
+      - ../../apps/web/next.config.ts:/app/apps/web/next.config.ts:ro
+    environment:
+      - NODE_ENV=development
