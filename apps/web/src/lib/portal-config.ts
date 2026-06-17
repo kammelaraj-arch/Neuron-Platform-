@@ -68,6 +68,24 @@ export const PORTAL_BLOCKS: PortalBlock[] = [
     status: 'coming-soon',
     icon: 'M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
   },
+  {
+    id: 'catalogue',
+    category: 'platform',
+    title: 'OneFabric Catalogue',
+    description: 'Browse the live catalog meta-model (entities, fields, governance, security)',
+    href: '/catalogue',
+    status: 'live',
+    icon: 'M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4',
+  },
+  {
+    id: 'control-library',
+    category: 'platform',
+    title: 'Control Library',
+    description: 'Live gallery of the security-aware UI control library',
+    href: '/library',
+    status: 'live',
+    icon: 'M4 5a1 1 0 011-1h14a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h6a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM16 14h3a1 1 0 011 1v4a1 1 0 01-1 1h-3a1 1 0 01-1-1v-4a1 1 0 011-1z',
+  },
   // Ops
   {
     id: 'sysops',

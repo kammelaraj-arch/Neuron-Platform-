@@ -35,6 +35,18 @@ importers:
 
   apps/web:
     dependencies:
+      '@anvaya/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@anvaya/design-tokens':
+        specifier: workspace:*
+        version: link:../../packages/design-tokens
+      '@anvaya/ui-core':
+        specifier: workspace:*
+        version: link:../../packages/ui-core
+      '@anvaya/ui-web':
+        specifier: workspace:*
+        version: link:../../packages/ui-web
       next:
         specifier: ^15.0.0
         version: 15.5.19(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
