@@ -18,10 +18,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    # The failure-diagnostic step commits deploy-diag/latest.txt back to main;
-    # ignore that path so it can't retrigger the workflow (would loop on failure).
-    paths-ignore:
-      - 'deploy-diag/**'
 
 concurrency:
   group: deploy-anvaya
@@ -31,8 +27,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      issues: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -109,32 +104,3 @@ jobs:
             $SUDO env CERTBOT_EMAIL="${CERTBOT_EMAIL:-}" bash /var/www/anvaya/infra/scripts/deploy-anvaya.sh
         env:
           CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
-
-      # On any failure, SSH from the runner, capture the nginx -t error + conf.d
-      # listing + error.log, and COMMIT it to deploy-diag/latest.txt on main. The
-      # maintainer's tooling can read repo CONTENTS via the API, but not Actions log
-      # bodies (blob host is egress-blocked) nor issues (PAT scope). Pushing with the
-      # checkout's persisted credentials is more reliable than `gh api` here.
-      - name: Capture server topology → commit
-        if: ${{ always() }}
-        env:
-          DPW: ${{ secrets.DEPLOY_PASSWORD }}
-          DUSER: ${{ secrets.DEPLOY_USER }}
-          DHOST: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
-        run: |
-          set +e
-          sudo apt-get update -qq && sudo apt-get install -y sshpass -qq
-          DIAG=$(sshpass -p "$DPW" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=20 "$DUSER@$DHOST" \
-            'echo "### who owns :80/:443 ###"; { sudo ss -tlnp 2>/dev/null || sudo netstat -tlnp 2>/dev/null; } | grep -E ":80 |:443 "; echo; echo "### docker ps ###"; sudo docker ps --format "{{.Names}} | {{.Image}} | {{.Ports}}" 2>&1 | head -30; echo; echo "### nginx active? ###"; systemctl is-active nginx 2>&1; echo; echo "### nginx -t ###"; sudo nginx -t 2>&1; echo; echo "### conf.d (anvaya-*) ###"; ls -1 /etc/nginx/conf.d/ 2>&1; echo; echo "### error.log tail ###"; sudo tail -n 12 /var/log/nginx/error.log 2>&1' 2>&1)
-          echo "$DIAG"
-          mkdir -p deploy-diag
-          { echo "run ${GITHUB_RUN_ID} @ $(date -u +%FT%TZ)"; echo; printf '%s\n' "$DIAG"; } > deploy-diag/latest.txt
-          git config user.name  "anvaya-deploy-diag"
-          git config user.email "deploy-diag@anvaya.one"
-          git add -f deploy-diag/latest.txt
-          git commit -m "deploy-diag: nginx -t output (run ${GITHUB_RUN_ID}) [skip ci]" || true
-          # Rebase onto the latest main in case it moved, then push (paths-ignore
-          # keeps this commit from retriggering the deploy workflow).
-          git fetch origin main
-          git rebase origin/main || git rebase --abort
-          git push origin HEAD:main || echo "diag push failed"
