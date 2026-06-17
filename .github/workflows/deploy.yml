@@ -89,7 +89,12 @@ jobs:
             $SUDO rm -f /tmp/deploy-pkg.tgz
             $SUDO test -f /var/www/anvaya/apps/web/server.js && echo "server.js present"
 
-      - name: 2) Provision (node/nginx/pm2 + vhosts)
+      # Single add-only deploy: runs the app on the host (PM2 -> 172.17.0.1:3000)
+      # and adds ONE anvaya.one vhost into ShitalEco's nginx conf.d, reloading the
+      # container's nginx gated by `nginx -t`. Never edits any Shital config; a bad
+      # anvaya.conf is rolled back so Shital keeps serving. Does its own health
+      # check, cert issuance (via the certbot container) and route verification.
+      - name: 2) Deploy into Shital nginx (add-only) + TLS
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
@@ -97,75 +102,11 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           password: ${{ secrets.DEPLOY_PASSWORD }}
           command_timeout: "15m"
-          script: |
-            set -euo pipefail
-            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
-            $SUDO bash /var/www/anvaya/infra/scripts/server-setup.sh
-
-      - name: 3) Start app (PM2 on 127.0.0.1:3000)
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          password: ${{ secrets.DEPLOY_PASSWORD }}
-          script: |
-            set -euo pipefail
-            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
-            cd /var/www/anvaya
-            $SUDO pm2 reload anvaya-web --update-env 2>/dev/null \
-              || $SUDO pm2 start infra/pm2/ecosystem.config.cjs
-            $SUDO pm2 save || true
-            $SUDO pm2 list
-
-      - name: 4) Health check (:3000/api/health)
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          password: ${{ secrets.DEPLOY_PASSWORD }}
-          script: |
-            set -uo pipefail
-            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
-            for i in $(seq 1 10); do
-              code=$(curl -s -o /dev/null -w "%{http_code}" -m 5 http://127.0.0.1:3000/api/health || echo 000)
-              [ "$code" = "200" ] && { echo "healthy"; exit 0; }
-              sleep 3
-            done
-            echo "NOT healthy; pm2 logs:"; $SUDO pm2 logs anvaya-web --lines 40 --nostream || true
-            exit 1
-
-      - name: 'verify: anvaya.one routed to :3000 in running nginx'
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          password: ${{ secrets.DEPLOY_PASSWORD }}
-          script: |
-            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
-            # Confirm our server block is actually LOADED and proxies to the app.
-            $SUDO nginx -T 2>/dev/null | grep -A40 'server_name anvaya.one' | grep -q '127.0.0.1:3000'
-
-      - name: 5) TLS (Let's Encrypt) — non-fatal
-        if: ${{ always() }}
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          password: ${{ secrets.DEPLOY_PASSWORD }}
           envs: CERTBOT_EMAIL
           script: |
+            set -euo pipefail
             SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
-            if [ -n "${CERTBOT_EMAIL:-}" ]; then
-              $SUDO certbot --nginx --non-interactive --agree-tos -m "$CERTBOT_EMAIL" \
-                --redirect --keep-until-expiring -d anvaya.one -d www.anvaya.one \
-                || echo "certbot skipped/failed (check DNS)"
-            else
-              echo "no CERTBOT_EMAIL — skipping TLS"
-            fi
+            $SUDO env CERTBOT_EMAIL="${CERTBOT_EMAIL:-}" bash /var/www/anvaya/infra/scripts/deploy-anvaya.sh
         env:
           CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
 
