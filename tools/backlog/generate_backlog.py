@@ -25,6 +25,8 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "..", "docs", "anvaya-backlo
 
 STATUSES = ["Not started", "In progress", "Done", "Blocked"]
 PRIORITIES = ["P0", "P1", "P2", "P3"]
+# Catalog-processing lifecycle (richer than backlog status).
+CATALOG_STATUSES = ["Not started", "In progress", "Modeled", "Tested", "Done", "Deferred", "N/A"]
 AREAS = [
     "Control Library", "OneFabric", "Anvaya Domain", "Backend Platform",
     "Digital Brain", "UI/UX", "Connectors", "Governance/Security",
@@ -195,6 +197,85 @@ INFRA_DOMAINS = [
      "Active", "Existing site on ShitalEco Server01. Not affected by Anvaya addition."),
 ]
 
+# Catalog processing tracker: (Catalog ID, Type, Item, Origin / Source, Maps To, Status, Tests, Notes)
+# Tracks how the OneFabric catalog is processed/modelled and where each piece lives.
+# Update Status as items move through Not started -> Modeled -> Tested -> Done.
+CATALOG = [
+    # ---- Source databases processed (structure reused; NO business data imported) ----
+    ("SRC-001", "Source DB", "OneOrg.db (data dictionary)",
+     "Uploaded SQLite", "packages/contracts/src/types/catalog.ts", "Done", "typecheck",
+     "Organisation->Application->Entity->EntityField + Relationship + Regex. Structure reused as the OneFabric catalog spine."),
+    ("SRC-002", "Source DB", "org_platform20.db (full metadata platform)",
+     "Uploaded SQLite", "catalog/catalog-presentation/access-control/audit", "Done", "typecheck",
+     "16 sys_* tables: catalog + forms/controls/menu + RBAC + audit_log. Mapped into 4 contract layers."),
+    ("SRC-003", "Source DB", "OneOrgConfigDBv1.db (cooking-device telemetry)",
+     "Uploaded SQLite", "—", "Deferred", "",
+     "Runtime device data, not catalog structure. Example of a source OneFabric would CATALOG (not copy) later."),
+    ("SRC-004", "Source DB", "org_system.db",
+     "Uploaded SQLite", "—", "N/A", "",
+     "Empty (0 bytes). No action."),
+
+    # ---- OneFabric catalog meta-model layers (built) ----
+    ("MM-001", "Meta-model", "Catalog spine (Organisation/DataSource/Entity/Field)",
+     "OneOrg.db", "contracts/src/types/catalog.ts", "Done", "typecheck",
+     "DataSourceKind, CatalogEntity, CatalogField, CatalogRecordBase, LifecycleStatus, RegionCode."),
+    ("MM-002", "Meta-model", "Field governance (criticality, DQ, search, classification)",
+     "org_platform20.db", "contracts/src/types/catalog.ts", "Done", "typecheck",
+     "Criticality, DataQualityCheck, FieldSearchBehavior; is_secure/is_public collapse into Classification."),
+    ("MM-003", "Meta-model", "Relationships + temporal validity",
+     "OneOrg/org_platform20", "contracts/src/types/catalog.ts", "Done", "typecheck",
+     "CatalogRelationship + cardinality + validFrom/validTo (life events: marriage/divorce)."),
+    ("MM-004", "Meta-model", "Validation pattern registry (jurisdiction-aware)",
+     "org_platform20 sys_regex", "contracts/src/types/catalog.ts", "Done", "typecheck",
+     "ValidationPattern; one registry holds US SSN / UK NI / India PAN."),
+    ("PR-001", "Presentation", "Forms / FormFields / Controls / Menu",
+     "org_platform20", "contracts/src/types/catalog-presentation.ts", "Done", "typecheck",
+     "FormDefinition, FormFieldDefinition, ControlDefinition, MenuItem — metadata-renderer input model."),
+    ("AC-001", "Access control", "RBAC: Role / Function / Grants / User / UserRole",
+     "org_platform20", "contracts/src/types/access-control.ts", "Done", "typecheck",
+     "Server-authority. UserAccount holds NO secret material (auth is server-side)."),
+    ("AU-001", "Audit", "Hash-chained AuditLogEntry",
+     "org_platform20 audit_log", "contracts/src/types/audit.ts", "Done", "typecheck",
+     "Append-only, prev/entry hash; stores snapshot HASHES, never plaintext."),
+    ("API-001", "Typed API", "FabricApi (query/command, governance built in)",
+     "Design", "contracts/src/types/fabric-api.ts", "Done", "typecheck",
+     "Results are permission-resolved ControlContracts; per-entity types catalog-generated."),
+
+    # ---- Rendering chain (catalog -> screen) ----
+    ("REN-001", "Renderer", "resolveControl (CatalogField -> ControlContract)",
+     "—", "metadata-renderer/src/resolve/resolve-control.ts", "Tested", "unit+integration",
+     "Projects field + injected server PermissionDecision; never decides permissions."),
+    ("REN-002", "Renderer", "buildFormModel + MetadataForm/MetadataField",
+     "—", "metadata-renderer/src/...", "Tested", "4 integration tests",
+     "Ordered/grouped, permission-aware; routes sensitive fields to SensitivityField."),
+    ("REN-003", "Renderer", "Flagship SensitivityField family",
+     "—", "ui-web/src/sensitivity/*", "Tested", "5 tests + axe",
+     "Tiered reveal (standard/sensitive/restricted); audit on every attempt."),
+
+    # ---- Anvaya domain entities to model (update as catalog is processed) ----
+    ("ENT-001", "Domain entity", "Person (golden record / Digital DNA reference)",
+     "Anvaya domain", "DOM-001", "Not started", "",
+     "Cross-circle identity; name changes = versioned attributes, not new person."),
+    ("ENT-002", "Domain entity", "Family / Circle",
+     "Anvaya domain", "DOM-002", "Not started", "", "Family = Circle{circleType:family}."),
+    ("ENT-003", "Domain entity", "Relationship & Role",
+     "Anvaya domain", "DOM-003", "Not started", "", "Typed, temporal (validFrom/validTo)."),
+    ("ENT-004", "Domain entity", "Contact point & Address",
+     "Anvaya domain", "DOM-004", "Not started", "", ""),
+    ("ENT-005", "Domain entity", "Document & evidence link",
+     "Anvaya domain", "DOM-005", "Not started", "", "Documents are evidence."),
+    ("ENT-006", "Domain entity", "Fact (Information Registry)",
+     "Anvaya domain", "DOM-006", "Not started", "", "The product: structured facts."),
+    ("ENT-007", "Domain entity", "Share / SharedItem / Consent",
+     "Anvaya domain", "DOM-010", "Not started", "", "Masking/redaction/expiry/revoke."),
+    ("ENT-008", "Domain entity", "Financial account / Asset / Organization",
+     "Anvaya domain", "DOM-007/008/009", "Not started", "", ""),
+    ("ENT-009", "Domain entity", "Life event & timeline",
+     "Anvaya domain", "DOM-014", "Not started", "", "Birth/marriage/house/job/retirement."),
+    ("ENT-010", "Domain entity", "Media & album",
+     "Anvaya domain", "DOM-013", "Not started", "", ""),
+]
+
 MILESTONES = [
     ("M1 Control Library", "In progress", "Standard reusable, metadata-driven UI control library (current focus)."),
     ("M2 Platform", "Not started", "OneFabric platform + NestJS/Neo4j backend foundation, command pipeline, security/encryption."),
@@ -219,6 +300,15 @@ STATUS_FILLS = {
     "In progress": PatternFill("solid", fgColor="FFF2CC"),
     "Done": PatternFill("solid", fgColor="D9EAD3"),
     "Blocked": PatternFill("solid", fgColor="F4CCCC"),
+}
+CATALOG_STATUS_FILLS = {
+    "Not started": PatternFill("solid", fgColor="ECECEC"),
+    "In progress": PatternFill("solid", fgColor="FFF2CC"),
+    "Modeled": PatternFill("solid", fgColor="DDEBF7"),
+    "Tested": PatternFill("solid", fgColor="CFE2F3"),
+    "Done": PatternFill("solid", fgColor="D9EAD3"),
+    "Deferred": PatternFill("solid", fgColor="FCE5CD"),
+    "N/A": PatternFill("solid", fgColor="F3F3F3"),
 }
 THIN = Side(style="thin", color="CCCCCC")
 BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
@@ -350,6 +440,33 @@ def build():
     for i, w in enumerate(infra_widths, start=1):
         infra.column_dimensions[get_column_letter(i)].width = w
 
+    # --- Catalog sheet (OneFabric catalog processing tracker) ---
+    cat = wb.create_sheet("Catalog")
+    ccols = ["Catalog ID", "Type", "Item", "Origin / Source", "Maps To",
+             "Status", "Tests", "Notes"]
+    cat.append(ccols)
+    for row in CATALOG:
+        cat.append(list(row))
+    style_header(cat, len(ccols))
+    cat_widths = [11, 15, 42, 22, 40, 13, 16, 60]
+    for i, w in enumerate(cat_widths, start=1):
+        cat.column_dimensions[get_column_letter(i)].width = w
+    for r in range(2, cat.max_row + 1):
+        for c in range(1, len(ccols) + 1):
+            cell = cat.cell(row=r, column=c)
+            cell.alignment = WRAP
+            cell.border = BORDER
+        st = cat.cell(row=r, column=6).value  # Status = col F/6
+        if st in CATALOG_STATUS_FILLS:
+            cat.cell(row=r, column=6).fill = CATALOG_STATUS_FILLS[st]
+    cn = cat.max_row
+    dv_cat = DataValidation(type="list",
+                            formula1='"%s"' % ",".join(CATALOG_STATUSES),
+                            allow_blank=False)
+    cat.add_data_validation(dv_cat)
+    dv_cat.add(f"F2:F{cn}")
+    cat.auto_filter.ref = f"A1:{get_column_letter(len(ccols))}{cn}"
+
     # --- Legend sheet ---
     lg = wb.create_sheet("Legend")
     lg.append(["Field", "Values / Meaning"])
@@ -360,6 +477,7 @@ def build():
         ("Rule", "Programme metadata only (tasks/features). No product business data in this file."),
         ("Update", "Edit Status/Priority via dropdowns in the Backlog/Milestones sheets. Add tasks to the seed in tools/backlog/generate_backlog.py."),
         ("Infrastructure", "Servers table (top) + Domains table (below blank row). Add new servers/domains to INFRA_SERVERS / INFRA_DOMAINS in generate_backlog.py and re-run."),
+        ("Catalog", "OneFabric catalog processing tracker. Status lifecycle: " + " | ".join(CATALOG_STATUSES) + ". Source DBs reused for STRUCTURE only (no business data). Update Status as entities are modelled; add rows to CATALOG in generate_backlog.py."),
     ]
     for row in legend_rows:
         lg.append(list(row))
@@ -374,7 +492,7 @@ def build():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     wb.save(OUT)
     print(f"Wrote {os.path.normpath(OUT)} with {len(BACKLOG)} backlog rows, "
-          f"{len(MILESTONES)} milestones.")
+          f"{len(MILESTONES)} milestones, {len(CATALOG)} catalog rows.")
 
 
 if __name__ == "__main__":
