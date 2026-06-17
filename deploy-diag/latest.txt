@@ -1,4 +1,4 @@
-run 27723663778 @ 2026-06-17T22:28:27Z
+run 27724074215 @ 2026-06-17T22:38:00Z
 
 Warning: Permanently added '192.248.147.205' (ED25519) to the list of known hosts.
 ### who owns :80/:443 ###
@@ -48,15 +48,15 @@ anvaya-dev.anvaya.one.conf
 anvaya-fabric.anvaya.one.conf
 
 ### error.log tail ###
-2026/06/17 22:28:13 [emerg] 3354223#3354223: bind() to [::]:80 failed (98: Unknown error)
-2026/06/17 22:28:13 [emerg] 3354223#3354223: bind() to 0.0.0.0:443 failed (98: Unknown error)
-2026/06/17 22:28:13 [emerg] 3354223#3354223: bind() to [::]:443 failed (98: Unknown error)
-2026/06/17 22:28:13 [emerg] 3354223#3354223: bind() to 0.0.0.0:80 failed (98: Unknown error)
-2026/06/17 22:28:13 [emerg] 3354223#3354223: bind() to [::]:80 failed (98: Unknown error)
-2026/06/17 22:28:13 [emerg] 3354223#3354223: bind() to 0.0.0.0:443 failed (98: Unknown error)
-2026/06/17 22:28:13 [emerg] 3354223#3354223: bind() to [::]:443 failed (98: Unknown error)
-2026/06/17 22:28:13 [emerg] 3354223#3354223: bind() to 0.0.0.0:80 failed (98: Unknown error)
-2026/06/17 22:28:13 [emerg] 3354223#3354223: bind() to [::]:80 failed (98: Unknown error)
-2026/06/17 22:28:13 [emerg] 3354223#3354223: bind() to 0.0.0.0:443 failed (98: Unknown error)
-2026/06/17 22:28:13 [emerg] 3354223#3354223: bind() to [::]:443 failed (98: Unknown error)
-2026/06/17 22:28:13 [emerg] 3354223#3354223: still could not bind()
+2026/06/17 22:37:45 [emerg] 3363751#3363751: bind() to [::]:80 failed (98: Unknown error)
+2026/06/17 22:37:45 [emerg] 3363751#3363751: bind() to 0.0.0.0:443 failed (98: Unknown error)
+2026/06/17 22:37:45 [emerg] 3363751#3363751: bind() to [::]:443 failed (98: Unknown error)
+2026/06/17 22:37:45 [emerg] 3363751#3363751: bind() to 0.0.0.0:80 failed (98: Unknown error)
+2026/06/17 22:37:45 [emerg] 3363751#3363751: bind() to [::]:80 failed (98: Unknown error)
+2026/06/17 22:37:45 [emerg] 3363751#3363751: bind() to 0.0.0.0:443 failed (98: Unknown error)
+2026/06/17 22:37:45 [emerg] 3363751#3363751: bind() to [::]:443 failed (98: Unknown error)
+2026/06/17 22:37:45 [emerg] 3363751#3363751: bind() to 0.0.0.0:80 failed (98: Unknown error)
+2026/06/17 22:37:45 [emerg] 3363751#3363751: bind() to [::]:80 failed (98: Unknown error)
+2026/06/17 22:37:45 [emerg] 3363751#3363751: bind() to 0.0.0.0:443 failed (98: Unknown error)
+2026/06/17 22:37:45 [emerg] 3363751#3363751: bind() to [::]:443 failed (98: Unknown error)
+2026/06/17 22:37:45 [emerg] 3363751#3363751: still could not bind()
