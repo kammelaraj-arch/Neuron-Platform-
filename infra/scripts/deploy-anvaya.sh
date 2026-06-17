@@ -39,14 +39,6 @@ docker ps --format '{{.Names}}' | grep -qx "$NGINX_CTR" \
   || { echo "ERROR: $NGINX_CTR not running — wrong host/topology; aborting (won't guess)"; exit 1; }
 [ -d "$CONFD" ] || { echo "ERROR: $CONFD not found; aborting"; exit 1; }
 
-# The nginx container reaches host services via ITS network's gateway (a container
-# on a user-defined bridge cannot reach docker0's 172.17.0.1). Ask the container
-# for its default-route gateway; that IS the host's address on that bridge.
-GW=$(docker exec "$NGINX_CTR" sh -c "ip -4 route show default 2>/dev/null | awk '{print \$3; exit}'" 2>/dev/null)
-[ -z "$GW" ] && GW=$(docker inspect "$NGINX_CTR" --format '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' 2>/dev/null | awk '{print $1}')
-[ -z "$GW" ] && GW=172.17.0.1
-echo "    nginx container reaches host via gateway: $GW"
-
 echo "==> Node.js 20 (only to RUN the prebuilt standalone app)"
 if ! node -v 2>/dev/null | grep -q '^v20'; then
   curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
@@ -54,7 +46,7 @@ if ! node -v 2>/dev/null | grep -q '^v20'; then
 fi
 command -v pm2 >/dev/null 2>&1 || npm install -g pm2
 
-echo "==> Start the app via PM2 (bound to ${GW}:${PORT})"
+echo "==> Start the app via PM2 (binds 0.0.0.0:${PORT})"
 mkdir -p /var/log/pm2
 cd "$APP_DIR"
 # Recreate from the ecosystem file so env changes (e.g. HOSTNAME bind) always apply
@@ -72,15 +64,27 @@ for i in $(seq 1 12); do
 done
 [ "$healthy" = "1" ] || { echo "ERROR: app not healthy"; pm2 logs anvaya-web --lines 40 --nostream || true; exit 1; }
 
-echo "==> Confirm the nginx CONTAINER can reach the app at ${GW}:${PORT}"
-# busybox wget ships in nginx:alpine. This proves the proxy_pass target is reachable
-# from inside the container BEFORE we wire it up (the docker0-vs-bridge gap that
-# produced the blank screen would fail here).
-if ! docker exec "$NGINX_CTR" sh -c "wget -qO- -T 5 http://${GW}:${PORT}/api/health" | grep -q '"status"'; then
-  echo "ERROR: nginx container cannot reach app at ${GW}:${PORT} — aborting before touching Shital nginx"
-  exit 1
-fi
-echo "    container -> app reachable"
+# Pick the proxy target the nginx CONTAINER can actually reach. The app binds
+# 0.0.0.0, so it listens on every host bridge IP; we just need the address the
+# container can route to. Candidates, in order: docker0 (172.17.0.1 — proven
+# reachable by this container's old neuron vhost), the container's inspected
+# network gateway, then any other gateway it's attached to. busybox wget ships in
+# nginx:alpine. We pick the FIRST that returns the health JSON — proving the
+# upstream is live BEFORE we wire it (the docker0-vs-bridge gap that caused the
+# blank screen fails here instead of silently serving blank).
+echo "==> Auto-detect a proxy target reachable from inside $NGINX_CTR"
+CANDIDATES="172.17.0.1"
+INSPECT_GWS=$(docker inspect "$NGINX_CTR" --format '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' 2>/dev/null)
+CANDIDATES="$CANDIDATES $INSPECT_GWS"
+GW=""
+for cand in $CANDIDATES; do
+  [ -z "$cand" ] && continue
+  if docker exec "$NGINX_CTR" sh -c "wget -qO- -T 5 http://${cand}:${PORT}/api/health" 2>/dev/null | grep -q '"status"'; then
+    GW="$cand"; echo "    reachable via $GW"; break
+  fi
+  echo "    not reachable via $cand"
+done
+[ -n "$GW" ] || { echo "ERROR: no gateway reachable from $NGINX_CTR to the app — aborting before touching Shital nginx"; exit 1; }
 
 # Validate INSIDE the container, then reload ONLY if the whole config (Shital's +
 # ours) is valid. On failure, pull our file so Shital's next reload stays clean.
@@ -178,6 +182,18 @@ fi
 echo "==> Verify anvaya.one is loaded in the running Shital nginx and routes to the app"
 docker exec "$NGINX_CTR" nginx -T 2>/dev/null \
   | grep -A30 'server_name anvaya.one' | grep -q "${GW}:${PORT}" \
-  && echo "VERIFIED: anvaya.one -> ${GW}:${PORT} in running $NGINX_CTR"
+  || { echo "ERROR: anvaya.one not routed to ${GW}:${PORT} in running nginx"; exit 1; }
+echo "    config route OK: anvaya.one -> ${GW}:${PORT}"
+
+# End-to-end check with CORRECT TLS SNI (--resolve sets SNI=anvaya.one so nginx
+# selects the anvaya 443 vhost; a Host header alone does not). Confirms the real
+# page comes back over HTTPS, not Shital and not blank.
+if [ -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" ]; then
+  TITLE=$(curl -sk -m 10 --resolve "anvaya.one:443:127.0.0.1" "https://anvaya.one/" | grep -o '<title>[^<]*</title>' | head -1)
+  echo "    HTTPS title: ${TITLE:-<none>}"
+  echo "$TITLE" | grep -qi 'Anvaya' \
+    && echo "VERIFIED: https://anvaya.one returns the Anvaya portal (SNI-correct)" \
+    || { echo "ERROR: https://anvaya.one did not return the Anvaya page"; exit 1; }
+fi
 
 echo "==> Done. Shital config was never edited; only $VHOST was added."
