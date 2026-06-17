@@ -4,3 +4,4 @@
 export * from './classification.fixture';
 export * from './jurisdiction.fixture';
 export * from './control-contract.fixture';
+export * from './catalog.fixture';
