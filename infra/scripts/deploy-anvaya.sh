@@ -20,8 +20,9 @@
 set -euo pipefail
 
 APP_DIR=/var/www/anvaya
-GW=172.17.0.1                 # docker0 host gateway — reachable from containers
 PORT=3000
+# GW is determined AFTER we confirm the nginx container exists (see below): it must
+# be the gateway THAT container uses to reach the host, not docker0.
 DOMAIN=anvaya.one
 CONFD=/opt/shitaleco/nginx/conf.d
 NGINX_CTR=shitaleco-nginx-1
@@ -37,6 +38,14 @@ echo "==> Pre-flight: confirm Shital nginx + host-mounted conf.d are present"
 docker ps --format '{{.Names}}' | grep -qx "$NGINX_CTR" \
   || { echo "ERROR: $NGINX_CTR not running — wrong host/topology; aborting (won't guess)"; exit 1; }
 [ -d "$CONFD" ] || { echo "ERROR: $CONFD not found; aborting"; exit 1; }
+
+# The nginx container reaches host services via ITS network's gateway (a container
+# on a user-defined bridge cannot reach docker0's 172.17.0.1). Ask the container
+# for its default-route gateway; that IS the host's address on that bridge.
+GW=$(docker exec "$NGINX_CTR" sh -c "ip -4 route show default 2>/dev/null | awk '{print \$3; exit}'" 2>/dev/null)
+[ -z "$GW" ] && GW=$(docker inspect "$NGINX_CTR" --format '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' 2>/dev/null | awk '{print $1}')
+[ -z "$GW" ] && GW=172.17.0.1
+echo "    nginx container reaches host via gateway: $GW"
 
 echo "==> Node.js 20 (only to RUN the prebuilt standalone app)"
 if ! node -v 2>/dev/null | grep -q '^v20'; then
@@ -54,14 +63,24 @@ pm2 delete anvaya-web 2>/dev/null || true
 pm2 start infra/pm2/ecosystem.config.cjs
 pm2 save || true
 
-echo "==> Wait for app health on ${GW}:${PORT}"
+echo "==> Wait for app health (host loopback)"
 healthy=0
 for i in $(seq 1 12); do
-  code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "http://${GW}:${PORT}/api/health" || echo 000)
-  [ "$code" = "200" ] && { healthy=1; echo "app healthy"; break; }
+  code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "http://127.0.0.1:${PORT}/api/health" || echo 000)
+  [ "$code" = "200" ] && { healthy=1; echo "app healthy on 127.0.0.1:${PORT}"; break; }
   sleep 3
 done
-[ "$healthy" = "1" ] || { echo "ERROR: app not healthy on ${GW}:${PORT}"; pm2 logs anvaya-web --lines 40 --nostream || true; exit 1; }
+[ "$healthy" = "1" ] || { echo "ERROR: app not healthy"; pm2 logs anvaya-web --lines 40 --nostream || true; exit 1; }
+
+echo "==> Confirm the nginx CONTAINER can reach the app at ${GW}:${PORT}"
+# busybox wget ships in nginx:alpine. This proves the proxy_pass target is reachable
+# from inside the container BEFORE we wire it up (the docker0-vs-bridge gap that
+# produced the blank screen would fail here).
+if ! docker exec "$NGINX_CTR" sh -c "wget -qO- -T 5 http://${GW}:${PORT}/api/health" | grep -q '"status"'; then
+  echo "ERROR: nginx container cannot reach app at ${GW}:${PORT} — aborting before touching Shital nginx"
+  exit 1
+fi
+echo "    container -> app reachable"
 
 # Validate INSIDE the container, then reload ONLY if the whole config (Shital's +
 # ours) is valid. On failure, pull our file so Shital's next reload stays clean.

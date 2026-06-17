@@ -24,10 +24,11 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         PORT: 3000,
-        // Bind the docker0 gateway, not loopback: ShitalEco's nginx runs in a
-        // container and reaches host services at 172.17.0.1 (not the container's
-        // own 127.0.0.1). Not exposed on the public IP.
-        HOSTNAME: '172.17.0.1',
+        // Bind all interfaces: ShitalEco's nginx runs in a container on a
+        // user-defined Docker network and reaches the host via that network's
+        // gateway (e.g. 172.18.0.1), NOT loopback or docker0. Binding 0.0.0.0
+        // ensures the app is reachable on whichever bridge gateway the proxy uses.
+        HOSTNAME: '0.0.0.0',
         NEXT_TELEMETRY_DISABLED: '1',
       },
       error_file: '/var/log/pm2/anvaya-web-error.log',
