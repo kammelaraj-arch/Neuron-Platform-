@@ -62,16 +62,22 @@ if [ ! -f /etc/ssl/anvaya/bootstrap.crt ]; then
     -subj "/CN=anvaya.one" \
     -addext "subjectAltName=DNS:anvaya.one,DNS:www.anvaya.one,DNS:dev.anvaya.one,DNS:app.anvaya.one,DNS:admin.anvaya.one,DNS:admin.dev.anvaya.one,DNS:api.anvaya.one,DNS:api.dev.anvaya.one,DNS:fabric.anvaya.one"
 fi
+# Install vhosts where the RUNNING nginx actually includes them. Ubuntu's stock
+# nginx.conf includes BOTH conf.d/*.conf and sites-enabled/*; custom setups (e.g.
+# ShitalEco's) commonly include ONLY conf.d. Installing into conf.d is the portable
+# choice. Remove any stale sites-enabled/available copies from earlier runs so the
+# same server blocks aren't defined twice (which would fail `nginx -t`).
+mkdir -p /etc/nginx/conf.d
 for vhost in "$NGINX_SRC"/*.conf; do
-  name="$(basename "$vhost" .conf)"
-  cp "$vhost" "/etc/nginx/sites-available/$name"
-  ln -sf "/etc/nginx/sites-available/$name" "/etc/nginx/sites-enabled/$name"
-  echo "    enabled vhost: $name"
+  base="$(basename "$vhost")"          # e.g. anvaya.one.conf
+  name="${base%.conf}"
+  cp "$vhost" "/etc/nginx/conf.d/anvaya-$base"
+  rm -f "/etc/nginx/sites-enabled/$name" "/etc/nginx/sites-available/$name"
+  echo "    installed /etc/nginx/conf.d/anvaya-$base"
 done
-# NOTE: the nginx default site is left in place — ShitalEco may rely on it.
-# Our vhosts match by server_name (anvaya.one etc.), so they take precedence for
-# those hostnames without disturbing any existing site.
-nginx -t && systemctl reload nginx
+# NOTE: ShitalEco's own config/site is never touched. Our server blocks match by
+# server_name (anvaya.one etc.), taking precedence for those hostnames only.
+nginx -t && { systemctl reload nginx || systemctl restart nginx; }
 
 # ---- Firewall (shared host: only add rules if ufw is already active; never enable it) ----
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then

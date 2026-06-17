@@ -82,32 +82,7 @@ jobs:
             $SUDO rm -f /tmp/deploy-pkg.tgz
             $SUDO test -f /var/www/anvaya/apps/web/server.js && echo "server.js present"
 
-      # --- Diagnostics: each probe reports pass/fail via the status API (we can't
-      #     read log bodies). They reveal how the box serves :80/:443. continue-on-error
-      #     so all run. PASS = condition true.
-      - name: 'probe: host nginx -t valid'
-        continue-on-error: true
-        uses: appleboy/ssh-action@v1.0.3
-        with: { host: "${{ secrets.DEPLOY_HOST || '192.248.147.205' }}", username: "${{ secrets.DEPLOY_USER }}", key: "${{ secrets.DEPLOY_SSH_KEY }}", password: "${{ secrets.DEPLOY_PASSWORD }}", script: "nginx -t" }
-      - name: 'probe: host nginx service active'
-        continue-on-error: true
-        uses: appleboy/ssh-action@v1.0.3
-        with: { host: "${{ secrets.DEPLOY_HOST || '192.248.147.205' }}", username: "${{ secrets.DEPLOY_USER }}", key: "${{ secrets.DEPLOY_SSH_KEY }}", password: "${{ secrets.DEPLOY_PASSWORD }}", script: "systemctl is-active --quiet nginx" }
-      - name: 'probe: nginx owns port 443'
-        continue-on-error: true
-        uses: appleboy/ssh-action@v1.0.3
-        with: { host: "${{ secrets.DEPLOY_HOST || '192.248.147.205' }}", username: "${{ secrets.DEPLOY_USER }}", key: "${{ secrets.DEPLOY_SSH_KEY }}", password: "${{ secrets.DEPLOY_PASSWORD }}", script: "ss -ltnp | grep ':443 ' | grep -qi nginx" }
-      - name: 'probe: docker owns port 443'
-        continue-on-error: true
-        uses: appleboy/ssh-action@v1.0.3
-        with: { host: "${{ secrets.DEPLOY_HOST || '192.248.147.205' }}", username: "${{ secrets.DEPLOY_USER }}", key: "${{ secrets.DEPLOY_SSH_KEY }}", password: "${{ secrets.DEPLOY_PASSWORD }}", script: "ss -ltnp | grep ':443 ' | grep -qi docker" }
-      - name: 'probe: port 3000 is free'
-        continue-on-error: true
-        uses: appleboy/ssh-action@v1.0.3
-        with: { host: "${{ secrets.DEPLOY_HOST || '192.248.147.205' }}", username: "${{ secrets.DEPLOY_USER }}", key: "${{ secrets.DEPLOY_SSH_KEY }}", password: "${{ secrets.DEPLOY_PASSWORD }}", script: "! ss -ltn | grep -qE ':3000 '" }
-
       - name: 2) Provision (node/nginx/pm2 + vhosts)
-        continue-on-error: true
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
@@ -153,6 +128,18 @@ jobs:
             done
             echo "NOT healthy; pm2 logs:"; $SUDO pm2 logs anvaya-web --lines 40 --nostream || true
             exit 1
+
+      - name: 'verify: anvaya.one routed to :3000 in running nginx'
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          script: |
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+            # Confirm our server block is actually LOADED and proxies to the app.
+            $SUDO nginx -T 2>/dev/null | grep -A40 'server_name anvaya.one' | grep -q '127.0.0.1:3000'
 
       - name: 5) TLS (Let's Encrypt) — non-fatal
         if: ${{ always() }}
