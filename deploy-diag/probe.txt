@@ -1,83 +1,38 @@
-probe run 27725100630 @ 2026-06-17T22:58:36Z
+probe run 27725459833 @ 2026-06-17T23:07:12Z
 
 Warning: Permanently added '192.248.147.205' (ED25519) to the list of known hosts.
-### app home status (direct) ###
-http_code=200
+### app home status (host loopback) ###
+loopback_http=200
 
-### app home HTML (first 1200 bytes) ###
-<!DOCTYPE html><!--oQO3IvUGZreS6xuA19OU4--><html lang="en"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="/_next/static/css/1ae989fa2fb3072b.css" data-precedence="next"/><link rel="preload" as="script" fetchPriority="low" href="/_next/static/chunks/webpack-783dfa30e6610753.js"/><script src="/_next/static/chunks/4557610a-fefa5be19e77ed4a.js" async=""></script><script src="/_next/static/chunks/785-778584e14f2dca51.js" async=""></script><script src="/_next/static/chunks/main-app-a01942a5fb27b038.js" async=""></script><script src="/_next/static/chunks/app/page-fbff1c4eea9b8a45.js" async=""></script><title>Anvaya — Internal Portal</title><meta name="description" content="OneNess Technologies internal operations hub. Not for public distribution."/><meta name="robots" content="noindex, nofollow"/><script src="/_next/static/chunks/polyfills-42372ed130431b0a.js" noModule=""></script></head><body><div hidden=""><!--$--><!--/$--></div><div style="min-height:100vh;display:flex;flex-direction:column;background-color:var(--anvaya-surface)"><header style="background-color:var(--anvaya-navy);color:#FFFFFF;padding:0 2
+### container -> host reachability (both gateways) ###
+172.17.0.1 : 
+172.18.0.1 : 
 
-### first /_next/static asset referenced ###
-asset=/_next/static/css/1ae989fa2fb3072b.css
-asset_http_code=200
+### nginx container inspected gateways ###
+shitaleco_internal=172.18.0.1 
 
-### full path via Shital nginx (Host: anvaya.one) ###
-https_via_container=000
+### anvaya.conf in container conf.d (proxy_pass + listen) ###
+3:    listen 80;
+4:    listen [::]:80;
+5:    server_name anvaya.one www.anvaya.one;
+10:    listen 443 ssl;
+11:    listen [::]:443 ssl;
+12:    server_name anvaya.one www.anvaya.one;
+14:    ssl_certificate     /etc/letsencrypt/live/anvaya.one/fullchain.pem;
+15:    ssl_certificate_key /etc/letsencrypt/live/anvaya.one/privkey.pem;
+24:        proxy_pass http://172.17.0.1:3000;
 
-### .next/static present on disk? ###
-total 60
-drwxr-xr-x  4 neuron neuron 4096 Jun 17 22:57 .
-drwxr-xr-x  6 neuron neuron 4096 Jun 17 22:57 ..
--rw-r--r--  1 neuron neuron 1210 Jun 17 22:57 app-build-manifest.json
--rw-r--r--  1 neuron neuron   93 Jun 17 22:57 app-path-routes-manifest.json
--rw-r--r--  1 neuron neuron   21 Jun 17 22:57 BUILD_ID
--rw-r--r--  1 neuron neuron  995 Jun 17 22:57 build-manifest.json
--rw-r--r--  1 neuron neuron   20 Jun 17 22:57 package.json
--rw-r--r--  1 neuron neuron 1587 Jun 17 22:57 prerender-manifest.json
--rw-r--r--  1 neuron neuron    2 Jun 17 22:57 react-loadable-manifest.json
-/var/www/anvaya/apps/web/.next/static
-/var/www/anvaya/apps/web/.next/static/1Sfs122Ieg6RanCLbiGcC
-/var/www/anvaya/apps/web/.next/static/SYU6mHU9L1yKI_U_fZjB6
-/var/www/anvaya/apps/web/.next/static/wd2JVAKOW2ASblOgKWvNx
-/var/www/anvaya/apps/web/.next/static/zK0ZO7gjuUe9PHV8Hjukv
-/var/www/anvaya/apps/web/.next/static/kGlkdtTnvlyTziGMOozSd
-/var/www/anvaya/apps/web/.next/static/wc5EkuF1zeAlTQkeauZa-
-/var/www/anvaya/apps/web/.next/static/oLX_KtlrmoOC2eFmg_tj5
-/var/www/anvaya/apps/web/.next/static/WAiCx-r8uf3zC-XFJYatX
-/var/www/anvaya/apps/web/.next/static/GxH-3WoR8BtncFpqTtYPi
+### nginx -t in container ###
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
 
-### public dir ###
-total 12
-drwxr-xr-x 2 neuron neuron 4096 Jun 17 22:57 .
-drwxr-xr-x 6 neuron neuron 4096 Jun 17 22:57 ..
--rw-r--r-- 1 neuron neuron   26 Jun 17 22:57 robots.txt
+### SNI-correct HTTPS via container ###
+https_sni_http=000
+title: 
 
-### pm2 status + recent logs ###
+### pm2 status ###
 ┌────┬───────────────┬─────────────┬─────────┬─────────┬──────────┬────────┬──────┬───────────┬──────────┬──────────┬──────────┬──────────┐
 │ id │ name          │ namespace   │ version │ mode    │ pid      │ uptime │ ↺    │ status    │ cpu      │ mem      │ user     │ watching │
 ├────┼───────────────┼─────────────┼─────────┼─────────┼──────────┼────────┼──────┼───────────┼──────────┼──────────┼──────────┼──────────┤
-│ 0  │ anvaya-web    │ default     │ N/A     │ fork    │ 3383908  │ 58s    │ 0    │ online    │ 0%       │ 79.8mb   │ root     │ disabled │
+│ 0  │ anvaya-web    │ default     │ N/A     │ fork    │ 3390656  │ 2m     │ 0    │ online    │ 0%       │ 69.3mb   │ root     │ disabled │
 └────┴───────────────┴─────────────┴─────────┴─────────┴──────────┴────────┴──────┴───────────┴──────────┴──────────┴──────────┴──────────┘
-[TAILING] Tailing last 40 lines for [anvaya-web] process (change the value with --lines option)
-/var/log/pm2/anvaya-web-error.log last 40 lines:
-/var/log/pm2/anvaya-web-out.log last 40 lines:
-0|anvaya-w | 2026-06-17 21:38:26 +00:00:    ▲ Next.js 15.5.19
-0|anvaya-w | 2026-06-17 21:38:26 +00:00:    - Local:        http://127.0.0.1:3000
-0|anvaya-w | 2026-06-17 21:38:26 +00:00:    - Network:      http://127.0.0.1:3000
-0|anvaya-w | 2026-06-17 21:38:26 +00:00: 
-0|anvaya-w | 2026-06-17 21:38:26 +00:00:  ✓ Starting...
-0|anvaya-w | 2026-06-17 21:38:28 +00:00:  ✓ Ready in 2.3s
-0|anvaya-w | 2026-06-17 22:41:23 +00:00:    ▲ Next.js 15.5.19
-0|anvaya-w | 2026-06-17 22:41:23 +00:00:    - Local:        http://172.17.0.1:3000
-0|anvaya-w | 2026-06-17 22:41:23 +00:00:    - Network:      http://172.17.0.1:3000
-0|anvaya-w | 2026-06-17 22:41:23 +00:00: 
-0|anvaya-w | 2026-06-17 22:41:23 +00:00:  ✓ Starting...
-0|anvaya-w | 2026-06-17 22:41:24 +00:00:  ✓ Ready in 1314ms
-0|anvaya-w | 2026-06-17 22:45:59 +00:00:    ▲ Next.js 15.5.19
-0|anvaya-w | 2026-06-17 22:45:59 +00:00:    - Local:        http://172.17.0.1:3000
-0|anvaya-w | 2026-06-17 22:45:59 +00:00:    - Network:      http://172.17.0.1:3000
-0|anvaya-w | 2026-06-17 22:45:59 +00:00: 
-0|anvaya-w | 2026-06-17 22:45:59 +00:00:  ✓ Starting...
-0|anvaya-w | 2026-06-17 22:46:01 +00:00:  ✓ Ready in 1217ms
-0|anvaya-w | 2026-06-17 22:54:24 +00:00:    ▲ Next.js 15.5.19
-0|anvaya-w | 2026-06-17 22:54:24 +00:00:    - Local:        http://172.17.0.1:3000
-0|anvaya-w | 2026-06-17 22:54:24 +00:00:    - Network:      http://172.17.0.1:3000
-0|anvaya-w | 2026-06-17 22:54:24 +00:00: 
-0|anvaya-w | 2026-06-17 22:54:24 +00:00:  ✓ Starting...
-0|anvaya-w | 2026-06-17 22:54:25 +00:00:  ✓ Ready in 1507ms
-0|anvaya-w | 2026-06-17 22:57:40 +00:00:    ▲ Next.js 15.5.19
-0|anvaya-w | 2026-06-17 22:57:40 +00:00:    - Local:        http://localhost:3000
-0|anvaya-w | 2026-06-17 22:57:40 +00:00:    - Network:      http://0.0.0.0:3000
-0|anvaya-w | 2026-06-17 22:57:40 +00:00: 
-0|anvaya-w | 2026-06-17 22:57:40 +00:00:  ✓ Starting...
-0|anvaya-w | 2026-06-17 22:57:41 +00:00:  ✓ Ready in 1104ms
