@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# One-time server setup for Ubuntu 22.04 (Vultr London).
-# Installs: Node.js 20, pnpm 9, PM2, nginx, ufw.
+# One-time server setup for Anvaya on the SHARED ShitalEco server (Ubuntu 22.04).
+# SAFE on a shared host: additive only. It does NOT upgrade other packages, does
+# NOT remove the nginx default site, and does NOT force-enable the firewall — so
+# ShitalEco is never touched. Installs Node 20, pnpm 9, PM2, and the Anvaya nginx
+# vhosts (ShitalEco's own vhost/site is left exactly as-is).
 #
 # Usage (as root or with sudo):
 #   bash infra/scripts/server-setup.sh
 
 set -euo pipefail
 
-echo "==> Updating apt"
-apt-get update -y && apt-get upgrade -y
+echo "==> Updating apt package lists (no upgrade — shared host)"
+apt-get update -y
 
-echo "==> Installing system dependencies"
-apt-get install -y curl git unzip build-essential nginx certbot python3-certbot-nginx ufw
+echo "==> Installing Anvaya dependencies (additive; existing packages untouched)"
+apt-get install -y curl git unzip build-essential nginx certbot python3-certbot-nginx
 
 # ---- Node.js 20 via NodeSource ----
 echo "==> Installing Node.js 20"
@@ -59,14 +62,19 @@ for vhost in "$NGINX_SRC"/*.conf; do
   ln -sf "/etc/nginx/sites-available/$name" "/etc/nginx/sites-enabled/$name"
   echo "    enabled vhost: $name"
 done
-rm -f /etc/nginx/sites-enabled/default
+# NOTE: the nginx default site is left in place — ShitalEco may rely on it.
+# Our vhosts match by server_name (anvaya.one etc.), so they take precedence for
+# those hostnames without disturbing any existing site.
 nginx -t && systemctl reload nginx
 
-# ---- UFW firewall ----
-echo "==> Configuring ufw"
-ufw allow OpenSSH
-ufw allow 'Nginx Full'
-ufw --force enable
+# ---- Firewall (shared host: only add rules if ufw is already active; never enable it) ----
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  echo "==> ufw is active — ensuring SSH + HTTP/HTTPS are allowed"
+  ufw allow OpenSSH || true
+  ufw allow 'Nginx Full' || true
+else
+  echo "==> ufw not active — leaving firewall as-is (not enabling on a shared host)"
+fi
 
 echo "==> Server setup complete."
 echo ""
