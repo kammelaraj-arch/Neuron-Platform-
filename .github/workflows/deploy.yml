@@ -65,44 +65,87 @@ jobs:
           source: "deploy-pkg.tgz"
           target: "/tmp"
 
-      - name: Provision + run + TLS
+      # Split into granular steps so the FAILING PHASE is visible via the GitHub
+      # status API (log bodies are on a host the maintainer's tooling can't reach).
+      - name: 1) Unpack app on server
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           password: ${{ secrets.DEPLOY_PASSWORD }}
-          command_timeout: "20m"
-          envs: CERTBOT_EMAIL
           script: |
             set -euo pipefail
             SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
-
-            echo "== unpacking app to /var/www/anvaya =="
             $SUDO mkdir -p /var/www/anvaya
             $SUDO tar -xzf /tmp/deploy-pkg.tgz -C /var/www/anvaya
             $SUDO rm -f /tmp/deploy-pkg.tgz
+            $SUDO test -f /var/www/anvaya/apps/web/server.js && echo "server.js present"
 
-            echo "== provision (node/nginx/pm2 + anvaya vhosts; ShitalEco untouched) =="
+      - name: 2) Provision (node/nginx/pm2 + vhosts)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          command_timeout: "15m"
+          script: |
+            set -euo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
             $SUDO bash /var/www/anvaya/infra/scripts/server-setup.sh
 
-            echo "== start/reload the prebuilt app on 127.0.0.1:3000 =="
+      - name: 3) Start app (PM2 on 127.0.0.1:3000)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          script: |
+            set -euo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
             cd /var/www/anvaya
             $SUDO pm2 reload anvaya-web --update-env 2>/dev/null \
               || $SUDO pm2 start infra/pm2/ecosystem.config.cjs
             $SUDO pm2 save || true
+            $SUDO pm2 list
 
-            echo "== TLS =="
+      - name: 4) Health check (:3000/api/health)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          script: |
+            set -uo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+            for i in $(seq 1 10); do
+              code=$(curl -s -o /dev/null -w "%{http_code}" -m 5 http://127.0.0.1:3000/api/health || echo 000)
+              [ "$code" = "200" ] && { echo "healthy"; exit 0; }
+              sleep 3
+            done
+            echo "NOT healthy; pm2 logs:"; $SUDO pm2 logs anvaya-web --lines 40 --nostream || true
+            exit 1
+
+      - name: 5) TLS (Let's Encrypt) — non-fatal
+        if: ${{ always() }}
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          envs: CERTBOT_EMAIL
+          script: |
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
             if [ -n "${CERTBOT_EMAIL:-}" ]; then
               $SUDO certbot --nginx --non-interactive --agree-tos -m "$CERTBOT_EMAIL" \
-                --redirect --keep-until-expiring \
-                -d anvaya.one -d www.anvaya.one \
-                || echo "certbot skipped/failed (check DNS A records)"
+                --redirect --keep-until-expiring -d anvaya.one -d www.anvaya.one \
+                || echo "certbot skipped/failed (check DNS)"
+            else
+              echo "no CERTBOT_EMAIL — skipping TLS"
             fi
-
-            echo "== health check =="
-            sleep 4
-            curl -fsS -m 5 http://127.0.0.1:3000/api/health && echo "  <- app healthy" \
-              || { echo "app not healthy; recent pm2 logs:"; $SUDO pm2 logs anvaya-web --lines 30 --nostream || true; exit 1; }
         env:
           CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
