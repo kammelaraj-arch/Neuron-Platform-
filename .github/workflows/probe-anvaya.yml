@@ -24,27 +24,25 @@ jobs:
           set +e
           sudo apt-get update -qq && sudo apt-get install -y sshpass -qq
           REMOTE='
-            GW=172.17.0.1; P=3000
-            echo "### app home status (direct) ###"
-            curl -s -o /dev/null -w "http_code=%{http_code}\n" -m 8 "http://$GW:$P/"
-            echo; echo "### app home HTML (first 1200 bytes) ###"
-            curl -s -m 8 "http://$GW:$P/" | head -c 1200
-            echo; echo; echo "### first /_next/static asset referenced ###"
-            ASSET=$(curl -s -m 8 "http://$GW:$P/" | grep -oE "/_next/static/[^\"]+" | head -1)
-            echo "asset=$ASSET"
-            if [ -n "$ASSET" ]; then
-              curl -s -o /dev/null -w "asset_http_code=%{http_code}\n" -m 8 "http://$GW:$P$ASSET"
-            fi
-            echo; echo "### full path via Shital nginx (Host: anvaya.one) ###"
-            curl -sk -o /dev/null -w "https_via_container=%{http_code}\n" -m 10 "https://127.0.0.1/" -H "Host: anvaya.one"
-            echo; echo "### .next/static present on disk? ###"
-            ls -la /var/www/anvaya/apps/web/.next/ 2>&1 | head
-            find /var/www/anvaya/apps/web/.next/static -maxdepth 2 -type d 2>&1 | head
-            echo; echo "### public dir ###"
-            ls -la /var/www/anvaya/apps/web/public 2>&1 | head
-            echo; echo "### pm2 status + recent logs ###"
-            pm2 list 2>&1 | head -20
-            pm2 logs anvaya-web --lines 40 --nostream 2>&1 | tail -50
+            P=3000; NGINX=shitaleco-nginx-1
+            echo "### app home status (host loopback) ###"
+            curl -s -o /dev/null -w "loopback_http=%{http_code}\n" -m 8 "http://127.0.0.1:$P/"
+            echo; echo "### container -> host reachability (both gateways) ###"
+            for cand in 172.17.0.1 172.18.0.1; do
+              R=$(docker exec "$NGINX" sh -c "wget -qO- -T 5 http://$cand:$P/api/health" 2>/dev/null)
+              echo "$cand : $(echo "$R" | head -c 60)"
+            done
+            echo; echo "### nginx container inspected gateways ###"
+            docker inspect "$NGINX" --format "{{range \$k,\$v := .NetworkSettings.Networks}}{{\$k}}={{\$v.Gateway}} {{end}}" 2>&1
+            echo; echo "### anvaya.conf in container conf.d (proxy_pass + listen) ###"
+            docker exec "$NGINX" sh -c "grep -nE \"proxy_pass|listen|server_name|ssl_certificate\" /etc/nginx/conf.d/anvaya.conf 2>&1"
+            echo; echo "### nginx -t in container ###"
+            docker exec "$NGINX" nginx -t 2>&1
+            echo; echo "### SNI-correct HTTPS via container ###"
+            curl -sk -o /dev/null -w "https_sni_http=%{http_code}\n" -m 10 --resolve "anvaya.one:443:127.0.0.1" "https://anvaya.one/"
+            echo "title: $(curl -sk -m 10 --resolve anvaya.one:443:127.0.0.1 https://anvaya.one/ | grep -o "<title>[^<]*</title>" | head -1)"
+            echo; echo "### pm2 status ###"
+            pm2 list 2>&1 | head -12
           '
           DIAG=$(sshpass -p "$DPW" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=25 "$DUSER@$DHOST" "$REMOTE" 2>&1)
           echo "$DIAG"
