@@ -26,6 +26,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -161,3 +164,23 @@ jobs:
             fi
         env:
           CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
+
+      # On any failure, SSH from the runner, capture the nginx -t error + conf.d
+      # listing, and file it as a GitHub issue (readable via API) so the exact
+      # cause is visible without needing the (unreachable) Actions log bodies.
+      - name: Diagnose failure → GitHub issue
+        if: ${{ failure() }}
+        env:
+          DPW: ${{ secrets.DEPLOY_PASSWORD }}
+          DUSER: ${{ secrets.DEPLOY_USER }}
+          DHOST: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          sudo apt-get update -qq && sudo apt-get install -y sshpass -qq
+          DIAG=$(sshpass -p "$DPW" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=20 "$DUSER@$DHOST" \
+            'echo "### nginx -t ###"; sudo nginx -t 2>&1; echo; echo "### conf.d ###"; ls -1 /etc/nginx/conf.d/ 2>&1; echo; echo "### nginx error.log tail ###"; sudo tail -n 15 /var/log/nginx/error.log 2>&1' 2>&1)
+          echo "$DIAG"
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/issues" \
+            -f "title=deploy-diag ${GITHUB_RUN_ID}" \
+            -f "body=$(printf '```\n%s\n```' "$DIAG")" || echo "issue create failed"
