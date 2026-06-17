@@ -36,7 +36,7 @@ chown -R www-data:www-data /var/www/anvaya /var/log/pm2
 
 # ---- nginx ----
 echo "==> Configuring nginx"
-cp "$(dirname "$0")/../nginx/anvaya.conf" /etc/nginx/sites-available/anvaya.one
+cp "$(dirname "$0")/../nginx/anvaya.one.conf" /etc/nginx/sites-available/anvaya.one
 ln -sf /etc/nginx/sites-available/anvaya.one /etc/nginx/sites-enabled/
 rm -f /etc/nginx/sites-enabled/default
 nginx -t && systemctl reload nginx
@@ -50,6 +50,6 @@ ufw --force enable
 echo "==> Server setup complete."
 echo ""
 echo "Next steps:"
-echo "  1. Clone repo: git clone https://github.com/kammelaraj-arch/Neuron-Platform- /var/www/anvaya"
+echo "  1. Clone repo: git clone https://github.com/kammelaraj-arch/Anvaya /var/www/anvaya"
 echo "  2. Deploy:     bash /var/www/anvaya/infra/scripts/deploy.sh"
 echo "  3. SSL:        certbot --nginx -d anvaya.one -d www.anvaya.one"
