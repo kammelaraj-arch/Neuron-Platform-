@@ -1,4 +1,4 @@
-inspect run 27724074192 @ 2026-06-17T22:35:14Z
+inspect run 27724418692 @ 2026-06-17T22:42:54Z
 
 Warning: Permanently added '192.248.147.205' (ED25519) to the list of known hosts.
 ### nginx container mounts ###
@@ -70,9 +70,10 @@ configfiles=/opt/shitaleco/docker-compose.prod.yml
 25:    include /etc/nginx/conf.d/*.conf;
 
 ### container /etc/nginx/conf.d listing ###
-total 44
-drwxr-xr-x    2 root     root          4096 Jun 14 07:27 .
+total 48
+drwxr-xr-x    2 root     root          4096 Jun 17 22:41 .
 drwxr-xr-x    1 root     root          4096 Jun 17 21:25 ..
+-rw-r--r--    1 root     root           609 Jun 17 22:41 anvaya.conf
 -rw-r--r--    1 root     root          4026 May 11 16:05 neuron.conf.bak.1778515519
 -rw-r--r--    1 root     root          4026 May 11 16:38 neuron.conf.bak.1778517539
 -rw-r--r--    1 root     root          4040 May 11 16:39 neuron.conf.bak.1778517592
