@@ -11,16 +11,19 @@ module.exports = {
     {
       name: 'anvaya-web',
       script: 'node',
-      args: 'apps/web/.next/standalone/server.js',
+      // Monorepo standalone output nests the server under apps/web/.
+      args: 'apps/web/.next/standalone/apps/web/server.js',
       cwd: '/var/www/anvaya',
-      instances: 2,
-      exec_mode: 'cluster',
+      // Single fork instance + loopback bind — gentle on the shared 2 GB box.
+      instances: 1,
+      exec_mode: 'fork',
       autorestart: true,
       watch: false,
-      max_memory_restart: '512M',
+      max_memory_restart: '400M',
       env: {
         NODE_ENV: 'production',
         PORT: 3000,
+        HOSTNAME: '127.0.0.1',
         NEXT_TELEMETRY_DISABLED: '1',
       },
       error_file: '/var/log/pm2/anvaya-web-error.log',

@@ -41,10 +41,15 @@ pnpm install --frozen-lockfile
 echo "$LOG_PREFIX Building Next.js app"
 NEXT_PUBLIC_GIT_SHA="$GIT_SHA" pnpm --filter @anvaya/web build
 
-# 5. Copy standalone static assets
-echo "$LOG_PREFIX Copying static assets"
-cp -r apps/web/public apps/web/.next/standalone/public
-cp -r apps/web/.next/static apps/web/.next/standalone/.next/static
+# 5. Copy public + static into the standalone output.
+# Monorepo layout: the server lives at .next/standalone/apps/web/server.js, so
+# public/ and .next/static must land under .next/standalone/apps/web/. Guarded so
+# a missing dir never aborts the deploy.
+echo "$LOG_PREFIX Copying static assets into standalone"
+SA="apps/web/.next/standalone"
+mkdir -p "$SA/apps/web/.next"
+[ -d apps/web/public ] && cp -r apps/web/public "$SA/apps/web/public" || true
+[ -d apps/web/.next/static ] && cp -r apps/web/.next/static "$SA/apps/web/.next/static" || true
 
 # 6. Zero-downtime reload with PM2
 echo "$LOG_PREFIX Reloading PM2 cluster"
