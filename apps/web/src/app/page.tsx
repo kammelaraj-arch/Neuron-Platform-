@@ -39,19 +39,10 @@ function LiveClock() {
   return (
     <span
       style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        padding: '6px 14px',
-        borderRadius: '9999px',
-        background: 'var(--glass)',
-        border: '1px solid var(--glass-border)',
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, "SF Mono", monospace',
         fontVariantNumeric: 'tabular-nums',
-        fontSize: '12px',
-        color: 'var(--text-secondary)',
-        letterSpacing: '0.03em',
+        fontSize: '13px',
+        color: 'var(--anvaya-muted)',
+        fontWeight: 500,
       }}
     >
       {time}
@@ -68,152 +59,177 @@ export default function PortalPage() {
         minHeight: '100vh',
         display: 'flex',
         flexDirection: 'column',
-        position: 'relative',
-        zIndex: 1,
+        backgroundColor: 'var(--anvaya-surface)',
       }}
     >
-      {/* ── Header ── */}
+      {/* Header */}
       <header
         style={{
+          backgroundColor: 'var(--anvaya-navy)',
+          color: '#FFFFFF',
           padding: '0 24px',
-          position: 'relative',
         }}
       >
         <div
           style={{
             maxWidth: '1100px',
             margin: '0 auto',
-            padding: '22px 0 0',
+            padding: '20px 0',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: '16px',
-            flexWrap: 'wrap' as const,
+            flexWrap: 'wrap',
           }}
         >
-          {/* Left: wordmark + divider + subtitle */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            {/* Anvaya icon mark */}
-            <svg
-              width="30"
-              height="30"
-              viewBox="0 0 32 32"
-              fill="none"
-              aria-hidden="true"
-            >
-              <rect
-                width="32"
-                height="32"
-                rx="8"
-                fill="url(#logo-gradient)"
-              />
-              <path
-                d="M8 24L16 8L24 24"
-                stroke="white"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M11 19h10"
-                stroke="white"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-              <defs>
-                <linearGradient id="logo-gradient" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-                  <stop stopColor="#0A84FF" />
-                  <stop offset="1" stopColor="#5E5CE6" />
-                </linearGradient>
-              </defs>
-            </svg>
-
+          {/* Logo + tagline */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              {/* Anvaya icon mark */}
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 32 32"
+                fill="none"
+                aria-hidden="true"
+              >
+                <rect width="32" height="32" rx="8" fill="var(--anvaya-accent)" />
+                <path
+                  d="M8 24L16 8L24 24"
+                  stroke="white"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M11 19h10"
+                  stroke="white"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span
+                style={{
+                  fontSize: '22px',
+                  fontWeight: 700,
+                  letterSpacing: '-0.02em',
+                  color: '#FFFFFF',
+                }}
+              >
+                Anvaya
+              </span>
+            </div>
             <span
               style={{
-                fontSize: '28px',
-                fontWeight: 700,
-                letterSpacing: '-0.03em',
-                color: '#FFFFFF',
-              }}
-            >
-              Anvaya
-            </span>
-
-            {/* Vertical divider */}
-            <span
-              aria-hidden="true"
-              style={{
-                display: 'inline-block',
-                width: '1px',
-                height: '20px',
-                background: 'rgba(255,255,255,0.15)',
-              }}
-            />
-
-            <span
-              style={{
-                fontSize: '14px',
-                color: 'var(--text-muted)',
+                fontSize: '12px',
+                color: '#94A3B8',
                 fontWeight: 400,
                 letterSpacing: '0.01em',
               }}
             >
-              Internal Portal
+              OneNess Technologies — Internal Portal
             </span>
           </div>
 
-          {/* Right: live clock pill */}
-          <LiveClock />
+          {/* Right side: clock + internal chip */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <LiveClock />
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '4px 10px',
+                borderRadius: '9999px',
+                fontSize: '11px',
+                fontWeight: 600,
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase',
+                backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                color: '#FCA5A5',
+                border: '1px solid rgba(239, 68, 68, 0.25)',
+              }}
+            >
+              <span
+                style={{
+                  width: '5px',
+                  height: '5px',
+                  borderRadius: '50%',
+                  backgroundColor: '#FCA5A5',
+                }}
+              />
+              Internal · Not for public distribution
+            </span>
+          </div>
         </div>
-
-        {/* Gradient separator line */}
-        <div
-          style={{
-            maxWidth: '1100px',
-            margin: '18px auto 0',
-            height: '1px',
-            background: 'linear-gradient(90deg, transparent, rgba(10,132,255,0.4), rgba(94,92,230,0.4), transparent)',
-            opacity: 0.6,
-          }}
-        />
       </header>
 
-      {/* ── Main content ── */}
+      {/* Main content */}
       <main
         style={{
           flex: 1,
           maxWidth: '1100px',
           width: '100%',
           margin: '0 auto',
-          padding: '40px 24px',
+          padding: '36px 24px',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '40px' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '40px',
+          }}
+        >
           {CATEGORY_ORDER.map((category) => {
-            const blocks = PORTAL_BLOCKS.filter((b) => b.category === category);
+            const blocks = PORTAL_BLOCKS.filter(
+              (b) => b.category === category,
+            );
             if (blocks.length === 0) return null;
-
             return (
               <section key={category}>
-                {/* iOS-style section header */}
-                <h2
+                {/* Section label */}
+                <div
                   style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    letterSpacing: '0.10em',
-                    textTransform: 'uppercase' as const,
-                    color: 'var(--text-muted)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
                     marginBottom: '16px',
                   }}
                 >
-                  {CATEGORY_LABELS[category]}
-                </h2>
+                  <h2
+                    style={{
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                      color: 'var(--anvaya-muted)',
+                      margin: 0,
+                    }}
+                  >
+                    {CATEGORY_LABELS[category]}
+                  </h2>
+                  <div
+                    style={{
+                      flex: 1,
+                      height: '1px',
+                      backgroundColor: 'var(--anvaya-border)',
+                    }}
+                  />
+                </div>
 
-                {/* Cards grid — 2 cols desktop, 1 col mobile */}
+                {/* Cards grid */}
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
                     gap: '16px',
                   }}
                 >
@@ -227,11 +243,11 @@ export default function PortalPage() {
         </div>
       </main>
 
-      {/* ── Footer ── */}
+      {/* Footer */}
       <footer
         style={{
-          borderTop: '1px solid var(--glass-border)',
-          padding: '24px',
+          borderTop: '1px solid var(--anvaya-border)',
+          padding: '20px 24px',
         }}
       >
         <div
@@ -240,36 +256,28 @@ export default function PortalPage() {
             margin: '0 auto',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-            gap: '16px',
-            flexWrap: 'wrap' as const,
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
           }}
         >
           <span
             style={{
               fontSize: '13px',
-              color: 'var(--text-muted)',
+              color: 'var(--anvaya-muted)',
             }}
           >
-            Anvaya · OneNess Technologies · Internal Portal
+            Anvaya · OneNess Technologies · Built on OneFabric
           </span>
-
           {gitSha && (
             <span
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                padding: '2px 10px',
-                borderRadius: '6px',
-                background: 'var(--glass)',
-                border: '1px solid var(--glass-border)',
-                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, "SF Mono", monospace',
                 fontSize: '11px',
-                color: 'var(--text-muted)',
-                letterSpacing: '0.03em',
+                color: 'var(--anvaya-grey)',
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
               }}
             >
-              Build: {gitSha.slice(0, 7)}
+              {gitSha.slice(0, 7)}
             </span>
           )}
         </div>
