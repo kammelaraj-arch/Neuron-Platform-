@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Generate the Anvaya program backlog tracker (docs/anvaya-backlog.xlsx).
+
+This workbook is the living task/feature tracker for the Anvaya / OneFabric
+programme. It contains PROGRAMME METADATA (tasks and features) only -- never any
+product business data -- so it does not violate the project's no-mock-data rule.
+
+Re-run to regenerate the seed workbook:
+    python3 tools/backlog/generate_backlog.py
+
+Status of individual rows is intended to be updated directly in Excel (the Status
+and Priority columns are dropdown-validated). Regenerating overwrites the file, so
+update the SEED below when adding new tasks, and keep status changes in the sheet
+or reflect them here.
+"""
+from __future__ import annotations
+
+import os
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.utils import get_column_letter
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "..", "docs", "anvaya-backlog.xlsx")
+
+STATUSES = ["Not started", "In progress", "Done", "Blocked"]
+PRIORITIES = ["P0", "P1", "P2", "P3"]
+AREAS = [
+    "Control Library", "OneFabric", "Anvaya Domain", "Backend Platform",
+    "Digital Brain", "UI/UX", "Connectors", "Governance/Security",
+]
+
+# Backlog seed: (ID, Area, Milestone, Feature/Task, Description, Priority, Status, Dependencies, Notes)
+BACKLOG = [
+    # ---- Milestone 1: Standard UI Control Library (DETAILED) ----
+    ("CL-001", "Control Library", "M1 Control Library", "Monorepo scaffold",
+     "pnpm workspace + Turborepo, root tsconfig + project refs, ESLint/Prettier, Vitest base, CI (turbo lint/typecheck/test/build), /fixtures import ban rule.",
+     "P0", "Not started", "", "Foundation for all packages"),
+    ("CL-002", "Control Library", "M1 Control Library", "@anvaya/contracts package",
+     "ControlContract interface, metadata types (Entity/Field/Catalog), permissions, audit, validation, enums. Built with tsup (ESM/CJS/d.ts).",
+     "P0", "Not started", "CL-001", "Heart of the standard"),
+    ("CL-003", "Control Library", "M1 Control Library", "Quarantined test fixtures",
+     "Synthetic fixtures behind separate @anvaya/contracts/fixtures export; factories makeFieldMeta/makeContract; obviously-fake values; banned from production by lint+CI grep.",
+     "P0", "Not started", "CL-002", "Test data only, never production"),
+    ("CL-004", "Control Library", "M1 Control Library", "@anvaya/design-tokens",
+     "TS-object tokens: base palette, sensitivity palette (green/amber/red + icon + text tokens), spacing, typography, radii, elevation, breakpoints (PWA), theme objects.",
+     "P0", "Not started", "CL-001", "Consumable by web + RN"),
+    ("CL-005", "Control Library", "M1 Control Library", "@anvaya/ui-core (headless)",
+     "Reveal state machine (pure reducer), policy resolution, validation runners, formatting, audit builder. Peer react only (no react-dom/DOM).",
+     "P0", "Not started", "CL-002", "Reused by ui-web and future ui-mobile"),
+    ("CL-006", "Control Library", "M1 Control Library", "ui-core hooks",
+     "useFieldPolicy, useReveal, useValidation, useAudit, useFormatting. Heavy unit tests (correctness proven here).",
+     "P0", "Not started", "CL-005", ""),
+    ("CL-007", "Control Library", "M1 Control Library", "Jurisdiction-aware validation/formatting",
+     "ui-core validation/formatting + ControlContract accept jurisdiction/locale context; country-specific formats/validation for US/India/UK; demo via synthetic US/India/UK fixtures.",
+     "P1", "Not started", "CL-006", "Country-specific rules, metadata-driven"),
+    ("CL-015", "Control Library", "M1 Control Library", "i18n / localisation layer",
+     "Locale + message-catalog layer in ui-core/ui-web; Intl date/number/currency formatting; multi-script rendering (Devanagari/Bengali/Tamil/Telugu/Kannada/Malayalam/Gurmukhi/Gujarati...) + fonts; RTL/bidi (Urdu/Kashmiri/Sindhi). All 22 scheduled Indian languages + English.",
+     "P1", "Not started", "CL-006", "All Indian languages + English"),
+    ("CL-016", "Control Library", "M1 Control Library", "Data category dimension in controls",
+     "ControlContract.category (primary|secondary|additional, extensible); controls/renderer surface category for prioritised display and completeness. Orthogonal to sensitivity.",
+     "P1", "Not started", "CL-002", "Primary/Secondary/Additional"),
+    ("CL-008", "Control Library", "M1 Control Library", "@anvaya/ui-web foundation",
+     "ThemeProvider, token-bound primitives (Box/Text/Icon/Stack), shared Loading/Empty/Error states, a11y utils (focus trap, live region), Storybook 8 + a11y/interactions addons, vanilla-extract.",
+     "P0", "Not started", "CL-004,CL-006", ""),
+    ("CL-009", "Control Library", "M1 Control Library", "FLAGSHIP: SensitivityField + family",
+     "SensitivityBorder (colour+icon+text), Masked/Redacted/Verified, ProvenancePopover, RevealStepUpModal (PIN), SensitivityLabel/PermissionBadge/AuditBadge. Tiered reveal; audit on every attempt. Stories+play+axe tests.",
+     "P0", "Not started", "CL-008", "Proves the whole contract end-to-end"),
+    ("CL-010", "Control Library", "M1 Control Library", "Input controls",
+     "Text, SecureText, Date, SecureDate, Dropdown, MultiSelect, Typeahead, Toggle, Checkbox, RadioGroup, RichText, TagEditor, FileUpload, MediaUpload.",
+     "P1", "Not started", "CL-009", "Catalog group 3"),
+    ("CL-011", "Control Library", "M1 Control Library", "Data/display controls",
+     "Table, Grid, List, Card, DetailView, SummaryStrip, Timeline, RelatedItemsPanel, ActivityLog, FactCard.",
+     "P1", "Not started", "CL-009", "Catalog group 4"),
+    ("CL-012", "Control Library", "M1 Control Library", "Nav/workflow controls",
+     "SearchBar, FilterBar, Sort, Pagination, Tabs, Drawer, Modal, Stepper, Confirm/Share/Permission/Approval dialogs.",
+     "P1", "Not started", "CL-009", "Catalog group 5"),
+    ("CL-013", "Control Library", "M1 Control Library", "Lookup composites",
+     "PersonLookup, OrganizationLookup, AddressLookup, ContactLookup, FinancialAccountLookup.",
+     "P2", "Not started", "CL-010", "Catalog group 6; touch the graph"),
+    ("CL-014", "Control Library", "M1 Control Library", "@anvaya/metadata-renderer",
+     "Control registry (ControlType->component), resolveControl, MetadataForm/Table/DetailView. Integration tests: render from synthetic catalog + injected permission decision; permission-aware; audit on reveal; no fixtures in prod.",
+     "P0", "Not started", "CL-009", "Metadata-driven UI engine"),
+
+    # ---- OneFabric (platform) ----
+    ("OF-001", "OneFabric", "M2 Platform", "Metadata registry / data catalog",
+     "Self-describing meta-model: every Source/Entity/Field/Relationship/Classification/Policy as catalogued records. Powers metadata-driven UI.", "P0", "Not started", "", ""),
+    ("OF-002", "OneFabric", "M2 Platform", "Connector framework + registry",
+     "Uniform connector contract: connect/sync/list/fetch/watch/disconnect/revoke. Sources normalize into canonical graph model.", "P0", "Not started", "", ""),
+    ("OF-003", "OneFabric", "M2 Platform", "OAuth / federated identity",
+     "Google Sign-In, Apple Sign In, Magic Link; encrypted token storage; never store third-party passwords.", "P0", "Not started", "", "Passkeys/MFA later"),
+    ("OF-004", "OneFabric", "M2 Platform", "Encryption / KMS",
+     "Envelope encryption hierarchy: Platform>Tenant>Family>Person>Record>Field keys; rotation; revocation.", "P0", "Not started", "", ""),
+    ("OF-005", "OneFabric", "M2 Platform", "Sync engine + cursors", "Incremental sync from sources; sync cursors per connector account.", "P1", "Not started", "OF-002", ""),
+    ("OF-006", "OneFabric", "M2 Platform", "Event bus + audit bus",
+     "Domain events (person.created, document.ingested, share.created, ...); append-only audit log.", "P0", "Not started", "", ""),
+    ("OF-007", "OneFabric", "M2 Platform", "Mapping + transformation engines", "Normalize source schemas to canonical graph model.", "P1", "Not started", "OF-002", ""),
+    ("OF-008", "OneFabric", "M3 Intelligence", "Entity resolution -> Digital DNA reference",
+     "Golden/canonical record per real-world entity; resolve same person/family across sources.", "P1", "Not started", "OF-001", ""),
+    ("OF-009", "OneFabric", "M2 Platform", "Jurisdiction / RuleSet catalog",
+     "Country-specific rules as metadata for US/India/UK: ID formats, postcode/phone/address, currency/date, reference data, compliance (retention/privacy regime/consent).", "P1", "Not started", "OF-001", "US/India/UK"),
+    ("OF-010", "OneFabric", "M2 Platform", "Governance layer",
+     "Classification/sensitivity, DATA CATEGORY (primary/secondary/additional), lineage, provenance, consent, retention, data residency enforcement.", "P0", "Not started", "OF-001", ""),
+    ("OF-011", "OneFabric", "M2 Platform", "Data residency / region cells",
+     "Per-region cells (IN, UK, US) each with own graph DB, blob store, search index, KMS keys. Tenant pinned to home region; personal data/keys never leave. Global control plane holds only routing + non-personal schema. India region first.", "P0", "Not started", "OF-004", "Residency-ready + operate regions, India first"),
+    ("OF-012", "OneFabric", "M2 Platform", "Data categorisation classification",
+     "First-class category dimension (Primary/Secondary/Additional, extensible) on entities/fields/facts; drives prioritised display, magic moment, completeness scoring. Orthogonal to sensitivity.", "P1", "Not started", "OF-001", "Primary/Secondary/Additional"),
+
+    # ---- Backend platform ----
+    ("BE-001", "Backend Platform", "M2 Platform", "NestJS modular monolith scaffold", "DDD modules, clean architecture, no microservices initially.", "P0", "Not started", "", ""),
+    ("BE-002", "Backend Platform", "M2 Platform", "Neo4j graph integration", "Graph driver, canonical graph schema (nodes/edges), migrations. Hybrid: blobs linked, not stored.", "P0", "Not started", "BE-001", ""),
+    ("BE-003", "Backend Platform", "M2 Platform", "Command pipeline",
+     "Authenticate>Resolve Tenant>Resolve Family>Authorize>Validate>DataQuality>SecurityPolicy>BusinessRules>Encrypt>Persist>Audit>PublishEvent>ShapedResponse. No CRUD.", "P0", "Not started", "BE-001,OF-004,OF-006", ""),
+    ("BE-004", "Backend Platform", "M2 Platform", "Strongly-typed API contracts", "Command/typed-query contracts shared with web/mobile; permission-shaped responses.", "P0", "Not started", "BE-003", ""),
+    ("BE-005", "Backend Platform", "M2 Platform", "Authorization engine",
+     "Multi-dimensional: field/record/family/tenant/purpose/consent-based. Server is sole authority.", "P0", "Not started", "BE-003", ""),
+
+    # ---- Anvaya domains ----
+    ("DOM-001", "Anvaya Domain", "M2 Identity/Family", "Identity domain", "Person, DigitalIdentity, Verification.", "P0", "Not started", "BE-003", ""),
+    ("DOM-002", "Anvaya Domain", "M2 Identity/Family", "Family & Household", "Family unit, household, members.", "P0", "Not started", "DOM-001", ""),
+    ("DOM-003", "Anvaya Domain", "M2 Identity/Family", "Relationship & Role", "Typed relationships (parent/child/guardian/spouse...), roles/privileges.", "P0", "Not started", "DOM-002", ""),
+    ("DOM-004", "Anvaya Domain", "M2 Identity/Family", "Contact points & Address", "Multiple contact points/addresses; verification; effective dates.", "P1", "Not started", "DOM-001", ""),
+    ("DOM-005", "Anvaya Domain", "M3 Documents/Facts", "Documents & evidence links", "Upload/classify/version/expiry; EvidenceLink ties facts to source docs.", "P0", "Not started", "DOM-002", ""),
+    ("DOM-006", "Anvaya Domain", "M3 Documents/Facts", "Information Registry (facts)", "Structured facts, classified, permission-controlled, linked to evidence. The product.", "P0", "Not started", "DOM-005", ""),
+    ("DOM-007", "Anvaya Domain", "M4 Financial/Assets", "Financial records", "Institution/Account/Statement (statements only; no open banking/transactions).", "P2", "Not started", "DOM-006", ""),
+    ("DOM-008", "Anvaya Domain", "M4 Financial/Assets", "Assets", "Property/Vehicle/Insurance/Subscription/Pension; ownership/value/status.", "P2", "Not started", "DOM-006", ""),
+    ("DOM-009", "Anvaya Domain", "M4 Financial/Assets", "Organizations", "Bank/School/Employer/Council/Utility; relationships & interactions.", "P2", "Not started", "DOM-006", ""),
+    ("DOM-010", "Anvaya Domain", "M3 Sharing", "Sharing & disclosure", "Share/SharedItem/Consent; masking/redaction/expiry/revocation/approval; audit.", "P0", "Not started", "DOM-006", "Highest differentiator"),
+    ("DOM-011", "Anvaya Domain", "M3 Search", "Universal search", "Search facts/documents/assets/orgs/events/media; permission-respecting.", "P1", "Not started", "DOM-006", ""),
+    ("DOM-012", "Anvaya Domain", "M3 Audit", "Audit domain", "Permanent log of view/create/edit/share/export/delete/revoke/break-glass.", "P0", "Not started", "BE-003", ""),
+    ("DOM-013", "Anvaya Domain", "M5 Media/Events", "Media & albums", "Photos/videos/audio; albums; linked to people/events/places.", "P3", "Not started", "DOM-006", ""),
+    ("DOM-014", "Anvaya Domain", "M5 Media/Events", "Life events & timeline", "Birth/marriage/house/job/retirement; link people/docs/assets/orgs.", "P2", "Not started", "DOM-006", ""),
+    ("DOM-015", "Anvaya Domain", "M5 Media/Events", "Tasks & reminders", "Workflow/AI-created tasks; scheduled reminders.", "P3", "Not started", "DOM-014", ""),
+
+    # ---- Digital Brain (maturity ladder) ----
+    ("DB-001", "Digital Brain", "M3 Intelligence", "AI document extraction & classification", "Extract facts from documents; classify; confidence; evidence links.", "P1", "Not started", "DOM-005", "Powers magic moment"),
+    ("DB-002", "Digital Brain", "M3 Intelligence", "L1 Reporting (magic moment)", "'Here is everything important we found about your family' inventory.", "P0", "Not started", "DB-001", "MVP"),
+    ("DB-003", "Digital Brain", "M3 Intelligence", "L2 Insights", "Completeness/gaps: 'records 80% complete; here's what's missing'.", "P1", "Not started", "DB-002", "MVP"),
+    ("DB-004", "Digital Brain", "M4 Intelligence", "L3 Prediction", "Expiries/renewals: 'passport expires in 3 months'.", "P2", "Not started", "DB-003", ""),
+    ("DB-005", "Digital Brain", "M4 Intelligence", "L4 Recommendation", "Next best actions: 'renew now', 'share with solicitor'.", "P2", "Not started", "DB-004", ""),
+    ("DB-006", "Digital Brain", "Later", "L5 Automation", "Execute approved actions: auto-prepare share packages, auto-reminders.", "P3", "Not started", "DB-005", "Later"),
+    ("DB-007", "Digital Brain", "Later", "L6 Autonomous", "Agentic family operations; act/learn/optimize continuously.", "P3", "Not started", "DB-006", "Much later; out of MVP"),
+
+    # ---- UI/UX surfaces ----
+    ("UI-001", "UI/UX", "M3 Experience", "Magic-moment onboarding flow", "Connect Drive/Gmail -> inventory assembles -> reveal. Bespoke polish.", "P0", "Not started", "DB-002,CON-001", ""),
+    ("UI-002", "UI/UX", "M3 Experience", "Family graph view", "Navigable relationship map (people/households/connections).", "P1", "Not started", "DOM-003,CL-011", ""),
+    ("UI-003", "UI/UX", "M3 Experience", "Fact cards (Information Registry)", "Facts as first-class cards: value+provenance+verification+share state.", "P0", "Not started", "DOM-006,CL-011", ""),
+    ("UI-004", "UI/UX", "M3 Experience", "Timeline view", "Life events with linked people/docs/assets.", "P2", "Not started", "DOM-014,CL-011", ""),
+    ("UI-005", "UI/UX", "M3 Experience", "Universal search bar (front door)", "Ask-anything search; later NL entry to Digital Brain.", "P1", "Not started", "DOM-011", ""),
+    ("UI-006", "UI/UX", "M3 Experience", "Share package builder", "Select facts/docs/media; masked/redacted preview; expiry; revoke.", "P1", "Not started", "DOM-010,CL-012", ""),
+    ("UI-007", "UI/UX", "M3 Experience", "Trust-first design system", "Calm/bank-grade aesthetic; colour reserved for security state; provenance everywhere.", "P1", "Not started", "CL-008", ""),
+
+    # ---- Connectors ----
+    ("CON-001", "Connectors", "M4 Connectors P1", "Google Drive connector", "Phase 1 connector via OneFabric framework.", "P0", "Not started", "OF-002,OF-003", ""),
+    ("CON-002", "Connectors", "M4 Connectors P1", "Gmail connector", "Phase 1; email attachments as document source.", "P0", "Not started", "OF-002,OF-003", ""),
+    ("CON-003", "Connectors", "M4 Connectors P1", "OneDrive connector", "Phase 1.", "P1", "Not started", "OF-002,OF-003", ""),
+    ("CON-004", "Connectors", "M4 Connectors P1", "Outlook connector", "Phase 1.", "P1", "Not started", "OF-002,OF-003", ""),
+    ("CON-005", "Connectors", "Later", "Phase 2 connectors", "Google Photos, Apple Photos, Calendar.", "P3", "Not started", "OF-002", "Later"),
+    ("CON-006", "Connectors", "Later", "Phase 3 connectors", "Government, Financial Institutions, Insurance.", "P3", "Not started", "OF-002", "Later"),
+
+    # ---- Governance/Security (cross-cutting) ----
+    ("GOV-001", "Governance/Security", "M2 Platform", "Envelope encryption implementation", "Implement the key hierarchy; KMS/HSM integration.", "P0", "Not started", "OF-004", ""),
+    ("GOV-002", "Governance/Security", "M3 Sharing", "Break-glass + approval workflow", "Explicit approval, audit trail, optional owner notification.", "P1", "Not started", "DOM-012", ""),
+    ("GOV-003", "Governance/Security", "M2 Platform", "Audit-everything coverage", "view/create/edit/share/export/delete/revoke/break-glass all audited.", "P0", "Not started", "OF-006,DOM-012", ""),
+    ("GOV-006", "Governance/Security", "M2 Platform", "Tamper-evident audit log",
+     "Append-only, hash-chained (each entry hashes previous), optionally signed. who/what/when/why/where + before/after hashes + outcome. Queryable/exportable; retention per jurisdiction; never logs plaintext secrets/values.", "P0", "Not started", "DOM-012,OF-006", "Very strong audit"),
+    ("OF-013", "OneFabric", "M2 Platform", "Observability stack",
+     "OpenTelemetry traces+metrics+structured logs across command pipeline & connectors; correlation IDs; health checks; SLOs + alerting; error tracking. No PII/secrets in logs/traces (redaction enforced). 'Senses & Observability' layer.", "P0", "Not started", "BE-003", "Very strong observability"),
+    ("GOV-004", "Governance/Security", "M2 Platform", "Country-specific compliance", "US (state laws/CCPA), India (DPDP Act 2023), UK-GDPR; data residency, retention per jurisdiction.", "P1", "Not started", "OF-009,OF-011", "US/India/UK"),
+]
+
+MILESTONES = [
+    ("M1 Control Library", "In progress", "Standard reusable, metadata-driven UI control library (current focus)."),
+    ("M2 Platform", "Not started", "OneFabric platform + NestJS/Neo4j backend foundation, command pipeline, security/encryption."),
+    ("M2 Identity/Family", "Not started", "First domains: Identity, Family/Household, Relationships, Contacts."),
+    ("M3 Documents/Facts", "Not started", "Documents, evidence links, Information Registry (facts)."),
+    ("M3 Intelligence", "Not started", "AI extraction; Digital Brain L1 Reporting + L2 Insights (magic moment)."),
+    ("M3 Sharing", "Not started", "Sharing/disclosure packages, consent, break-glass."),
+    ("M3 Search", "Not started", "Universal permission-aware search."),
+    ("M3 Audit", "Not started", "Audit domain and coverage."),
+    ("M3 Experience", "Not started", "Onboarding magic moment, family graph, fact cards, timeline, search, share builder."),
+    ("M4 Financial/Assets", "Not started", "Financial records, assets, organizations."),
+    ("M4 Connectors P1", "Not started", "Phase 1 connectors: Drive, Gmail, OneDrive, Outlook."),
+    ("M4 Intelligence", "Not started", "Digital Brain L3 Prediction + L4 Recommendation."),
+    ("M5 Media/Events", "Not started", "Media/albums, life events/timeline, tasks/reminders."),
+    ("Later", "Not started", "Automation/Autonomous brain, Phase 2/3 connectors."),
+]
+
+HEADER_FILL = PatternFill("solid", fgColor="1F2A44")
+HEADER_FONT = Font(bold=True, color="FFFFFF", size=11)
+STATUS_FILLS = {
+    "Not started": PatternFill("solid", fgColor="ECECEC"),
+    "In progress": PatternFill("solid", fgColor="FFF2CC"),
+    "Done": PatternFill("solid", fgColor="D9EAD3"),
+    "Blocked": PatternFill("solid", fgColor="F4CCCC"),
+}
+THIN = Side(style="thin", color="CCCCCC")
+BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+WRAP = Alignment(vertical="top", wrap_text=True)
+
+
+def style_header(ws, ncols):
+    for c in range(1, ncols + 1):
+        cell = ws.cell(row=1, column=c)
+        cell.fill = HEADER_FILL
+        cell.font = HEADER_FONT
+        cell.alignment = Alignment(vertical="center", horizontal="left")
+        cell.border = BORDER
+    ws.freeze_panes = "A2"
+    ws.row_dimensions[1].height = 22
+
+
+def build():
+    wb = Workbook()
+
+    # --- Backlog sheet ---
+    ws = wb.active
+    ws.title = "Backlog"
+    cols = ["ID", "Area", "Milestone", "Feature/Task", "Description",
+            "Priority", "Status", "Dependencies", "Notes"]
+    ws.append(cols)
+    for row in BACKLOG:
+        ws.append(list(row))
+    style_header(ws, len(cols))
+
+    widths = [9, 18, 20, 30, 60, 9, 13, 16, 28]
+    for i, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+
+    for r in range(2, ws.max_row + 1):
+        for c in range(1, len(cols) + 1):
+            cell = ws.cell(row=r, column=c)
+            cell.alignment = WRAP
+            cell.border = BORDER
+        status = ws.cell(row=r, column=7).value
+        if status in STATUS_FILLS:
+            ws.cell(row=r, column=7).fill = STATUS_FILLS[status]
+
+    # dropdowns for Status (col G/7) and Priority (col F/6)
+    n = ws.max_row
+    dv_status = DataValidation(type="list", formula1='"%s"' % ",".join(STATUSES), allow_blank=False)
+    dv_prio = DataValidation(type="list", formula1='"%s"' % ",".join(PRIORITIES), allow_blank=False)
+    ws.add_data_validation(dv_status)
+    ws.add_data_validation(dv_prio)
+    dv_status.add(f"G2:G{n}")
+    dv_prio.add(f"F2:F{n}")
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(cols))}{n}"
+
+    # --- Milestones sheet ---
+    ms = wb.create_sheet("Milestones")
+    mcols = ["Milestone", "Status", "Summary"]
+    ms.append(mcols)
+    for row in MILESTONES:
+        ms.append(list(row))
+    style_header(ms, len(mcols))
+    for i, w in enumerate([22, 14, 90], start=1):
+        ms.column_dimensions[get_column_letter(i)].width = w
+    for r in range(2, ms.max_row + 1):
+        for c in range(1, len(mcols) + 1):
+            ms.cell(row=r, column=c).alignment = WRAP
+            ms.cell(row=r, column=c).border = BORDER
+        st = ms.cell(row=r, column=2).value
+        if st in STATUS_FILLS:
+            ms.cell(row=r, column=2).fill = STATUS_FILLS[st]
+    dv_ms = DataValidation(type="list", formula1='"%s"' % ",".join(STATUSES), allow_blank=False)
+    ms.add_data_validation(dv_ms)
+    dv_ms.add(f"B2:B{ms.max_row}")
+
+    # --- Legend sheet ---
+    lg = wb.create_sheet("Legend")
+    lg.append(["Field", "Values / Meaning"])
+    legend_rows = [
+        ("Status", "Not started | In progress | Done | Blocked"),
+        ("Priority", "P0 (must, current) | P1 (high) | P2 (medium) | P3 (later)"),
+        ("Area", " | ".join(AREAS)),
+        ("Rule", "Programme metadata only (tasks/features). No product business data in this file."),
+        ("Update", "Edit Status/Priority via dropdowns in the Backlog/Milestones sheets. Add tasks to the seed in tools/backlog/generate_backlog.py."),
+    ]
+    for row in legend_rows:
+        lg.append(list(row))
+    style_header(lg, 2)
+    lg.column_dimensions["A"].width = 14
+    lg.column_dimensions["B"].width = 100
+    for r in range(2, lg.max_row + 1):
+        for c in range(1, 3):
+            lg.cell(row=r, column=c).alignment = WRAP
+            lg.cell(row=r, column=c).border = BORDER
+
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    wb.save(OUT)
+    print(f"Wrote {os.path.normpath(OUT)} with {len(BACKLOG)} backlog rows, "
+          f"{len(MILESTONES)} milestones.")
+
+
+if __name__ == "__main__":
+    build()
