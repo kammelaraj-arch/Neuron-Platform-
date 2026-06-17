@@ -27,7 +27,10 @@ CONFD=/opt/shitaleco/nginx/conf.d
 NGINX_CTR=shitaleco-nginx-1
 CERTBOT_CTR=shitaleco-certbot-1
 WEBROOT=/var/www/certbot
-EMAIL="${CERTBOT_EMAIL:-}"
+# Let's Encrypt registration email (used only for expiry notices). Prefer the
+# CERTBOT_EMAIL secret; fall back to the domain owner's address so HTTPS issuance
+# never silently no-ops for lack of a secret.
+EMAIL="${CERTBOT_EMAIL:-rajk@shirdisai.org.uk}"
 VHOST="$CONFD/anvaya.conf"
 
 echo "==> Pre-flight: confirm Shital nginx + host-mounted conf.d are present"
