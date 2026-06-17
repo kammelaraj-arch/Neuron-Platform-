@@ -77,7 +77,27 @@ for vhost in "$NGINX_SRC"/*.conf; do
 done
 # NOTE: ShitalEco's own config/site is never touched. Our server blocks match by
 # server_name (anvaya.one etc.), taking precedence for those hostnames only.
-nginx -t && { systemctl reload nginx || systemctl restart nginx; }
+# Apply config SAFELY on a shared host. `nginx -t` validates; then we ONLY reload
+# (HUP — keeps existing listening sockets, never re-binds) if the host nginx is
+# already running. We must NEVER blind-`restart`: if another service (e.g. a
+# containerized reverse proxy publishing :80/:443) holds those ports, a restart
+# both fails to bind AND can leave the box without a web server. If host nginx is
+# not active, we attempt a start but never fail provisioning on it (the app still
+# runs on :3000); the topology snapshot below shows what actually owns the ports.
+if nginx -t; then
+  if systemctl is-active --quiet nginx; then
+    echo "==> host nginx active — reloading (no re-bind)"
+    systemctl reload nginx || echo "WARN: nginx reload failed (config kept)"
+  else
+    echo "==> host nginx not active — attempting start (non-fatal)"
+    systemctl start nginx || echo "WARN: host nginx could not start — ports :80/:443 likely held by another service (see topology below)"
+  fi
+fi
+
+echo "==> Server topology (what owns :80/:443)"
+{ ss -tlnp 2>/dev/null || netstat -tlnp 2>/dev/null; } | grep -E ':80\b|:443\b' || echo "(no listeners matched)"
+echo "--- docker ---"; (docker ps --format '{{.Names}}\t{{.Ports}}' 2>/dev/null || echo "(docker not present/accessible)")
+echo "--- nginx ---"; systemctl is-active nginx 2>/dev/null; nginx -v 2>&1 || true
 
 # ---- Firewall (shared host: only add rules if ufw is already active; never enable it) ----
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
