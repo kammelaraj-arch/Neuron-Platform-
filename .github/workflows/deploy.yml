@@ -4,8 +4,10 @@ name: Provision & Deploy (anvaya.one)
 # runners (which can reach the server over SSH — the Claude sandbox cannot).
 #
 # Required repo Secrets (Settings → Secrets and variables → Actions):
-#   DEPLOY_SSH_KEY  — private SSH key authorised on the server (PEM contents)
-#   DEPLOY_USER     — SSH user (e.g. root or a sudo user)
+#   DEPLOY_USER       — SSH user (e.g. root or a sudo user)
+#   ONE of:
+#     DEPLOY_SSH_KEY  — private SSH key authorised on the server (PEM), OR
+#     DEPLOY_PASSWORD — the SSH password (use a key in the long run; rotate passwords)
 # Optional:
 #   DEPLOY_HOST     — defaults to 192.248.147.205 if unset
 #   CERTBOT_EMAIL   — if set, issues/renews Let's Encrypt certs for anvaya.one
@@ -36,13 +38,13 @@ jobs:
           host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
           source: "."
           target: "/var/www/anvaya"
           rm: false
           overwrite: true
           strip_components: 0
           tar_tmp_path: /tmp
-          # exclude build artefacts / deps; the server installs + builds fresh
           rsync: false
 
       - name: Provision + build + (re)start + TLS
@@ -51,21 +53,24 @@ jobs:
           host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
           envs: CERTBOT_EMAIL
           script: |
             set -euo pipefail
+            # Use sudo only when not already root.
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
             export NEXT_PUBLIC_GIT_SHA="${{ github.sha }}"
             cd /var/www/anvaya
 
             # One-time/idempotent provisioning (safe on the shared host).
-            sudo bash infra/scripts/server-setup.sh
+            $SUDO bash infra/scripts/server-setup.sh
 
             # Build + (re)start the ops portal on :3000.
-            sudo bash infra/scripts/deploy.sh
+            $SUDO bash infra/scripts/deploy.sh
 
             # Issue Let's Encrypt certs only if an email is configured and DNS resolves.
             if [ -n "${CERTBOT_EMAIL:-}" ]; then
-              sudo certbot --nginx --non-interactive --agree-tos -m "$CERTBOT_EMAIL" \
+              $SUDO certbot --nginx --non-interactive --agree-tos -m "$CERTBOT_EMAIL" \
                 --redirect --keep-until-expiring \
                 -d anvaya.one -d www.anvaya.one || \
                 echo "certbot skipped/failed (check DNS A records resolve to this host)"
