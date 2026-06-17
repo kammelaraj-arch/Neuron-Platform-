@@ -1,19 +1,18 @@
 name: Provision & Deploy (anvaya.one)
 
-# Full provision-and-deploy to the shared ShitalEco server, run from GitHub's
-# runners (which can reach the server over SSH — the Claude sandbox cannot).
+# Builds the Anvaya web app on the GitHub runner (lots of RAM), then ships ONLY
+# the finished standalone app to the server and runs it. The 2 GB server never
+# builds — eliminating out-of-memory build failures. Runners can reach the server
+# over SSH; the Claude sandbox cannot.
 #
 # Required repo Secrets (Settings → Secrets and variables → Actions):
-#   DEPLOY_USER       — SSH user (e.g. root or a sudo user)
+#   DEPLOY_USER       — SSH user (e.g. root)
 #   ONE of:
-#     DEPLOY_SSH_KEY  — private SSH key authorised on the server (PEM), OR
-#     DEPLOY_PASSWORD — the SSH password (use a key in the long run; rotate passwords)
+#     DEPLOY_SSH_KEY  — private SSH key, OR
+#     DEPLOY_PASSWORD — SSH password
 # Optional:
-#   DEPLOY_HOST     — defaults to 192.248.147.205 if unset
-#   CERTBOT_EMAIL   — if set, issues/renews Let's Encrypt certs for anvaya.one
-#
-# Trigger: manual ("Run workflow") or push to main. Idempotent + safe for the
-# shared host (server-setup.sh never touches ShitalEco).
+#   DEPLOY_HOST       — defaults to 192.248.147.205
+#   CERTBOT_EMAIL     — if set, issues/renews Let's Encrypt certs
 
 on:
   workflow_dispatch:
@@ -29,53 +28,81 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
 
-      # Copy the repo to the server (avoids the server needing GitHub auth to
-      # clone a private repo). Excludes heavy/build dirs — the server builds.
-      - name: Copy code to server
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web (standalone)
+        run: NEXT_PUBLIC_GIT_SHA="${{ github.sha }}" pnpm --filter @anvaya/web build
+
+      - name: Assemble deploy package
+        run: |
+          set -euo pipefail
+          rm -rf deploy-pkg && mkdir -p deploy-pkg
+          # standalone server tree (monorepo: server at apps/web/server.js, node_modules at root)
+          cp -r apps/web/.next/standalone/. deploy-pkg/
+          # static assets + public, where both nginx and the standalone server expect them
+          mkdir -p deploy-pkg/apps/web/.next
+          cp -r apps/web/.next/static deploy-pkg/apps/web/.next/static
+          [ -d apps/web/public ] && cp -r apps/web/public deploy-pkg/apps/web/public || true
+          # infra: nginx vhosts + scripts for provisioning on the server
+          cp -r infra deploy-pkg/infra
+          tar -czf deploy-pkg.tgz -C deploy-pkg .
+          echo "package size: $(du -h deploy-pkg.tgz | cut -f1)"
+
+      - name: Copy package to server
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           password: ${{ secrets.DEPLOY_PASSWORD }}
-          source: "."
-          target: "/var/www/anvaya"
-          rm: false
-          overwrite: true
-          strip_components: 0
-          tar_tmp_path: /tmp
-          rsync: false
+          source: "deploy-pkg.tgz"
+          target: "/tmp"
 
-      - name: Provision + build + (re)start + TLS
+      - name: Provision + run + TLS
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           password: ${{ secrets.DEPLOY_PASSWORD }}
+          command_timeout: "20m"
           envs: CERTBOT_EMAIL
           script: |
             set -euo pipefail
-            # Use sudo only when not already root.
             SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
-            export NEXT_PUBLIC_GIT_SHA="${{ github.sha }}"
+
+            echo "== unpacking app to /var/www/anvaya =="
+            $SUDO mkdir -p /var/www/anvaya
+            $SUDO tar -xzf /tmp/deploy-pkg.tgz -C /var/www/anvaya
+            $SUDO rm -f /tmp/deploy-pkg.tgz
+
+            echo "== provision (node/nginx/pm2 + anvaya vhosts; ShitalEco untouched) =="
+            $SUDO bash /var/www/anvaya/infra/scripts/server-setup.sh
+
+            echo "== start/reload the prebuilt app on 127.0.0.1:3000 =="
             cd /var/www/anvaya
+            $SUDO pm2 reload anvaya-web --update-env 2>/dev/null \
+              || $SUDO pm2 start infra/pm2/ecosystem.config.cjs
+            $SUDO pm2 save || true
 
-            # One-time/idempotent provisioning (safe on the shared host).
-            $SUDO bash infra/scripts/server-setup.sh
-
-            # Build + (re)start the ops portal on :3000.
-            $SUDO bash infra/scripts/deploy.sh
-
-            # Issue Let's Encrypt certs only if an email is configured and DNS resolves.
+            echo "== TLS =="
             if [ -n "${CERTBOT_EMAIL:-}" ]; then
               $SUDO certbot --nginx --non-interactive --agree-tos -m "$CERTBOT_EMAIL" \
                 --redirect --keep-until-expiring \
-                -d anvaya.one -d www.anvaya.one || \
-                echo "certbot skipped/failed (check DNS A records resolve to this host)"
-            else
-              echo "CERTBOT_EMAIL not set — skipping TLS issuance (site serves on the bootstrap cert)."
+                -d anvaya.one -d www.anvaya.one \
+                || echo "certbot skipped/failed (check DNS A records)"
             fi
+
+            echo "== health check =="
+            sleep 4
+            curl -fsS -m 5 http://127.0.0.1:3000/api/health && echo "  <- app healthy" \
+              || { echo "app not healthy; recent pm2 logs:"; $SUDO pm2 logs anvaya-web --lines 30 --nostream || true; exit 1; }
         env:
           CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}

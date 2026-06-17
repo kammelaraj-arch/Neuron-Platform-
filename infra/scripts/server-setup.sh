@@ -34,8 +34,9 @@ corepack prepare pnpm@9.15.0 --activate
 # ---- PM2 ----
 echo "==> Installing PM2"
 npm install -g pm2
-pm2 startup systemd -u www-data --hp /var/www
-systemctl enable pm2-www-data
+# boot-persistence is best-effort; never fail provisioning on it (we run pm2 as root)
+pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || true
+systemctl enable pm2-root >/dev/null 2>&1 || true
 
 # ---- App directory ----
 echo "==> Creating /var/www/anvaya"

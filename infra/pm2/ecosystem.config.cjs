@@ -11,8 +11,9 @@ module.exports = {
     {
       name: 'anvaya-web',
       script: 'node',
-      // Monorepo standalone output nests the server under apps/web/.
-      args: 'apps/web/.next/standalone/apps/web/server.js',
+      // CI ships the standalone tree to /var/www/anvaya, so the server sits at
+      // apps/web/server.js (with node_modules at the root).
+      args: 'apps/web/server.js',
       cwd: '/var/www/anvaya',
       // Single fork instance + loopback bind — gentle on the shared 2 GB box.
       instances: 1,
