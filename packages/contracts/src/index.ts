@@ -11,4 +11,5 @@ export * from './types/permissions';
 export * from './types/provenance';
 export * from './types/validation';
 export * from './types/metadata';
+export * from './types/catalog';
 export * from './control-contract';
