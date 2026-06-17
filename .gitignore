@@ -12,6 +12,7 @@ build/
 out/
 *.tsbuildinfo
 storybook-static/
+next-env.d.ts
 
 # Test / coverage
 coverage/

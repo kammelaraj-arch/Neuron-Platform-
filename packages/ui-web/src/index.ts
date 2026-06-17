@@ -1,0 +1,32 @@
+// @anvaya/ui-web — React render skin. Peer deps: react, react-dom.
+// Rendering only — all security/audit/reveal logic lives in @anvaya/ui-core.
+
+// Theme
+export { ThemeProvider, useTheme } from './theme/ThemeProvider';
+export type { ThemeProviderProps } from './theme/ThemeProvider';
+
+// Primitives
+export { Box, Stack, Text } from './primitives/primitives';
+export type { BoxProps, StackProps, TextProps } from './primitives/primitives';
+export { Icon, iconPaths } from './primitives/Icon';
+export type { IconName, IconProps } from './primitives/Icon';
+
+// a11y
+export { VisuallyHidden } from './a11y/VisuallyHidden';
+
+// States
+export { LoadingState, EmptyState, ErrorState } from './states/states';
+export type { EmptyStateProps, ErrorStateProps } from './states/states';
+
+// Sensitivity family (the flagship)
+export { SensitivityBorder } from './sensitivity/SensitivityBorder';
+export type { SensitivityBorderProps } from './sensitivity/SensitivityBorder';
+export { SensitivityLabel, PermissionBadge, AuditBadge, VerifiedField } from './sensitivity/indicators';
+export { MaskedField, RedactedField } from './sensitivity/masked';
+export type { MaskedFieldProps } from './sensitivity/masked';
+export { ProvenancePopover } from './sensitivity/ProvenancePopover';
+export type { ProvenancePopoverProps } from './sensitivity/ProvenancePopover';
+export { RevealStepUpModal } from './sensitivity/RevealStepUpModal';
+export type { RevealStepUpModalProps } from './sensitivity/RevealStepUpModal';
+export { SensitivityField } from './sensitivity/SensitivityField';
+export type { SensitivityFieldProps } from './sensitivity/SensitivityField';

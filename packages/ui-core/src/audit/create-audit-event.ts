@@ -12,8 +12,10 @@ export function createAuditEvent(
   contract: Pick<ControlContract, 'fieldName' | 'permissions'>,
   meta: {
     circleId: string;
-    purpose?: string;
-    outcome?: AuditEvent['outcome'];
+    // Allow explicit `undefined` (callers forward optional values directly);
+    // the body still omits absent keys so the event never carries `undefined`.
+    purpose?: string | undefined;
+    outcome?: AuditEvent['outcome'] | undefined;
   },
 ): AuditEvent {
   return {

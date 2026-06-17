@@ -14,7 +14,6 @@ export function useValidation(
 ): ValidationResult[] {
   return useMemo(
     () => validateField(value, rules, jurisdictionCode),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [value, rules, jurisdictionCode],
   );
 }

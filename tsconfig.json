@@ -1,9 +1,4 @@
 {
   "files": [],
-  "references": [
-    { "path": "packages/contracts" },
-    { "path": "packages/design-tokens" },
-    { "path": "packages/ui-core" },
-    { "path": "apps/web" }
-  ]
+  "comment": "Per-package typecheck runs `tsc --noEmit` in each package; cross-package imports resolve to source via the `paths` map in tsconfig.base.json. Turborepo orchestrates build/test ordering."
 }

@@ -26,4 +26,4 @@ export type { UseRevealOptions, UseRevealReturn } from './hooks/use-reveal';
 export { useValidation, useIsValid } from './hooks/use-validation';
 export { useFormatting } from './hooks/use-formatting';
 export { useAudit } from './hooks/use-audit';
-export type { UseAuditReturn } from './hooks/use-audit';
+export type { UseAuditOptions, EmitAuditFn } from './hooks/use-audit';

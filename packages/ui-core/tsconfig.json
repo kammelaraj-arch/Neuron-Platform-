@@ -2,12 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "dist",
-    "composite": true
+    "outDir": "dist"
   },
-  "include": ["src"],
-  "references": [
-    { "path": "../contracts" },
-    { "path": "../design-tokens" }
-  ]
+  "include": ["src"]
 }
