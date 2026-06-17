@@ -1,32 +1,37 @@
 #!/usr/bin/env bash
 # Deploy Anvaya ALONGSIDE ShitalEco on the shared server — WITHOUT touching any
-# Shital config. Discovered topology (read-only inspection):
-#   * ShitalEco runs in Docker; container `shitaleco-nginx-1` publishes :80/:443.
-#   * That container loads vhosts from the HOST dir /opt/shitaleco/nginx/conf.d
-#     (bind-mounted; nginx.conf does `include /etc/nginx/conf.d/*.conf`).
-#   * Host services are reached from the container via the docker0 gateway 172.17.0.1
-#     (precedent: the old neuron.shital.org.uk vhost proxied to 172.17.0.1:<port>).
+# Shital config or container. Topology (discovered by read-only inspection):
+#   * ShitalEco runs in Docker; container `shitaleco-nginx-1` publishes :80/:443 and
+#     loads vhosts from the HOST dir /opt/shitaleco/nginx/conf.d (bind-mounted;
+#     nginx.conf does `include /etc/nginx/conf.d/*.conf`).
+#   * That nginx container is attached ONLY to the user-defined network
+#     `shitaleco_internal`. It CANNOT reach a host-run service across the bridge
+#     (verified: both 172.17.0.1 and 172.18.0.1 host gateways are unreachable from
+#     inside it) — so a host PM2 app does not work as a proxy target.
 #   * Certs: /etc/letsencrypt/live/<domain>/ ; issued via the running certbot
 #     container using the /var/www/certbot webroot.
 #
-# Strategy (pure ADD — never edits/removes any Shital file):
-#   1. Run the prebuilt standalone app on the host via PM2, bound to 172.17.0.1:3000.
-#   2. Add ONE file /opt/shitaleco/nginx/conf.d/anvaya.conf proxying anvaya.one -> app.
+# Strategy (pure ADD — never edits/removes any Shital file or container):
+#   1. Run the prebuilt standalone app as OUR OWN container `anvaya-web` attached to
+#      `shitaleco_internal` (the same network Shital's nginx uses to reach its own
+#      services). Container-to-container on that bridge always works.
+#   2. Add ONE file /opt/shitaleco/nginx/conf.d/anvaya.conf proxying anvaya.one ->
+#      http://anvaya-web:3000 (Docker embedded DNS resolves the name on the network).
 #   3. Reload the container's nginx — GATED by `nginx -t`, so a bad anvaya.conf is
 #      rejected and Shital keeps serving on its current config (zero risk to Shital).
 #   4. Mint a Let's Encrypt cert for anvaya.one via the certbot container, then swap
-#      the vhost to HTTPS (80->443 redirect + TLS). If the cert can't be issued
-#      (e.g. DNS not yet pointing here), anvaya.one still serves over HTTP.
+#      the vhost to HTTPS (80->443 redirect + TLS). If the cert can't be issued,
+#      anvaya.one still serves over HTTP.
 set -euo pipefail
 
 APP_DIR=/var/www/anvaya
 PORT=3000
-# GW is determined AFTER we confirm the nginx container exists (see below): it must
-# be the gateway THAT container uses to reach the host, not docker0.
 DOMAIN=anvaya.one
 CONFD=/opt/shitaleco/nginx/conf.d
 NGINX_CTR=shitaleco-nginx-1
 CERTBOT_CTR=shitaleco-certbot-1
+APP_CTR=anvaya-web              # our app container (proxy target by name)
+NODE_IMAGE=node:20-bookworm-slim
 WEBROOT=/var/www/certbot
 # Let's Encrypt registration email (used only for expiry notices). Prefer the
 # CERTBOT_EMAIL secret; fall back to the domain owner's address so HTTPS issuance
@@ -39,52 +44,39 @@ docker ps --format '{{.Names}}' | grep -qx "$NGINX_CTR" \
   || { echo "ERROR: $NGINX_CTR not running — wrong host/topology; aborting (won't guess)"; exit 1; }
 [ -d "$CONFD" ] || { echo "ERROR: $CONFD not found; aborting"; exit 1; }
 
-echo "==> Node.js 20 (only to RUN the prebuilt standalone app)"
-if ! node -v 2>/dev/null | grep -q '^v20'; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-  apt-get install -y nodejs -o Dpkg::Options::="--force-overwrite"
-fi
-command -v pm2 >/dev/null 2>&1 || npm install -g pm2
+# The network the nginx container is on — we attach our app container to the SAME
+# one so nginx can proxy to it by name (container-to-container, always routable).
+NET=$(docker inspect "$NGINX_CTR" --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' 2>/dev/null | awk '{print $1}')
+[ -n "$NET" ] || { echo "ERROR: could not determine $NGINX_CTR network; aborting"; exit 1; }
+echo "    Shital nginx network: $NET"
 
-echo "==> Start the app via PM2 (binds 0.0.0.0:${PORT})"
-mkdir -p /var/log/pm2
-cd "$APP_DIR"
-# Recreate from the ecosystem file so env changes (e.g. HOSTNAME bind) always apply
-# — `reload --update-env` would keep a previously-started process's old env.
-pm2 delete anvaya-web 2>/dev/null || true
-pm2 start infra/pm2/ecosystem.config.cjs
-pm2 save || true
+# Retire any prior host PM2 instance (earlier approach) so it can't hold :3000 or
+# confuse diagnostics. Best-effort; pm2 may not be installed.
+pm2 delete anvaya-web >/dev/null 2>&1 || true
 
-echo "==> Wait for app health (host loopback)"
+echo "==> (Re)create app container $APP_CTR on $NET (binds :$PORT inside the network)"
+# Run the prebuilt standalone server inside a stock Node image with the deployed
+# tree bind-mounted. No build here — the runner already built it.
+docker rm -f "$APP_CTR" >/dev/null 2>&1 || true
+docker run -d --name "$APP_CTR" --restart unless-stopped \
+  --network "$NET" \
+  -v "$APP_DIR":/app -w /app \
+  -e NODE_ENV=production -e PORT="$PORT" -e HOSTNAME=0.0.0.0 -e NEXT_TELEMETRY_DISABLED=1 \
+  "$NODE_IMAGE" node apps/web/server.js
+
+echo "==> Wait for $APP_CTR health (from inside Shital's nginx, by name)"
 healthy=0
-for i in $(seq 1 12); do
-  code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "http://127.0.0.1:${PORT}/api/health" || echo 000)
-  [ "$code" = "200" ] && { healthy=1; echo "app healthy on 127.0.0.1:${PORT}"; break; }
+for i in $(seq 1 20); do
+  if docker exec "$NGINX_CTR" sh -c "wget -qO- -T 5 http://${APP_CTR}:${PORT}/api/health" 2>/dev/null | grep -q '"status"'; then
+    healthy=1; echo "    $APP_CTR reachable from $NGINX_CTR"; break
+  fi
   sleep 3
 done
-[ "$healthy" = "1" ] || { echo "ERROR: app not healthy"; pm2 logs anvaya-web --lines 40 --nostream || true; exit 1; }
-
-# Pick the proxy target the nginx CONTAINER can actually reach. The app binds
-# 0.0.0.0, so it listens on every host bridge IP; we just need the address the
-# container can route to. Candidates, in order: docker0 (172.17.0.1 — proven
-# reachable by this container's old neuron vhost), the container's inspected
-# network gateway, then any other gateway it's attached to. busybox wget ships in
-# nginx:alpine. We pick the FIRST that returns the health JSON — proving the
-# upstream is live BEFORE we wire it (the docker0-vs-bridge gap that caused the
-# blank screen fails here instead of silently serving blank).
-echo "==> Auto-detect a proxy target reachable from inside $NGINX_CTR"
-CANDIDATES="172.17.0.1"
-INSPECT_GWS=$(docker inspect "$NGINX_CTR" --format '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' 2>/dev/null)
-CANDIDATES="$CANDIDATES $INSPECT_GWS"
-GW=""
-for cand in $CANDIDATES; do
-  [ -z "$cand" ] && continue
-  if docker exec "$NGINX_CTR" sh -c "wget -qO- -T 5 http://${cand}:${PORT}/api/health" 2>/dev/null | grep -q '"status"'; then
-    GW="$cand"; echo "    reachable via $GW"; break
-  fi
-  echo "    not reachable via $cand"
-done
-[ -n "$GW" ] || { echo "ERROR: no gateway reachable from $NGINX_CTR to the app — aborting before touching Shital nginx"; exit 1; }
+if [ "$healthy" != "1" ]; then
+  echo "ERROR: $APP_CTR not reachable from $NGINX_CTR — aborting before touching Shital nginx"
+  docker logs --tail 40 "$APP_CTR" 2>&1 || true
+  exit 1
+fi
 
 # Validate INSIDE the container, then reload ONLY if the whole config (Shital's +
 # ours) is valid. On failure, pull our file so Shital's next reload stays clean.
@@ -99,17 +91,17 @@ reload_or_rollback() {
   fi
 }
 
-echo "==> Phase 1: install HTTP anvaya.conf (ACME webroot + proxy to app)"
+echo "==> Phase 1: install HTTP anvaya.conf (ACME webroot + proxy to $APP_CTR)"
 cat > "$VHOST" <<NGINX
 # Anvaya ops portal — ADDED alongside ShitalEco (never edits Shital vhosts).
-# anvaya.one -> host app on ${GW}:${PORT} (via docker0 gateway).
+# anvaya.one -> our container ${APP_CTR}:${PORT} on the ${NET} network.
 server {
     listen 80;
     listen [::]:80;
     server_name anvaya.one www.anvaya.one;
     location /.well-known/acme-challenge/ { root ${WEBROOT}; }
     location / {
-        proxy_pass http://${GW}:${PORT};
+        proxy_pass http://${APP_CTR}:${PORT};
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
@@ -132,7 +124,6 @@ elif [ -n "$EMAIL" ] && docker ps --format '{{.Names}}' | grep -qx "$CERTBOT_CTR
     CERT_OK=1
   else
     echo "    WARN: certbot failed — anvaya.one will serve over HTTP until DNS points here"
-    echo "    (check: A @ -> this server, and remove GoDaddy apex parking)"
   fi
 else
   echo "    WARN: no CERTBOT_EMAIL or certbot container — serving HTTP only"
@@ -164,7 +155,7 @@ server {
     add_header X-Robots-Tag "noindex, nofollow" always;
 
     location / {
-        proxy_pass http://${GW}:${PORT};
+        proxy_pass http://${APP_CTR}:${PORT};
         proxy_http_version 1.1;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -179,11 +170,11 @@ NGINX
   reload_or_rollback || exit 1
 fi
 
-echo "==> Verify anvaya.one is loaded in the running Shital nginx and routes to the app"
+echo "==> Verify anvaya.one is loaded in the running Shital nginx and routes to $APP_CTR"
 docker exec "$NGINX_CTR" nginx -T 2>/dev/null \
-  | grep -A30 'server_name anvaya.one' | grep -q "${GW}:${PORT}" \
-  || { echo "ERROR: anvaya.one not routed to ${GW}:${PORT} in running nginx"; exit 1; }
-echo "    config route OK: anvaya.one -> ${GW}:${PORT}"
+  | grep -A30 'server_name anvaya.one' | grep -q "${APP_CTR}:${PORT}" \
+  || { echo "ERROR: anvaya.one not routed to ${APP_CTR}:${PORT} in running nginx"; exit 1; }
+echo "    config route OK: anvaya.one -> ${APP_CTR}:${PORT}"
 
 # End-to-end check with CORRECT TLS SNI (--resolve sets SNI=anvaya.one so nginx
 # selects the anvaya 443 vhost; a Host header alone does not). Confirms the real
@@ -196,4 +187,4 @@ if [ -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" ]; then
     || { echo "ERROR: https://anvaya.one did not return the Anvaya page"; exit 1; }
 fi
 
-echo "==> Done. Shital config was never edited; only $VHOST was added."
+echo "==> Done. Shital config/containers never edited; only $APP_CTR (on $NET) and $VHOST were added."
