@@ -205,9 +205,16 @@ export type Cardinality = (typeof Cardinality)[keyof typeof Cardinality];
 export interface CatalogRelationship extends CatalogRecordBase {
   fromEntityId: string; // legacy entity_id_1
   toEntityId: string; // legacy entity_id_2
-  relationshipType: string; // catalogued type, e.g. 'owns', 'member_of', 'parent_of'
+  relationshipType: string; // catalogued type, e.g. 'owns', 'member_of', 'spouse_of', 'parent_of'
   cardinality: Cardinality;
   parentId?: string; // legacy parent_id
+  // --- Temporal validity (NEW) — relationships have a lifespan, not just a value. ---
+  // A life event (marriage, divorce, adoption) opens/closes an edge rather than
+  // creating a new Person: e.g. a `spouse_of` edge gets a validFrom on the wedding
+  // date; a prior relationship can be closed with validTo. The Person golden record
+  // is unchanged; name changes are versioned attributes (temporal current/historic).
+  validFrom?: number; // epoch ms — when this relationship took effect
+  validTo?: number; // epoch ms — when it ended (absent = still current)
 }
 
 // --- ValidationPattern: shared, reusable regex registry (legacy `Regex`). ---
