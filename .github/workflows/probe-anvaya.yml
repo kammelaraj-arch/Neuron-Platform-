@@ -1,0 +1,59 @@
+name: Probe Anvaya app (read-only)
+
+# Diagnose the blank-screen: check the app's HTML, whether /_next/static assets
+# resolve (the usual cause), the full HTTPS path through Shital's nginx, and PM2
+# logs. Commits to deploy-diag/probe.txt. Touches nothing.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: SSH probe → commit
+        env:
+          DPW: ${{ secrets.DEPLOY_PASSWORD }}
+          DUSER: ${{ secrets.DEPLOY_USER }}
+          DHOST: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+        run: |
+          set +e
+          sudo apt-get update -qq && sudo apt-get install -y sshpass -qq
+          REMOTE='
+            GW=172.17.0.1; P=3000
+            echo "### app home status (direct) ###"
+            curl -s -o /dev/null -w "http_code=%{http_code}\n" -m 8 "http://$GW:$P/"
+            echo; echo "### app home HTML (first 1200 bytes) ###"
+            curl -s -m 8 "http://$GW:$P/" | head -c 1200
+            echo; echo; echo "### first /_next/static asset referenced ###"
+            ASSET=$(curl -s -m 8 "http://$GW:$P/" | grep -oE "/_next/static/[^\"]+" | head -1)
+            echo "asset=$ASSET"
+            if [ -n "$ASSET" ]; then
+              curl -s -o /dev/null -w "asset_http_code=%{http_code}\n" -m 8 "http://$GW:$P$ASSET"
+            fi
+            echo; echo "### full path via Shital nginx (Host: anvaya.one) ###"
+            curl -sk -o /dev/null -w "https_via_container=%{http_code}\n" -m 10 "https://127.0.0.1/" -H "Host: anvaya.one"
+            echo; echo "### .next/static present on disk? ###"
+            ls -la /var/www/anvaya/apps/web/.next/ 2>&1 | head
+            find /var/www/anvaya/apps/web/.next/static -maxdepth 2 -type d 2>&1 | head
+            echo; echo "### public dir ###"
+            ls -la /var/www/anvaya/apps/web/public 2>&1 | head
+            echo; echo "### pm2 status + recent logs ###"
+            pm2 list 2>&1 | head -20
+            pm2 logs anvaya-web --lines 40 --nostream 2>&1 | tail -50
+          '
+          DIAG=$(sshpass -p "$DPW" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=25 "$DUSER@$DHOST" "$REMOTE" 2>&1)
+          echo "$DIAG"
+          mkdir -p deploy-diag
+          { echo "probe run ${GITHUB_RUN_ID} @ $(date -u +%FT%TZ)"; echo; printf '%s\n' "$DIAG"; } > deploy-diag/probe.txt
+          git config user.name  "anvaya-deploy-diag"
+          git config user.email "deploy-diag@anvaya.one"
+          git add -f deploy-diag/probe.txt
+          git commit -m "deploy-diag: anvaya app probe (run ${GITHUB_RUN_ID}) [skip ci]" || true
+          git fetch origin main
+          git rebase origin/main || git rebase --abort
+          git push origin HEAD:main || echo "probe push failed"
