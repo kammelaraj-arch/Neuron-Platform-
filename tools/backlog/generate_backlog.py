@@ -90,7 +90,7 @@ BACKLOG = [
     ("OF-003", "OneFabric", "M2 Platform", "OAuth / federated identity",
      "Google Sign-In, Apple Sign In, Magic Link; encrypted token storage; never store third-party passwords.", "P0", "Not started", "", "Passkeys/MFA later"),
     ("OF-004", "OneFabric", "M2 Platform", "Encryption / KMS",
-     "Envelope encryption hierarchy: Platform>Tenant>Family>Person>Record>Field keys; rotation; revocation.", "P0", "Not started", "", ""),
+     "Envelope encryption hierarchy: Platform>Tenant>Circle(family)>Person>Record>Field keys; rotation; revocation. Cross-circle sharing = scoped envelope grant. Region-local KMS.", "P0", "Not started", "", "Circle-scoped keys"),
     ("OF-005", "OneFabric", "M2 Platform", "Sync engine + cursors", "Incremental sync from sources; sync cursors per connector account.", "P1", "Not started", "OF-002", ""),
     ("OF-006", "OneFabric", "M2 Platform", "Event bus + audit bus",
      "Domain events (person.created, document.ingested, share.created, ...); append-only audit log.", "P0", "Not started", "", ""),
@@ -117,7 +117,11 @@ BACKLOG = [
 
     # ---- Anvaya domains ----
     ("DOM-001", "Anvaya Domain", "M2 Identity/Family", "Identity domain", "Person, DigitalIdentity, Verification.", "P0", "Not started", "BE-003", ""),
-    ("DOM-002", "Anvaya Domain", "M2 Identity/Family", "Family & Household", "Family unit, household, members.", "P0", "Not started", "DOM-001", ""),
+    ("DOM-002", "Anvaya Domain", "M2 Identity/Family", "Family & Household", "Family unit, household, members. Modelled as Circle{circleType:family} for forward-compat.", "P0", "Not started", "DOM-001", "Family = a Circle"),
+    ("DOM-016", "Anvaya Domain", "Later (design now)", "Circle abstraction (extend beyond family)",
+     "Generalize Family -> Circle (trusted group) with circleType (family|friends|extended_family|care_circle|household|community|professional). Person multi-circle Membership edge (role+scope). Circle-scoped keys/governance/audit. MVP instantiates family only.", "P1", "Not started", "DOM-002", "Friends/communities later, no rework"),
+    ("DOM-017", "Anvaya Domain", "Later (design now)", "Polymorphic share recipients",
+     "ShareRecipient = External | Person | Circle from day one. Enables sharing with friends (Person/Circle) via existing consent/expiry/masking/redaction/audit. Cross-circle = scoped envelope grant, not record move.", "P1", "Not started", "DOM-010", "Key hook to extend to friends"),
     ("DOM-003", "Anvaya Domain", "M2 Identity/Family", "Relationship & Role", "Typed relationships (parent/child/guardian/spouse...), roles/privileges.", "P0", "Not started", "DOM-002", ""),
     ("DOM-004", "Anvaya Domain", "M2 Identity/Family", "Contact points & Address", "Multiple contact points/addresses; verification; effective dates.", "P1", "Not started", "DOM-001", ""),
     ("DOM-005", "Anvaya Domain", "M3 Documents/Facts", "Documents & evidence links", "Upload/classify/version/expiry; EvidenceLink ties facts to source docs.", "P0", "Not started", "DOM-002", ""),
