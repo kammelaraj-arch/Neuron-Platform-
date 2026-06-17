@@ -1,0 +1,189 @@
+inspect run 27724074192 @ 2026-06-17T22:35:14Z
+
+Warning: Permanently added '192.248.147.205' (ED25519) to the list of known hosts.
+### nginx container mounts ###
+[
+    {
+        "Type": "bind",
+        "Source": "/opt/shitaleco/nginx/nginx.conf",
+        "Destination": "/etc/nginx/nginx.conf",
+        "Mode": "ro",
+        "RW": false,
+        "Propagation": "rprivate"
+    },
+    {
+        "Type": "bind",
+        "Source": "/opt/shitaleco/nginx/conf.d",
+        "Destination": "/etc/nginx/conf.d",
+        "Mode": "ro",
+        "RW": false,
+        "Propagation": "rprivate"
+    },
+    {
+        "Type": "bind",
+        "Source": "/opt/shitaleco/nginx/snippets",
+        "Destination": "/etc/nginx/snippets",
+        "Mode": "ro",
+        "RW": false,
+        "Propagation": "rprivate"
+    },
+    {
+        "Type": "bind",
+        "Source": "/opt/shitaleco/nginx/hub",
+        "Destination": "/usr/share/nginx/hub",
+        "Mode": "ro",
+        "RW": false,
+        "Propagation": "rprivate"
+    },
+    {
+        "Type": "bind",
+        "Source": "/opt/shitaleco/nginx/errors",
+        "Destination": "/usr/share/nginx/errors",
+        "Mode": "ro",
+        "RW": false,
+        "Propagation": "rprivate"
+    },
+    {
+        "Type": "bind",
+        "Source": "/var/www/certbot",
+        "Destination": "/var/www/certbot",
+        "Mode": "ro",
+        "RW": false,
+        "Propagation": "rprivate"
+    },
+    {
+        "Type": "bind",
+        "Source": "/etc/letsencrypt",
+        "Destination": "/etc/letsencrypt",
+        "Mode": "ro",
+        "RW": false,
+        "Propagation": "rprivate"
+    }
+]
+
+### compose project dir + config files (labels) ###
+workdir=/opt/shitaleco
+configfiles=/opt/shitaleco/docker-compose.prod.yml
+
+### container nginx.conf include lines ###
+11:    include       /etc/nginx/mime.types;
+25:    include /etc/nginx/conf.d/*.conf;
+
+### container /etc/nginx/conf.d listing ###
+total 44
+drwxr-xr-x    2 root     root          4096 Jun 14 07:27 .
+drwxr-xr-x    1 root     root          4096 Jun 17 21:25 ..
+-rw-r--r--    1 root     root          4026 May 11 16:05 neuron.conf.bak.1778515519
+-rw-r--r--    1 root     root          4026 May 11 16:38 neuron.conf.bak.1778517539
+-rw-r--r--    1 root     root          4040 May 11 16:39 neuron.conf.bak.1778517592
+-rw-r--r--    1 root     root         11550 Jun 14 07:27 shital.conf
+-rw-r--r--    1 root     root          9995 May 11 10:08 shital.conf.bak-1778494131
+ls: /etc/nginx/sites-enabled/: No such file or directory
+
+### one Shital vhost (server_name + ssl_certificate lines only) ###
+/etc/nginx/conf.d/shital.conf:3:    listen 80;
+/etc/nginx/conf.d/shital.conf:4:    server_name shital.org.uk www.shital.org.uk
+/etc/nginx/conf.d/shital.conf:9:        root /var/www/certbot;
+/etc/nginx/conf.d/shital.conf:18:    listen 80;
+/etc/nginx/conf.d/shital.conf:19:    server_name service.shital.org.uk;
+/etc/nginx/conf.d/shital.conf:20:    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+/etc/nginx/conf.d/shital.conf:26:    listen 443 ssl;
+/etc/nginx/conf.d/shital.conf:28:    server_name shital.org.uk www.shital.org.uk
+/etc/nginx/conf.d/shital.conf:32:    ssl_certificate     /etc/letsencrypt/live/shital.org.uk/fullchain.pem;
+/etc/nginx/conf.d/shital.conf:33:    ssl_certificate_key /etc/letsencrypt/live/shital.org.uk/privkey.pem;
+/etc/nginx/conf.d/shital.conf:56:        proxy_pass         $be;
+/etc/nginx/conf.d/shital.conf:68:        proxy_pass        $be;
+/etc/nginx/conf.d/shital.conf:84:        proxy_pass         $adm;
+/etc/nginx/conf.d/shital.conf:96:        root /usr/share/nginx/errors;
+/etc/nginx/conf.d/shital.conf:105:        proxy_pass         $ksk;
+/etc/nginx/conf.d/shital.conf:117:        proxy_pass         $sc;
+/etc/nginx/conf.d/shital.conf:129:        proxy_pass         $qd;
+/etc/nginx/conf.d/shital.conf:139:        proxy_pass         $dep;
+/etc/nginx/conf.d/shital.conf:147:    # ── Hub (root) ────────────────────────────────────────────────────────────
+/etc/nginx/conf.d/shital.conf:149:        root  /usr/share/nginx/hub;
+/etc/nginx/conf.d/shital.conf:157:        root  /usr/share/nginx/hub;
+/etc/nginx/conf.d/shital.conf:164:    listen 443 ssl;
+/etc/nginx/conf.d/shital.conf:166:    server_name service.shital.org.uk;
+/etc/nginx/conf.d/shital.conf:168:    ssl_certificate     /etc/letsencrypt/live/shital.org.uk/fullchain.pem;
+/etc/nginx/conf.d/shital.conf:169:    ssl_certificate_key /etc/letsencrypt/live/shital.org.uk/privkey.pem;
+/etc/nginx/conf.d/shital.conf:185:        proxy_pass         $be;
+/etc/nginx/conf.d/shital.conf:198:        proxy_pass         $svc;
+/etc/nginx/conf.d/shital.conf:209:    listen 80;
+/etc/nginx/conf.d/shital.conf:210:    server_name dev.shital.org.uk;
+/etc/nginx/conf.d/shital.conf:213:        root /var/www/certbot;
+/etc/nginx/conf.d/shital.conf:222:    listen 443 ssl;
+/etc/nginx/conf.d/shital.conf:224:    server_name dev.shital.org.uk;
+/etc/nginx/conf.d/shital.conf:226:    ssl_certificate     /etc/letsencrypt/live/shital.org.uk/fullchain.pem;
+/etc/nginx/conf.d/shital.conf:227:    ssl_certificate_key /etc/letsencrypt/live/shital.org.uk/privkey.pem;
+/etc/nginx/conf.d/shital.conf:240:        proxy_pass         http://172.17.0.1:8080;
+/etc/nginx/conf.d/neuron.conf.bak.1778515519:11:#     certonly --webroot -w /var/www/certbot \
+/etc/nginx/conf.d/neuron.conf.bak.1778515519:20:# block is gated by `if ($ssl_server_name)` — nginx will simply fall through.
+/etc/nginx/conf.d/neuron.conf.bak.1778515519:24:    listen 80;
+/etc/nginx/conf.d/neuron.conf.bak.1778515519:25:    server_name neuron.shital.org.uk;
+/etc/nginx/conf.d/neuron.conf.bak.1778515519:28:        root /var/www/certbot;
+/etc/nginx/conf.d/neuron.conf.bak.1778515519:37:    listen 443 ssl;
+/etc/nginx/conf.d/neuron.conf.bak.1778515519:39:    server_name neuron.shital.org.uk;
+/etc/nginx/conf.d/neuron.conf.bak.1778515519:41:    ssl_certificate     /etc/letsencrypt/live/shital.org.uk/fullchain.pem;
+/etc/nginx/conf.d/neuron.conf.bak.1778515519:42:    ssl_certificate_key /etc/letsencrypt/live/shital.org.uk/privkey.pem;
+/etc/nginx/conf.d/neuron.conf.bak.1778515519:59:        proxy_pass         http://172.17.0.1:8089;
+/etc/nginx/conf.d/neuron.conf.bak.1778515519:74:        proxy_pass         http://172.17.0.1:8088;
+/etc/nginx/conf.d/neuron.conf.bak.1778517592:11:#     certonly --webroot -w /var/www/certbot \
+/etc/nginx/conf.d/neuron.conf.bak.1778517592:20:# block is gated by `if ($ssl_server_name)` — nginx will simply fall through.
+/etc/nginx/conf.d/neuron.conf.bak.1778517592:24:    listen 80;
+/etc/nginx/conf.d/neuron.conf.bak.1778517592:25:    server_name neuron.shital.org.uk;
+/etc/nginx/conf.d/neuron.conf.bak.1778517592:28:        root /var/www/certbot;
+/etc/nginx/conf.d/neuron.conf.bak.1778517592:37:    listen 443 ssl;
+/etc/nginx/conf.d/neuron.conf.bak.1778517592:39:    server_name neuron.shital.org.uk;
+/etc/nginx/conf.d/neuron.conf.bak.1778517592:41:    ssl_certificate     /etc/letsencrypt/live/neuron.shital.org.uk/fullchain.pem;
+/etc/nginx/conf.d/neuron.conf.bak.1778517592:42:    ssl_certificate_key /etc/letsencrypt/live/neuron.shital.org.uk/privkey.pem;
+/etc/nginx/conf.d/neuron.conf.bak.1778517592:59:        proxy_pass         http://172.17.0.1:8089;
+/etc/nginx/conf.d/neuron.conf.bak.1778517592:74:        proxy_pass         http://172.17.0.1:8088;
+/etc/nginx/conf.d/neuron.conf.bak.1778517539:11:#     certonly --webroot -w /var/www/certbot \
+/etc/nginx/conf.d/neuron.conf.bak.1778517539:20:# block is gated by `if ($ssl_server_name)` — nginx will simply fall through.
+/etc/nginx/conf.d/neuron.conf.bak.1778517539:24:    listen 80;
+
+### where certs live in container ###
+total 24
+drwx------    5 root     root          4096 May 11 16:05 .
+drwxr-xr-x    9 root     root          4096 Jun 17 22:25 ..
+-rw-r--r--    1 root     root           740 Apr 10 10:46 README
+drwxr-xr-x    2 root     root          4096 Jun 14 07:54 admin.shital.org.uk
+drwxr-xr-x    2 root     root          4096 May 11 16:05 neuron.shital.org.uk
+drwxr-xr-x    2 root     root          4096 May 10 10:29 shital.org.uk
+ls: /etc/nginx/ssl/: No such file or directory
+ls: /etc/nginx/certs/: No such file or directory
+
+### certbot container mounts ###
+[
+    {
+        "Type": "bind",
+        "Source": "/etc/letsencrypt",
+        "Destination": "/etc/letsencrypt",
+        "Mode": "rw",
+        "RW": true,
+        "Propagation": "rprivate"
+    },
+    {
+        "Type": "bind",
+        "Source": "/var/www/certbot",
+        "Destination": "/var/www/certbot",
+        "Mode": "rw",
+        "RW": true,
+        "Propagation": "rprivate"
+    },
+    {
+        "Type": "volume",
+        "Name": "367c7ba21c45603963508e6203a3604a7e458eb909edfe737ecdd3b2f02b7700",
+        "Source": "/var/lib/docker/volumes/367c7ba21c45603963508e6203a3604a7e458eb909edfe737ecdd3b2f02b7700/_data",
+        "Destination": "/var/lib/letsencrypt",
+        "Driver": "local",
+        "Mode": "z",
+        "RW": true,
+        "Propagation": ""
+    }
+]
+
+### docker network + host-gateway for nginx container ###
+networks=shitaleco_internal(172.18.0.1) 
+host docker0:
+    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
