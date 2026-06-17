@@ -1,0 +1,41 @@
+name: CI
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run lint typecheck test build
+
+  fixture-import-ban:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ban fixture imports from production code
+        run: |
+          # Fail if any production source file imports from a fixtures path
+          if grep -r "from '@anvaya/contracts/fixtures'" \
+            packages/*/src/index.ts \
+            packages/contracts/src/control-contract.ts \
+            2>/dev/null \
+            | grep -v "\.test\." \
+            | grep -v "\.fixture\." \
+            | grep -v "\.stories\." \
+            | grep -v "/fixtures/"; then
+            echo "ERROR: Production code imports from fixtures. This is banned."
+            exit 1
+          fi
+          echo "Fixture import ban check passed."

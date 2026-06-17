@@ -1,0 +1,89 @@
+import type { Classification } from './types/classification';
+import type { Jurisdiction, LocaleContext } from './types/jurisdiction';
+import type { PermissionDecision } from './types/permissions';
+import type { RevealMethod, RevealRequest, RevealOutcome } from './types/reveal';
+import type { AuditEvent, AuditEventType } from './types/audit';
+import type { ValidationRule, ValidationResult } from './types/validation';
+import type { Provenance, VerificationState } from './types/provenance';
+import type { ControlType } from './types/metadata';
+
+export type MaskingState = 'none' | 'masked' | 'redacted';
+
+export interface VisibilityRule {
+  dependsOnField: string;
+  condition: 'equals' | 'notEquals' | 'isEmpty' | 'isNotEmpty';
+  value?: unknown;
+  action: 'show' | 'hide';
+}
+
+export interface FieldDependency {
+  fieldName: string;
+  relationship: 'enables' | 'populates' | 'validates';
+}
+
+export interface FieldFormatting {
+  /** Date format pattern (e.g. 'DD/MM/YYYY') */
+  dateFormat?: string;
+  /** Number of decimal places */
+  decimalPlaces?: number;
+  /** Currency code (ISO 4217) */
+  currencyCode?: string;
+  /** Whether to mask partial value (e.g. last 4 digits only) */
+  partialMask?: boolean;
+  /** Mask character to use */
+  maskChar?: string;
+}
+
+/**
+ * ControlContract — the heart of the Anvaya field standard.
+ *
+ * This interface structurally prevents the client from granting itself access:
+ * - `permissions` is a received object (PermissionDecision), never constructed client-side.
+ * - `maskingState` is server-decided and read-only.
+ * - `value` may be null/undefined if masked/redacted — the client cannot un-redact.
+ */
+export interface ControlContract {
+  fieldName: string;
+  label: string; // pre-localized (server-side)
+  controlType: ControlType;
+
+  value: unknown; // raw value (may be null if masked/redacted)
+  displayValue: string; // formatted display value (pre-formatted by server)
+
+  readOnly: boolean;
+
+  maskingState: MaskingState; // 'none' | 'masked' | 'redacted'
+
+  classification: Classification; // securityLevel + scope + category + retention + temporal
+
+  verificationState: VerificationState;
+  assuranceLevel: number; // 0.0–1.0
+  provenance: Provenance;
+
+  permissions: PermissionDecision; // SERVER DECISION — client never mutates this
+
+  jurisdiction: Jurisdiction;
+  localeContext: LocaleContext;
+
+  validation: ValidationRule[];
+  visibilityRules: VisibilityRule[];
+  dependencies: FieldDependency[];
+
+  formatting: FieldFormatting;
+
+  // Hooks — provided by the host app, called by the control library
+  onAudit: (event: AuditEvent) => void;
+  onRevealRequest: (request: RevealRequest) => Promise<RevealOutcome>;
+}
+
+// Re-export types that consumers of ControlContract commonly need
+export type {
+  AuditEvent,
+  AuditEventType,
+  ValidationRule,
+  ValidationResult,
+  VerificationState,
+  RevealMethod,
+  RevealRequest,
+  RevealOutcome,
+};

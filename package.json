@@ -1,0 +1,27 @@
+{
+  "name": "anvaya",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Anvaya — Family Digital Twin Platform (OneNess Technologies)",
+  "engines": { "node": ">=20", "pnpm": ">=9" },
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "clean": "turbo run clean",
+    "storybook": "pnpm --filter @anvaya/ui-web storybook",
+    "generate:backlog": "python3 tools/backlog/generate_backlog.py"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.3",
+    "@typescript-eslint/eslint-plugin": "^8.20.0",
+    "@typescript-eslint/parser": "^8.20.0",
+    "eslint": "^9.17.0",
+    "eslint-plugin-boundaries": "^4.2.2",
+    "prettier": "^3.4.2",
+    "vitest": "^2.1.8"
+  }
+}
