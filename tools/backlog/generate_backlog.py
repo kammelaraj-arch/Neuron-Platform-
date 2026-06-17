@@ -193,6 +193,16 @@ INFRA_DOMAINS = [
      "Add A record @ + www -> 192.248.147.205. "
      "Nginx vhost reverse-proxies to localhost:3000 (Anvaya Next.js). "
      "certbot SSL: certbot --nginx -d anvaya.one -d www.anvaya.one"),
+    ("dev.anvaya.one", "A", "192.248.147.205", "GoDaddy", "TBC", "TBC",
+     "Planned", "Anvaya app dev/staging. Nginx -> 127.0.0.1:3001 (reserved 503 until deployed)."),
+    ("app.anvaya.one", "A", "192.248.147.205", "GoDaddy", "TBC", "TBC",
+     "Planned", "Anvaya app production. Nginx -> 127.0.0.1:3002. Repoints to India-region server at prod launch."),
+    ("api.anvaya.one", "A", "192.248.147.205", "GoDaddy", "TBC", "TBC",
+     "Planned", "OneFabric API (prod). Nginx -> 127.0.0.1:4000."),
+    ("api.dev.anvaya.one", "A", "192.248.147.205", "GoDaddy", "TBC", "TBC",
+     "Planned", "OneFabric API (dev). Nginx -> 127.0.0.1:4001."),
+    ("fabric.anvaya.one", "A", "192.248.147.205", "GoDaddy", "TBC", "TBC",
+     "Planned", "OneFabric admin/console. Nginx -> 127.0.0.1:4100."),
     ("shitaleco.com", "A", "192.248.147.205", "TBC", "TBC", "TBC",
      "Active", "Existing site on ShitalEco Server01. Not affected by Anvaya addition."),
 ]

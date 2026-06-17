@@ -35,9 +35,30 @@ mkdir -p /var/www/anvaya /var/log/pm2
 chown -R www-data:www-data /var/www/anvaya /var/log/pm2
 
 # ---- nginx ----
+# Installs shared snippets + one vhost per anvaya.one subdomain. ShitalEco's own
+# vhost is never touched. Reserved subdomains return 503 until their app is deployed.
 echo "==> Configuring nginx"
-cp "$(dirname "$0")/../nginx/anvaya.one.conf" /etc/nginx/sites-available/anvaya.one
-ln -sf /etc/nginx/sites-available/anvaya.one /etc/nginx/sites-enabled/
+NGINX_SRC="$(dirname "$0")/../nginx"
+mkdir -p /etc/nginx/snippets /var/www/certbot
+cp "$NGINX_SRC"/snippets/*.conf /etc/nginx/snippets/
+
+# Bootstrap self-signed cert so `nginx -t` passes before Let's Encrypt issuance.
+# certbot --nginx replaces these paths with real certs in place.
+mkdir -p /etc/ssl/anvaya
+if [ ! -f /etc/ssl/anvaya/bootstrap.crt ]; then
+  echo "==> Minting bootstrap self-signed certificate"
+  openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
+    -keyout /etc/ssl/anvaya/bootstrap.key \
+    -out /etc/ssl/anvaya/bootstrap.crt \
+    -subj "/CN=anvaya.one" \
+    -addext "subjectAltName=DNS:anvaya.one,DNS:www.anvaya.one,DNS:dev.anvaya.one,DNS:app.anvaya.one,DNS:api.anvaya.one,DNS:api.dev.anvaya.one,DNS:fabric.anvaya.one"
+fi
+for vhost in "$NGINX_SRC"/*.conf; do
+  name="$(basename "$vhost" .conf)"
+  cp "$vhost" "/etc/nginx/sites-available/$name"
+  ln -sf "/etc/nginx/sites-available/$name" "/etc/nginx/sites-enabled/$name"
+  echo "    enabled vhost: $name"
+done
 rm -f /etc/nginx/sites-enabled/default
 nginx -t && systemctl reload nginx
 
@@ -52,4 +73,8 @@ echo ""
 echo "Next steps:"
 echo "  1. Clone repo: git clone https://github.com/kammelaraj-arch/Anvaya /var/www/anvaya"
 echo "  2. Deploy:     bash /var/www/anvaya/infra/scripts/deploy.sh"
-echo "  3. SSL:        certbot --nginx -d anvaya.one -d www.anvaya.one"
+echo "  3. SSL (only -d hosts whose DNS already resolves):"
+echo "       certbot --nginx -d anvaya.one -d www.anvaya.one \\"
+echo "         -d dev.anvaya.one -d app.anvaya.one \\"
+echo "         -d api.anvaya.one -d api.dev.anvaya.one -d fabric.anvaya.one"
+echo "  See docs/environments-and-domains.md for the full subdomain/port/DNS map."

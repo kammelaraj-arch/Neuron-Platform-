@@ -27,7 +27,7 @@ export const PORTAL_BLOCKS: PortalBlock[] = [
     category: 'environments',
     title: 'Anvaya Dev / Staging',
     description: 'Development & testing environment',
-    href: 'http://192.248.147.205:3001',
+    href: 'https://dev.anvaya.one',
     status: 'dev',
     icon: 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4',
   },
@@ -49,6 +49,15 @@ export const PORTAL_BLOCKS: PortalBlock[] = [
     href: 'https://fabric.anvaya.one/admin',
     status: 'coming-soon',
     icon: 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4',
+  },
+  {
+    id: 'onefabric-api',
+    category: 'platform',
+    title: 'OneFabric API',
+    description: 'Strongly-typed data API (query/command) — api.anvaya.one',
+    href: 'https://api.anvaya.one',
+    status: 'coming-soon',
+    icon: 'M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
   },
   // Ops
   {
