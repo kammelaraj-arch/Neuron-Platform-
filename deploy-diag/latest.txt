@@ -1,4 +1,4 @@
-run 27725447429 @ 2026-06-17T23:08:08Z
+run 27725589595 @ 2026-06-17T23:12:44Z
 
 Warning: Permanently added '192.248.147.205' (ED25519) to the list of known hosts.
 ### who owns :80/:443 ###
@@ -8,6 +8,7 @@ LISTEN 0      4096            [::]:80            [::]:*    users:(("docker-proxy
 LISTEN 0      4096            [::]:443           [::]:*    users:(("docker-proxy",pid=3289040,fd=8))    
 
 ### docker ps ###
+anvaya-web | node:20-bookworm-slim | 
 shitaleco-dev-nginx-dev-1 | nginx:alpine | 0.0.0.0:8080->80/tcp, [::]:8080->80/tcp
 shitaleco-dev-service-dev-1 | ghcr.io/kammelaraj-arch/shitaleco-service:dev | 0.0.0.0:8082->80/tcp, [::]:8082->80/tcp
 shitaleco-dev-admin-dev-1 | ghcr.io/kammelaraj-arch/shitaleco-admin:dev | 80/tcp
