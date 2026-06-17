@@ -17,12 +17,20 @@ echo "$LOG_PREFIX Starting deploy at $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
 cd "$DEPLOY_DIR"
 
-# 1. Pull latest code
-echo "$LOG_PREFIX git pull origin main"
-git pull origin main
+# 1. Refresh code if this is a git checkout; CI copies files in via scp (no .git).
+if [ -d .git ]; then
+  echo "$LOG_PREFIX git pull origin main"
+  git pull --ff-only origin main || echo "$LOG_PREFIX git pull skipped (no upstream)"
+else
+  echo "$LOG_PREFIX no .git — using files as provided (CI scp / bundle)"
+fi
 
-# 2. Capture git SHA for the build
-GIT_SHA=$(git rev-parse --short HEAD)
+# 2. Capture a build SHA (git if present, else env override, else 'manual').
+if [ -d .git ]; then
+  GIT_SHA=$(git rev-parse --short HEAD)
+else
+  GIT_SHA="${NEXT_PUBLIC_GIT_SHA:-manual}"
+fi
 echo "$LOG_PREFIX Building at commit $GIT_SHA"
 
 # 3. Install dependencies

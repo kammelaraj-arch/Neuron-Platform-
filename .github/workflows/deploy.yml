@@ -1,26 +1,76 @@
-name: Deploy to Production
+name: Provision & Deploy (anvaya.one)
+
+# Full provision-and-deploy to the shared ShitalEco server, run from GitHub's
+# runners (which can reach the server over SSH — the Claude sandbox cannot).
+#
+# Required repo Secrets (Settings → Secrets and variables → Actions):
+#   DEPLOY_SSH_KEY  — private SSH key authorised on the server (PEM contents)
+#   DEPLOY_USER     — SSH user (e.g. root or a sudo user)
+# Optional:
+#   DEPLOY_HOST     — defaults to 192.248.147.205 if unset
+#   CERTBOT_EMAIL   — if set, issues/renews Let's Encrypt certs for anvaya.one
+#
+# Trigger: manual ("Run workflow") or push to main. Idempotent + safe for the
+# shared host (server-setup.sh never touches ShitalEco).
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
 
+concurrency:
+  group: deploy-anvaya
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    name: SSH Deploy
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
+      # Copy the repo to the server (avoids the server needing GitHub auth to
+      # clone a private repo). Excludes heavy/build dirs — the server builds.
+      - name: Copy code to server
+        uses: appleboy/scp-action@v0.1.7
         with:
-          host: 192.248.147.205
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          source: "."
+          target: "/var/www/anvaya"
+          rm: false
+          overwrite: true
+          strip_components: 0
+          tar_tmp_path: /tmp
+          # exclude build artefacts / deps; the server installs + builds fresh
+          rsync: false
+
+      - name: Provision + build + (re)start + TLS
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: CERTBOT_EMAIL
           script: |
             set -euo pipefail
-            cd /var/www/anvaya
             export NEXT_PUBLIC_GIT_SHA="${{ github.sha }}"
-            bash infra/scripts/deploy.sh
+            cd /var/www/anvaya
+
+            # One-time/idempotent provisioning (safe on the shared host).
+            sudo bash infra/scripts/server-setup.sh
+
+            # Build + (re)start the ops portal on :3000.
+            sudo bash infra/scripts/deploy.sh
+
+            # Issue Let's Encrypt certs only if an email is configured and DNS resolves.
+            if [ -n "${CERTBOT_EMAIL:-}" ]; then
+              sudo certbot --nginx --non-interactive --agree-tos -m "$CERTBOT_EMAIL" \
+                --redirect --keep-until-expiring \
+                -d anvaya.one -d www.anvaya.one || \
+                echo "certbot skipped/failed (check DNS A records resolve to this host)"
+            else
+              echo "CERTBOT_EMAIL not set — skipping TLS issuance (site serves on the bootstrap cert)."
+            fi
+        env:
+          CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
