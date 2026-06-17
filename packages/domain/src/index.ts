@@ -7,3 +7,4 @@
 export * from './family/temporal';
 export * from './family/versioned-attribute';
 export * from './secrets/api-key';
+export * from './secrets/envelope';

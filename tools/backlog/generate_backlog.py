@@ -310,6 +310,12 @@ CATALOG = [
     ("SEC-002", "Security logic", "API-key crypto + lifecycle primitives",
      "—", "domain/src/secrets/api-key.ts", "Tested", "13 unit",
      "generateApiKey (CSPRNG, shown once), sha256 salted hash, timing-safe verify, scope checks, rotate/revoke state machine."),
+    ("ENC-001", "Security contract", "Envelope-encryption types (key hierarchy)",
+     "docs/security-secrets-management.md", "contracts/src/types/encryption.ts", "Modeled", "typecheck",
+     "KeyRef/KeyScope (platform->tenant->circle->person->record->field), EncryptedPayload, WrappedKey, EnvelopeEnvelope, EnvelopeGrant; region-pinned."),
+    ("ENC-002", "Security logic", "AES-256-GCM envelope primitives",
+     "—", "domain/src/secrets/envelope.ts", "Tested", "11 unit",
+     "generateDataKey, encrypt/decrypt (authenticated, AAD-bound), wrap/unwrap DEK under KEK, seal/open, rewrapForGrantee (sharing grant). KMS storage = M2."),
 ]
 
 MILESTONES = [

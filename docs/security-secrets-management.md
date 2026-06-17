@@ -69,12 +69,36 @@ The contract (`@anvaya/contracts` → `ApiKey`, `SecretRef`, `ApiKeyScope`,
 - **Audit:** issue/rotate/revoke/use are recorded via the hash-chained
   `AuditLogEntry` — never logging the secret or its hash inputs.
 
+## Encryption at rest — envelope encryption (typed contract + primitives)
+
+Data at rest uses **envelope encryption** with a region-pinned key hierarchy
+(Platform → Tenant → Circle → Person → Record → Field). The contract
+(`@anvaya/contracts` → `KeyRef`, `KeyScope`, `EncryptedPayload`, `WrappedKey`,
+`EnvelopeEnvelope`, `EnvelopeGrant`) and the crypto primitives (`@anvaya/domain` →
+`src/secrets/envelope.ts`) are implemented now; the KMS that holds/rotates the KEKs is M2.
+
+- **Algorithm:** **AES-256-GCM** — authenticated encryption (confidentiality + integrity).
+  Decryption throws if ciphertext, IV, tag, or `aad` is tampered. A fresh 96-bit IV per
+  encryption (no deterministic ciphertext).
+- **Envelope:** a per-value **DEK** encrypts the value; the DEK is **wrapped** by a
+  higher-level **KEK** (`wrapKey`/`unwrapKey`). `seal()` → `{ data, key }` is the stored
+  unit; `open()` unwraps then decrypts. The KEK is used inside the region KMS and never
+  leaves it.
+- **Context binding:** optional `aad` ties a ciphertext to its context (e.g.
+  `record:r1|region:IN`) so it can't be replayed/moved elsewhere.
+- **Sharing without copying:** `rewrapForGrantee()` re-wraps the DEK under the
+  recipient's KEK (an envelope **grant**) — the canonical ciphertext is never moved or
+  duplicated. Revocation = drop the grant.
+- **Region residency:** every `KeyRef` carries a `region`; keys + personal data never
+  leave their home cell (IN / UK / US).
+
 ## What exists today vs later
 
 - **Today:** the security-aware control library reveal flow proves the
-  "server authorises, client only renders, every access audited" pattern; the API-key
-  **contracts + crypto/lifecycle primitives** above are implemented and unit-tested
-  (`@anvaya/domain`).
-- **M2 (backend/connectors):** wire these into the vault — persistence, KMS envelope
-  keys per region cell, `SecretRef` resolution, rotation schedules, and OAuth refresh-
-  token storage / short-lived access-token minting.
+  "server authorises, client only renders, every access audited" pattern; the **API-key**
+  contracts + crypto/lifecycle primitives AND the **envelope-encryption** contracts +
+  AES-256-GCM primitives are implemented and unit-tested (`@anvaya/domain`, 38 tests).
+- **M2 (backend/connectors):** wire these into the vault/KMS — KEK storage + rotation
+  per region cell, persistence of `{ ciphertext, wrappedKey }`, `SecretRef` resolution,
+  and OAuth refresh-token storage / short-lived access-token minting. **Hard gate: no
+  personal/family data is persisted until envelope encryption + per-region KMS are live.**
