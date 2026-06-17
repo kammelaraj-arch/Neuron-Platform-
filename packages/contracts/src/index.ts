@@ -12,4 +12,6 @@ export * from './types/provenance';
 export * from './types/validation';
 export * from './types/metadata';
 export * from './types/catalog';
+export * from './types/catalog-presentation';
+export * from './types/access-control';
 export * from './control-contract';

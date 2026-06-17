@@ -43,3 +43,54 @@ per-viewer `ControlContract` (applying permissions, masking, locale). The
 `@anvaya/metadata-renderer` package (M1 step 11) renders forms/tables/detail views
 from a `CatalogSnapshot` — proving the "metadata-driven, server-is-authority,
 no-mock-data" guarantees end-to-end.
+
+---
+
+## Platform expansion (from `org_platform20.db`)
+
+A second, more mature reference DB (`org_platform20`) is a **complete
+metadata-driven platform** — not just a data dictionary. It added three layers on
+top of the catalog, all folded into `@anvaya/contracts`. (`org_system.db` was empty.)
+As before, **only structure was reused — no data imported**, and the legacy
+`sys_user.password` column was **deliberately not modelled** (auth/secrets stay
+server-side).
+
+### 1. Richer field governance (`sys_entity_field` → `CatalogField`)
+| Legacy | OneFabric | Notes |
+|---|---|---|
+| `criticality` | `Criticality` enum | low/medium/high/critical |
+| `dq_check` (JSON) | `DataQualityCheck` | typed `minLength`/`maxLength`/`foreignKey` |
+| `is_quick_searchable`/`is_advanced_searchable`/`is_quick_view` | `FieldSearchBehavior` | search/list behaviour |
+| `is_required`/`is_readonly` | `isRequired`/`isReadOnly` | |
+| `is_public`/`is_secure` | → `classification.securityLevel` | collapsed into the single Classification authority |
+
+### 2. Presentation layer (`src/types/catalog-presentation.ts`) — UI generation
+| Legacy | OneFabric |
+|---|---|
+| `sys_forms` | `FormDefinition` (primary entity, crud/read-only, action, layout template) |
+| `sys_form_fields` | `FormFieldDefinition` (group/sequence/`layoutSection`/`layoutColumn`, `FormFieldAction` edit/select/view) |
+| `sys_controls` | `ControlDefinition` (`controlType`→`ControlType`, `properties` JSON) |
+| `sys_menu` | `MenuItem` (hierarchical via `parentId`, url/icon/sequence) |
+
+This **is** the input model for `@anvaya/metadata-renderer`.
+
+### 3. Access control (`src/types/access-control.ts`) — server-authority RBAC
+| Legacy | OneFabric |
+|---|---|
+| `sys_role` | `Role` |
+| `sys_function` | `SystemFunction` (`FunctionCategory` data/security/audit/integration, `FunctionKind` system/api, `isSensitive`/`isPublic`) |
+| `sys_role_function` | `RoleFunctionGrant` (`Permission`) |
+| `sys_role_menu` | `RoleMenuGrant` (`Permission[]`) |
+| `sys_user` | `UserAccount` — **identity only, no password/secret** |
+| `sys_user_role` | `UserRoleAssignment` |
+
+### 4. Audit (`sys_logs`/`audit_log` → `AuditLogEntry` in `types/audit.ts`)
+Persisted, append-only, **hash-chained** (`prevEntryHash`/`entryHash`),
+`AuditOperation` enum. The legacy table stored raw `old_values`/`new_values` JSON;
+we store only `beforeHash`/`afterHash` so the log never holds plaintext or PII.
+
+### Data sources
+The catalog spine still leads with `DataSource`/`DataSourceKind`
+(`internal|database|api|file|iot|mailbox|drive`) + `homeRegion`. `org_platform20`
+folds everything under one platform source; OneFabric generalises that so a cooking
+DB, a TV app, a mailbox or an external API are all registered the same way.

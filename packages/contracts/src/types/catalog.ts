@@ -133,6 +133,30 @@ export const FieldDataType = {
 } as const;
 export type FieldDataType = (typeof FieldDataType)[keyof typeof FieldDataType];
 
+// --- Field criticality (legacy `criticality`) — data-criticality / DQ severity axis. ---
+export const Criticality = {
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  critical: 'critical',
+} as const;
+export type Criticality = (typeof Criticality)[keyof typeof Criticality];
+
+// --- Data-quality check (legacy `dq_check` JSON), structured + typed. ---
+export interface DataQualityCheck {
+  minLength?: number;
+  maxLength?: number;
+  /** Referential-integrity target, e.g. 'sys_role.id'. */
+  foreignKey?: string;
+}
+
+// --- Search/list behaviour for a field (legacy is_quick_searchable / is_advanced_searchable / is_quick_view). ---
+export interface FieldSearchBehavior {
+  quickSearchable: boolean;
+  advancedSearchable: boolean;
+  quickView: boolean; // surfaced in compact/list views
+}
+
 // --- CatalogField: an attribute of an entity (legacy `EntityField`). ---
 // This is the catalog-side twin of FieldMetadata/ControlContract: the catalog
 // declares the field; the server projects it into a ControlContract per viewer.
@@ -158,6 +182,14 @@ export interface CatalogField extends CatalogRecordBase {
   classification: Classification;
   /** Jurisdiction whose rules drive validation/formatting/masking for this field. */
   jurisdiction?: JurisdictionCode;
+  // --- Operational governance (legacy is_required/is_readonly/criticality/dq_check + search flags) ---
+  // NOTE: legacy is_public / is_secure intentionally collapse into
+  // `classification.securityLevel` — the Classification is the single authority.
+  isRequired: boolean;
+  isReadOnly: boolean;
+  criticality: Criticality;
+  dataQuality?: DataQualityCheck;
+  search: FieldSearchBehavior;
 }
 
 // --- Relationship cardinality (NEW — legacy had none). ---
