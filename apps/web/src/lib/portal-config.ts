@@ -31,6 +31,15 @@ export const PORTAL_BLOCKS: PortalBlock[] = [
     status: 'dev',
     icon: 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4',
   },
+  {
+    id: 'anvaya-admin',
+    category: 'environments',
+    title: 'Anvaya Admin',
+    description: 'Back-office: tenants/families, users, support, billing — admin.anvaya.one',
+    href: 'https://admin.anvaya.one',
+    status: 'coming-soon',
+    icon: 'M12 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM4 20a8 8 0 1116 0H4z',
+  },
   // Platform
   {
     id: 'onefabric',

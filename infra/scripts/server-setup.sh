@@ -51,7 +51,7 @@ if [ ! -f /etc/ssl/anvaya/bootstrap.crt ]; then
     -keyout /etc/ssl/anvaya/bootstrap.key \
     -out /etc/ssl/anvaya/bootstrap.crt \
     -subj "/CN=anvaya.one" \
-    -addext "subjectAltName=DNS:anvaya.one,DNS:www.anvaya.one,DNS:dev.anvaya.one,DNS:app.anvaya.one,DNS:api.anvaya.one,DNS:api.dev.anvaya.one,DNS:fabric.anvaya.one"
+    -addext "subjectAltName=DNS:anvaya.one,DNS:www.anvaya.one,DNS:dev.anvaya.one,DNS:app.anvaya.one,DNS:admin.anvaya.one,DNS:admin.dev.anvaya.one,DNS:api.anvaya.one,DNS:api.dev.anvaya.one,DNS:fabric.anvaya.one"
 fi
 for vhost in "$NGINX_SRC"/*.conf; do
   name="$(basename "$vhost" .conf)"
@@ -76,5 +76,6 @@ echo "  2. Deploy:     bash /var/www/anvaya/infra/scripts/deploy.sh"
 echo "  3. SSL (only -d hosts whose DNS already resolves):"
 echo "       certbot --nginx -d anvaya.one -d www.anvaya.one \\"
 echo "         -d dev.anvaya.one -d app.anvaya.one \\"
+echo "         -d admin.anvaya.one -d admin.dev.anvaya.one \\"
 echo "         -d api.anvaya.one -d api.dev.anvaya.one -d fabric.anvaya.one"
 echo "  See docs/environments-and-domains.md for the full subdomain/port/DNS map."

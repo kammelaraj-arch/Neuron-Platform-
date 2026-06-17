@@ -16,6 +16,8 @@ subdomains repoint there (DNS A record) with no app changes.
 | `anvaya.one` (+ `www`) | Internal team **ops portal** (this repo's `apps/web`) | shared | `127.0.0.1:3000` | **Live (built)** |
 | `dev.anvaya.one` | Anvaya customer app — **dev/staging** | dev | `127.0.0.1:3001` | Reserved |
 | `app.anvaya.one` | Anvaya customer app — **production** | prod | `127.0.0.1:3002` | Reserved |
+| `admin.anvaya.one` | **Anvaya admin** / back-office (tenants, users, support, billing) | prod | `127.0.0.1:3003` | Reserved |
+| `admin.dev.anvaya.one` | Anvaya admin — dev | dev | `127.0.0.1:3004` | Reserved |
 | `api.anvaya.one` | **OneFabric API** (FabricApi) — production | prod | `127.0.0.1:4000` | Reserved |
 | `api.dev.anvaya.one` | OneFabric API — dev | dev | `127.0.0.1:4001` | Reserved |
 | `fabric.anvaya.one` | **OneFabric** admin/console (catalog, connectors, policy) | prod | `127.0.0.1:4100` | Reserved |
@@ -34,6 +36,8 @@ Point everything at the shared server for now (one A record per host, TTL 600):
 | A | `www` | `192.248.147.205` | 600 |
 | A | `dev` | `192.248.147.205` | 600 |
 | A | `app` | `192.248.147.205` | 600 |
+| A | `admin` | `192.248.147.205` | 600 |
+| A | `admin.dev` | `192.248.147.205` | 600 |
 | A | `api` | `192.248.147.205` | 600 |
 | A | `api.dev` | `192.248.147.205` | 600 |
 | A | `fabric` | `192.248.147.205` | 600 |
@@ -47,9 +51,15 @@ subdomains; explicit records are clearer while the set is small.)
 sudo certbot --nginx \
   -d anvaya.one -d www.anvaya.one \
   -d dev.anvaya.one -d app.anvaya.one \
+  -d admin.anvaya.one -d admin.dev.anvaya.one \
   -d api.anvaya.one -d api.dev.anvaya.one \
   -d fabric.anvaya.one
 ```
+
+> **Two distinct admin surfaces — don't confuse them:**
+> `admin.anvaya.one` = **Anvaya product** back-office (tenants/families, users,
+> support, billing). `fabric.anvaya.one` = **OneFabric platform** admin (catalog,
+> connectors, policies). Different audiences, different apps.
 
 Add `-d <host>` only after that host's DNS A record resolves, or certbot's
 HTTP-01 challenge for it will fail.
