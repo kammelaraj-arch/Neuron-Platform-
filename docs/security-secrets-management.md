@@ -40,16 +40,41 @@ region-cell model already in the plan.
   references a secret by id/handle (a `SecretRef`), resolved at call time by the
   vault. The `sys_function`-style registry (our `SystemFunction`, incl.
   `external_api_call`, `is_sensitive`) obtains credentials through the vault — never
-  inline. (A `SecretRef` contract type will be added when the connector/backend
-  milestone starts; modelling it now without a backend would be premature.)
+  inline.
 - **Step-up for high-value secrets.** Revealing/rotating sensitive credentials
   requires the same break-glass step-up (PIN/WebAuthn) and audit as the
   `restricted` field tier.
 
+## API keys for the OneFabric API (typed contract + primitives)
+
+Machine principals authenticate to the strongly-typed OneFabric API with API keys.
+The contract (`@anvaya/contracts` → `ApiKey`, `SecretRef`, `ApiKeyScope`,
+`ApiKeyStatus`) and the server-side primitives (`@anvaya/domain` →
+`src/secrets/api-key.ts`) are implemented now; storage/KMS lands in M2.
+
+- **Shape (`ApiKey`):** holds `prefix` (non-secret, for lookup/display) +
+  `hashedSecret` (non-reversible) — **never a plaintext field** — plus least-privilege
+  `scopes[]`, `status`, region binding, and a `rotatedFromId` rotation link.
+- **Generation:** `generateApiKey()` mints a 256-bit CSPRNG secret as
+  `"<prefix>.<secret>"`, returned **exactly once**; only the salted SHA-256 hash is
+  persisted (SHA-256 is correct for high-entropy tokens; low-entropy passwords would
+  use argon2/bcrypt). Verification is constant-time (`crypto.timingSafeEqual`).
+- **Scopes:** explicit allow-list (`query:read`, `command:write`, `catalog:read`,
+  `catalog:admin`, `audit:read`) — no implicit/"god" scope. `keyHasScope` /
+  `keyHasAllScopes` gate API calls; `keyServesRegion` enforces region binding.
+- **Lifecycle:** `active → rotating → revoked|expired` (terminal states enforced by
+  `canTransition`). `rotateApiKey` marks the predecessor `rotating` and mints a linked
+  successor (scopes/region inherited) so callers cut over with zero downtime;
+  `revokeApiKey` disables immediately. `isKeyUsable` rejects revoked/expired/past-TTL.
+- **Audit:** issue/rotate/revoke/use are recorded via the hash-chained
+  `AuditLogEntry` — never logging the secret or its hash inputs.
+
 ## What exists today vs later
 
-- **Today (M1, frontend):** no secrets handled in the control library; the reveal
-  flow already proves the "server authorises, client only renders, every access
-  audited" pattern that secret access will reuse.
-- **M2 (backend/connectors):** implement the vault, `SecretRef`, KMS envelope keys
-  per region, rotation, and OAuth token storage as above.
+- **Today:** the security-aware control library reveal flow proves the
+  "server authorises, client only renders, every access audited" pattern; the API-key
+  **contracts + crypto/lifecycle primitives** above are implemented and unit-tested
+  (`@anvaya/domain`).
+- **M2 (backend/connectors):** wire these into the vault — persistence, KMS envelope
+  keys per region cell, `SecretRef` resolution, rotation schedules, and OAuth refresh-
+  token storage / short-lived access-token minting.
