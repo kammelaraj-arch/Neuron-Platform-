@@ -170,35 +170,30 @@ jobs:
           CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
 
       # On any failure, SSH from the runner, capture the nginx -t error + conf.d
-      # listing, and file it as a GitHub issue (readable via API) so the exact
-      # cause is visible without needing the (unreachable) Actions log bodies.
-      - name: Diagnose failure → GitHub issue
+      # listing + error.log, and COMMIT it to deploy-diag/latest.txt on main. The
+      # maintainer's tooling can read repo CONTENTS via the API, but not Actions log
+      # bodies (blob host is egress-blocked) nor issues (PAT scope). Pushing with the
+      # checkout's persisted credentials is more reliable than `gh api` here.
+      - name: Diagnose failure → commit nginx -t output
         if: ${{ failure() }}
         env:
           DPW: ${{ secrets.DEPLOY_PASSWORD }}
           DUSER: ${{ secrets.DEPLOY_USER }}
           DHOST: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
           sudo apt-get update -qq && sudo apt-get install -y sshpass -qq
           DIAG=$(sshpass -p "$DPW" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=20 "$DUSER@$DHOST" \
-            'echo "### nginx -t ###"; sudo nginx -t 2>&1; echo; echo "### conf.d ###"; ls -1 /etc/nginx/conf.d/ 2>&1; echo; echo "### nginx error.log tail ###"; sudo tail -n 15 /var/log/nginx/error.log 2>&1' 2>&1)
+            'echo "### nginx -t ###"; sudo nginx -t 2>&1; echo; echo "### conf.d (anvaya-*) ###"; ls -1 /etc/nginx/conf.d/ 2>&1; echo; echo "### nginx.conf includes ###"; grep -nE "include|conf.d|sites-enabled" /etc/nginx/nginx.conf 2>&1; echo; echo "### error.log tail ###"; sudo tail -n 20 /var/log/nginx/error.log 2>&1' 2>&1)
           echo "$DIAG"
-          # Write the diagnostics to a committed file. The maintainer's tooling can
-          # read repo contents via the API but not Actions log bodies (blob host is
-          # egress-blocked) nor issues (PAT scope), so a tracked file is the one
-          # channel that reliably round-trips the exact `nginx -t` error back.
           mkdir -p deploy-diag
-          printf '%s\n' "$DIAG" > deploy-diag/latest.txt
-          B64=$(base64 -w0 deploy-diag/latest.txt)
-          SHA=$(gh api "repos/${GITHUB_REPOSITORY}/contents/deploy-diag/latest.txt?ref=main" \
-                  --jq .sha 2>/dev/null || true)
-          gh api -X PUT "repos/${GITHUB_REPOSITORY}/contents/deploy-diag/latest.txt" \
-            -f "message=deploy-diag run ${GITHUB_RUN_ID}" \
-            -f "content=${B64}" \
-            -f "branch=main" \
-            ${SHA:+-f sha=${SHA}} || echo "diag file write failed"
-          gh api -X POST "repos/${GITHUB_REPOSITORY}/issues" \
-            -f "title=deploy-diag ${GITHUB_RUN_ID}" \
-            -f "body=$(printf '```\n%s\n```' "$DIAG")" || echo "issue create failed"
+          { echo "run ${GITHUB_RUN_ID} @ $(date -u +%FT%TZ)"; echo; printf '%s\n' "$DIAG"; } > deploy-diag/latest.txt
+          git config user.name  "anvaya-deploy-diag"
+          git config user.email "deploy-diag@anvaya.one"
+          git add -f deploy-diag/latest.txt
+          git commit -m "deploy-diag: nginx -t output (run ${GITHUB_RUN_ID}) [skip ci]" || true
+          # Rebase onto the latest main in case it moved, then push (paths-ignore
+          # keeps this commit from retriggering the deploy workflow).
+          git fetch origin main
+          git rebase origin/main || git rebase --abort
+          git push origin HEAD:main || echo "diag push failed"
