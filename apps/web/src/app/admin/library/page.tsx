@@ -197,10 +197,13 @@ export default function LibraryPage() {
               }}
             >
               <div style={{ flex: '1 1 280px', minWidth: 240, maxWidth: 360 }}>
-                <label style={{ fontSize: 11, color: '#8893A7', display: 'block', marginBottom: 4 }}>
-                  {field.contract.label}
-                </label>
-                <MetadataField contract={field.contract} registry={registry} circleId="demo_family" />
+                <MetadataField
+                  contract={field.contract}
+                  registry={registry}
+                  circleId="demo_family"
+                  whoCanSee="Family owners and admins"
+                  auditHref="#"
+                />
               </div>
               <Inspector field={field} />
             </div>

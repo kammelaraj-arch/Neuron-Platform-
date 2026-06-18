@@ -15,6 +15,12 @@ export interface SensitivityFieldProps {
   /** Optional human summary of who can see this field (server-provided). */
   whoCanSee?: string;
   auditHref?: string;
+  /**
+   * When true, render only the tier border + value + reveal/step-up — no internal
+   * label or provenance icon. Used when an outer FieldShell owns that chrome (so it's
+   * identical across all controls). Defaults to false for standalone use.
+   */
+  hideChrome?: boolean;
 }
 
 /**
@@ -33,6 +39,7 @@ export function SensitivityField({
   purpose,
   whoCanSee,
   auditHref,
+  hideChrome = false,
 }: SensitivityFieldProps) {
   const policy = useFieldPolicy(contract);
   const { state, requestReveal } = useReveal({
@@ -74,14 +81,18 @@ export function SensitivityField({
   return (
     <SensitivityBorder tier={policy.tier}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: spacing[1] }}>
-        <label style={{ fontSize: 12, color: colors.neutral500 }}>{contract.label}</label>
+        {hideChrome ? null : (
+          <label style={{ fontSize: 12, color: colors.neutral500 }}>{contract.label}</label>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: spacing[2] }}>
           {valueNode}
-          <ProvenancePopover
-            provenance={contract.provenance}
-            {...(whoCanSee !== undefined ? { whoCanSee } : {})}
-            {...(auditHref !== undefined ? { auditHref } : {})}
-          />
+          {hideChrome ? null : (
+            <ProvenancePopover
+              provenance={contract.provenance}
+              {...(whoCanSee !== undefined ? { whoCanSee } : {})}
+              {...(auditHref !== undefined ? { auditHref } : {})}
+            />
+          )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: spacing[2] }}>
           <AuditBadge />

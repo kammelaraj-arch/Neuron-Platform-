@@ -14,6 +14,8 @@ export { createDefaultRegistry } from './registry/default-registry';
 
 // Components
 export { BasicField } from './components/BasicField';
+export { FieldShell } from './components/FieldShell';
+export type { FieldShellProps } from './components/FieldShell';
 export { MetadataField } from './components/MetadataField';
 export type { MetadataFieldProps } from './components/MetadataField';
 export { MetadataForm } from './components/MetadataForm';
