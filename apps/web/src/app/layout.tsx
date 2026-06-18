@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { RootProviders } from '@/components/RootProviders';
 
 export const metadata: Metadata = {
   title: 'Anvaya — Internal Portal',
@@ -17,7 +18,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body><RootProviders>{children}</RootProviders></body>
     </html>
   );
 }

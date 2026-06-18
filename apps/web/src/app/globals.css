@@ -201,3 +201,59 @@ button {
   .admin-sidebar { width: 100%; height: auto; position: static; flex-direction: column; }
   .admin-content { padding: 24px 18px; }
 }
+
+/* ===================== Family app (public, light, modern) ===================== */
+.fam-shell { display: flex; min-height: 100vh; background: #F5F7FB; color: #101828; }
+.fam-sidebar {
+  width: 248px; flex-shrink: 0; background: #fff; border-right: 1px solid #ECEEF2;
+  padding: 18px 14px; position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.fam-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; border-bottom: 1px solid #F1F3F6; margin-bottom: 6px; }
+.fam-brand-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg,#0A84FF,#5E5CE6); color: #fff; font-weight: 800; }
+.fam-brand strong { display: block; font-size: 15px; color: #101828; line-height: 1.1; }
+.fam-brand-sub { font-size: 11px; color: #98A2B3; }
+.fam-nav-group { display: flex; flex-direction: column; gap: 2px; }
+.fam-nav-heading { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: #98A2B3; padding: 12px 8px 4px; }
+.fam-nav-item {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px;
+  color: #475467; font-size: 13.5px; font-weight: 500; text-decoration: none; cursor: pointer; border: none; background: transparent; width: 100%; text-align: left;
+}
+.fam-nav-item:hover { background: #F2F5FA; color: #101828; }
+.fam-nav-item.is-active { background: #EAF2FF; color: #0A6CE0; font-weight: 600; }
+.fam-nav-item.is-soon { opacity: 0.55; cursor: default; }
+.fam-soon-tag { margin-left: auto; font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #98A2B3; background: #F1F3F6; border-radius: 6px; padding: 2px 6px; }
+.fam-content { flex: 1; min-width: 0; padding: 28px 32px 64px; max-width: 1000px; }
+.fam-hero {
+  position: relative; overflow: hidden; border-radius: 20px; padding: 26px 28px; margin-bottom: 22px;
+  background: linear-gradient(135deg,#0A84FF,#5E5CE6); color: #fff;
+  box-shadow: 0 12px 32px rgba(10,108,224,0.28);
+}
+.fam-hero h1 { margin: 0 0 6px; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+.fam-hero p { margin: 0; font-size: 14px; opacity: 0.92; line-height: 1.5; }
+.fam-h1 { margin: 0 0 6px; font-size: 22px; font-weight: 800; color: #101828; letter-spacing: -0.02em; }
+.fam-lead { margin: 0 0 18px; font-size: 14.5px; color: #475467; line-height: 1.55; }
+.fam-section-title { margin: 24px 0 12px; font-size: 15px; font-weight: 700; color: #1F2A3D; }
+.fam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.fam-tile {
+  display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 16px; background: #fff;
+  border: 1px solid #ECEEF2; box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 10px 28px rgba(16,24,40,.05);
+  text-decoration: none; color: inherit; transition: transform .18s ease, box-shadow .18s ease;
+}
+.fam-tile:hover { transform: translateY(-2px); box-shadow: 0 2px 6px rgba(16,24,40,.06), 0 18px 44px rgba(16,24,40,.10); }
+.fam-tile-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: #EAF2FF; color: #0A6CE0; }
+.fam-tile h3 { margin: 0; font-size: 14.5px; font-weight: 700; color: #101828; }
+.fam-tile p { margin: 0; font-size: 12.5px; color: #667085; line-height: 1.45; }
+.fam-topbar { display: none; align-items: center; gap: 12px; padding: 12px 16px; background: #fff; border-bottom: 1px solid #ECEEF2; position: sticky; top: 0; z-index: 30; }
+.fam-burger { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; border: 1px solid #E3E6EB; background: #fff; cursor: pointer; }
+.fam-drawer-backdrop { position: fixed; inset: 0; background: rgba(16,24,40,.4); z-index: 40; }
+.fam-bottom-nav { display: none; }
+@media (max-width: 860px) {
+  .fam-sidebar { display: none; }
+  .fam-sidebar.is-open { display: flex; position: fixed; z-index: 50; left: 0; top: 0; bottom: 0; box-shadow: 0 16px 48px rgba(0,0,0,.25); }
+  .fam-topbar { display: flex; }
+  .fam-content { padding: 18px 16px 84px; }
+  .fam-bottom-nav { display: flex; position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #ECEEF2; z-index: 30; padding: 6px 4px; }
+  .fam-bottom-nav a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font-size: 10.5px; color: #667085; text-decoration: none; border-radius: 8px; }
+  .fam-bottom-nav a.is-active { color: #0A6CE0; }
+}

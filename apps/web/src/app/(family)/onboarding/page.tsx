@@ -22,7 +22,7 @@ export default function OnboardingPage() {
   if (!account) return null;
 
   const isLast = step === 2;
-  const finish = () => router.push('/home');
+  const finish = () => router.push('/app');
 
   return (
     <main>

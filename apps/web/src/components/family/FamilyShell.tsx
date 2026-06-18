@@ -1,19 +1,16 @@
 'use client';
 
-// Client shell for the public family app — wraps the journey in the control ThemeProvider
-// (anv-* styles) + the onboarding state provider. Kept separate from the server layout so
-// the layout can still export metadata.
+// Client wrapper for the public family WIZARD pages — injects the control ThemeProvider
+// (anv-* styles) and centres the flow. Onboarding state lives in the root provider, so it
+// is shared with the (app) dashboard group.
 
 import type { ReactNode } from 'react';
 import { ThemeProvider } from '@anvaya/ui-web';
-import { OnboardingProvider } from '@/context/onboarding';
 
 export function FamilyShell({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider>
-      <OnboardingProvider>
-        <div style={{ maxWidth: 880, margin: '0 auto', padding: '28px 20px 56px' }}>{children}</div>
-      </OnboardingProvider>
+      <div style={{ maxWidth: 880, margin: '0 auto', padding: '28px 20px 56px' }}>{children}</div>
     </ThemeProvider>
   );
 }
