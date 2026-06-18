@@ -31,6 +31,8 @@ export const persons = pgTable('persons', {
   legalFirstName: text('legal_first_name'),
   surname: text('surname'),
   maritalName: text('marital_name'),
+  mobile: varchar('mobile', { length: 32 }),
+  preferredLanguage: varchar('preferred_language', { length: 12 }),
   /** Extended metadata-driven fields (encrypted at rest for sensitive ones). */
   attributes: jsonb('attributes').notNull().default({}),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),

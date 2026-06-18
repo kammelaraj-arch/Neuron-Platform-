@@ -16,8 +16,11 @@ CREATE TABLE IF NOT EXISTS circles (
 CREATE TABLE IF NOT EXISTS persons (
   id varchar(64) PRIMARY KEY, circle_id varchar(64) NOT NULL, region varchar(4) NOT NULL,
   display_name text, legal_first_name text, surname text, marital_name text,
+  mobile varchar(32), preferred_language varchar(12),
   attributes jsonb NOT NULL DEFAULT '{}', created_at bigint NOT NULL, updated_at bigint NOT NULL
 );
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS mobile varchar(32);
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS preferred_language varchar(12);
 CREATE TABLE IF NOT EXISTS memberships (
   id varchar(80) PRIMARY KEY, person_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL,
   role varchar(24) NOT NULL, scope text[] NOT NULL, relationship varchar(32), since bigint NOT NULL

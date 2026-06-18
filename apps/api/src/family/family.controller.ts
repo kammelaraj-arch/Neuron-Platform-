@@ -1,0 +1,51 @@
+import { Body, Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { and, eq } from 'drizzle-orm';
+import type { CircleRole } from '@anvaya/contracts';
+import { RegionRouter } from '../db/region-router';
+import { AuthGuard, CurrentUser } from '../auth/auth.guard';
+import { CircleAccess } from '../access/circle-access';
+import type { Principal } from '../auth/auth.service';
+import { GraphRepo } from '../graph/graph-repo';
+import * as s from '../db/schema';
+
+interface AddMemberBody { name: string; relationship: string; role: CircleRole }
+const rid = () => Math.random().toString(36).slice(2, 10);
+
+@Controller('circles/:circleId/members')
+@UseGuards(AuthGuard)
+export class FamilyController {
+  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess) {}
+
+  @Get()
+  async list(@CurrentUser() p: Principal, @Param('circleId') circleId: string) {
+    await this.access.assertMember(p, circleId);
+    const db = this.router.db(p.region);
+    const members = await db.select().from(s.memberships).where(eq(s.memberships.circleId, circleId));
+    const persons = await db.select().from(s.persons).where(eq(s.persons.circleId, circleId));
+    const byId = new Map(persons.map((x) => [x.id, x]));
+    return members.map((m) => ({
+      personId: m.personId, role: m.role, relationship: m.relationship, scope: m.scope, since: m.since,
+      name: byId.get(m.personId)?.displayName ?? `${byId.get(m.personId)?.legalFirstName ?? ''} ${byId.get(m.personId)?.surname ?? ''}`.trim(),
+    }));
+  }
+
+  @Post()
+  async add(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Body() b: AddMemberBody) {
+    await this.access.assertManager(p, circleId);
+    const db = this.router.db(p.region);
+    const now = Date.now();
+    const personId = `p_${rid()}`;
+    await db.insert(s.persons).values({ id: personId, circleId, region: p.region, displayName: b.name, createdAt: now, updatedAt: now });
+    await db.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: b.role, scope: ['identity'], relationship: b.relationship, since: now });
+    await new GraphRepo(this.router.graph(p.region)).upsertPerson({ id: personId, circleId, name: b.name });
+    return { personId, name: b.name, role: b.role, relationship: b.relationship };
+  }
+
+  @Delete(':personId')
+  async remove(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Param('personId') personId: string) {
+    await this.access.assertManager(p, circleId);
+    const db = this.router.db(p.region);
+    await db.delete(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.personId, personId)));
+    return { ok: true };
+  }
+}

@@ -7,16 +7,18 @@ import { RegionRouter } from '../db/region-router';
 import { GraphRepo } from '../graph/graph-repo';
 import * as s from '../db/schema';
 
+// Simple registration: display name, email, country (region), mobile, preferred language.
+// Password is optional — signup establishes a session immediately; returning-user login
+// via password (if set) or OTP (M2). Legal name / surname / etc. are enriched later in the
+// profile sections, not at registration.
 export interface SignupInput {
-  fullName: string;
+  displayName: string;
   email: string;
-  password: string;
-  orgName: string;
   region: RegionCode;
-  displayName?: string;
-  legalFirstName?: string;
-  surname?: string;
-  maritalName?: string;
+  mobile?: string;
+  preferredLanguage?: string;
+  password?: string;
+  orgName?: string;
 }
 
 export interface Principal { userId: string; region: RegionCode }
@@ -34,19 +36,23 @@ export class AuthService {
     if (existing.length) throw new ConflictException('An account with this email already exists');
 
     const now = Date.now();
+    const orgName = input.orgName ?? `${input.displayName}'s family`;
     const acct = createAccount({
       organisationId: `org_${rid()}`, circleId: `c_${rid()}`, ownerPersonId: `p_${rid()}`, userId: `u_${rid()}`,
-      orgName: input.orgName, ownerDisplayName: input.fullName, username: input.email, region, now,
+      orgName, ownerDisplayName: input.displayName, username: input.email, region, now,
     });
-    const passwordHash = await bcrypt.hash(input.password, 10);
+    // No password at registration → store an unusable random hash; user sets a password or
+    // uses OTP later (mustChangePassword). If a password is supplied, hash it.
+    const secret = input.password ?? `nologin_${rid()}${rid()}`;
+    const passwordHash = await bcrypt.hash(secret, 10);
 
     await db.insert(s.organisations).values({ id: acct.organisation.id, name: acct.organisation.name, homeRegion: region, status: 'active', createdAt: now, updatedAt: now });
     await db.insert(s.circles).values({ circleId: acct.circle.circleId, organisationId: acct.organisation.id, circleType: 'family', region, createdAt: now });
-    await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, displayName: input.displayName ?? input.fullName, legalFirstName: input.legalFirstName ?? null, surname: input.surname ?? null, maritalName: input.maritalName ?? null, attributes: { email: input.email }, createdAt: now, updatedAt: now });
+    await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, displayName: input.displayName, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, createdAt: now, updatedAt: now });
     await db.insert(s.memberships).values({ id: `m_${rid()}`, personId: acct.ownerPersonId, circleId: acct.circle.circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now });
-    await db.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, username: input.email, email: input.email, passwordHash, displayName: input.fullName, region, mustChangePassword: false, createdAt: now });
+    await db.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, username: input.email, email: input.email, passwordHash, displayName: input.displayName, region, mustChangePassword: input.password === undefined, createdAt: now });
 
-    await new GraphRepo(this.router.graph(region)).upsertPerson({ id: acct.ownerPersonId, circleId: acct.circle.circleId, name: input.fullName });
+    await new GraphRepo(this.router.graph(region)).upsertPerson({ id: acct.ownerPersonId, circleId: acct.circle.circleId, name: input.displayName });
 
     return { userId: acct.user.id, region };
   }

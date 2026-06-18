@@ -9,8 +9,8 @@ import type { AppConfig } from '../config';
 const COOKIE = 'anv_session';
 
 interface SignupBody {
-  fullName: string; email: string; password: string; orgName?: string; region?: RegionCode;
-  displayName?: string; legalFirstName?: string; surname?: string; maritalName?: string;
+  displayName: string; email: string; country?: RegionCode; region?: RegionCode;
+  mobile?: string; preferredLanguage?: string; password?: string;
 }
 interface LoginBody { email: string; password: string }
 
@@ -20,11 +20,10 @@ export class AuthController {
 
   @Post('signup')
   async signup(@Body() b: SignupBody, @Res({ passthrough: true }) res: Response) {
-    const region = (b.region ?? this.cfg.defaultRegion) as RegionCode;
+    const region = (b.country ?? b.region ?? this.cfg.defaultRegion) as RegionCode;
     const p = await this.auth.signup({
-      fullName: b.fullName, email: b.email, password: b.password,
-      orgName: b.orgName ?? `${b.surname ?? b.fullName} family`, region,
-      displayName: b.displayName, legalFirstName: b.legalFirstName, surname: b.surname, maritalName: b.maritalName,
+      displayName: b.displayName, email: b.email, region,
+      mobile: b.mobile, preferredLanguage: b.preferredLanguage, password: b.password,
     });
     this.setCookie(res, p);
     return p;
