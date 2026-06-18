@@ -119,6 +119,22 @@ export interface ControlContract {
     rows?: { id: string; cells: string[] }[];
   };
 
+  /**
+   * Config for the file / image upload controls. Dangerous types (executables, scripts,
+   * installers, archives) are ALWAYS blocked centrally (see file-safety) regardless of
+   * these flags; `accept` may further narrow what's allowed. Absent for non-upload fields.
+   */
+  upload?: {
+    /** Allow selecting multiple files. */
+    multiple?: boolean;
+    /** Offer a "Choose folder" option (directory upload). */
+    folder?: boolean;
+    /** Offer a "Take photo" option using the device camera. */
+    camera?: boolean;
+    /** Optional accept allowlist (e.g. 'image/*', '.pdf') layered on top of the block list. */
+    accept?: string;
+  };
+
   // Hooks — provided by the host app, called by the control library
   onAudit: (event: AuditEvent) => void;
   onRevealRequest: (request: RevealRequest) => Promise<RevealOutcome>;

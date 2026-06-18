@@ -3,8 +3,10 @@
 // family/  — temporal relationship helpers (marriage/divorce open/close edges) and
 //            versioned attributes (name-change-on-marriage), over @anvaya/contracts.
 // secrets/ — API-key crypto + lifecycle primitives (node:crypto) for the OneFabric API.
+// uploads/ — authoritative server-side upload validation (block list + accept + size).
 
 export * from './family/temporal';
 export * from './family/versioned-attribute';
 export * from './secrets/api-key';
 export * from './secrets/envelope';
+export * from './uploads/file-policy';

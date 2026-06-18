@@ -55,6 +55,15 @@ const CONTROL_CSS = `
 .anv-radio input,.anv-check input{accent-color:#0A84FF;width:18px;height:18px;cursor:pointer;}
 .anv-drop{border:1.5px dashed #D4D9E0;border-radius:13px;padding:18px;display:flex;align-items:center;gap:10px;color:#6B7280;font-size:13.5px;cursor:pointer;background:linear-gradient(180deg,#FBFCFD,#F6F8FB);transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;}
 .anv-drop:hover{border-color:#0A84FF;background:#F2F8FF;box-shadow:0 0 0 4px rgba(10,132,255,.08);}
+.anv-rte{border:1px solid #E3E6EB;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 1px 1px rgba(16,24,40,.03);}
+.anv-rte-bar{display:flex;gap:2px;padding:6px;border-bottom:1px solid #ECEEF2;background:#F7F8FA;}
+.anv-rte-bar button{min-width:30px;height:28px;padding:0 8px;border:none;background:transparent;border-radius:7px;cursor:pointer;font-size:14px;color:#3A3F47;display:inline-flex;align-items:center;justify-content:center;transition:background .12s ease;}
+.anv-rte-bar button:hover{background:#E7ECF2;}
+.anv-rte-area{min-height:96px;padding:10px 12px;font-size:15px;line-height:1.55;outline:none;color:#1C1C1E;}
+.anv-rte-area:focus{box-shadow:inset 0 0 0 2px rgba(10,132,255,.18);}
+.anv-rte-area ul{margin:4px 0;padding-left:22px;}
+.anv-rte-view{font-size:15px;line-height:1.55;color:#1C1C1E;}
+.anv-rte-view ul{margin:4px 0;padding-left:22px;}
 .anv-grid-wrap{--g-surface:#fff;--g-header:#F4F6F9;--g-border:#ECEEF2;--g-line:#F1F3F6;--g-text:#1C2433;--g-dim:#5B6472;--g-alt:#FAFBFC;--g-hover:#EFF5FE;--g-sel:#E6F1FF;--g-accent:#0A84FF;--g-accent2:#2B95FF;border:1px solid var(--g-border);border-radius:16px;overflow:hidden;background:var(--g-surface);color:var(--g-text);box-shadow:0 1px 2px rgba(16,24,40,.04),0 10px 28px rgba(16,24,40,.06);}
 .anv-grid-bar{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--g-border);flex-wrap:wrap;background:var(--g-header);}
 .anv-grid-search{display:inline-flex;align-items:center;gap:8px;flex:1;min-width:170px;background:var(--g-surface);border:1px solid var(--g-border);border-radius:11px;padding:8px 12px;transition:border-color .15s,box-shadow .15s;}

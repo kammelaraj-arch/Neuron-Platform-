@@ -35,6 +35,8 @@ export interface ResolveControlInput {
   options?: { value: string; label: string }[];
   /** Typeahead/FK-lookup config — matched rows + display style (server search supplies). */
   lookup?: ControlContract['lookup'];
+  /** Upload config override (multiple/folder/camera/accept). Defaults derive by control type. */
+  upload?: ControlContract['upload'];
   maskingState?: MaskingState; // server-decided; defaults from canView
   verificationState?: VerificationState;
   assuranceLevel?: number;
@@ -193,6 +195,9 @@ export function resolveControl(
     ...(controlType === 'address' ? { addressConfig: { allowManualEntry: addressManualEntryAllowed(jurisdiction.code) } } : {}),
     // Typeahead/FK-lookup config (matched rows + display style) passes through from the server.
     ...(input.lookup ? { lookup: input.lookup } : {}),
+    // Upload capabilities by control type (dangerous types are always blocked centrally).
+    ...(controlType === 'imageUpload' ? { upload: { multiple: true, camera: true, accept: 'image/*', ...input.upload } } : {}),
+    ...(controlType === 'fileUpload' ? { upload: { multiple: true, folder: true, ...input.upload } } : {}),
     onAudit: input.onAudit,
     onRevealRequest: input.onRevealRequest,
   };

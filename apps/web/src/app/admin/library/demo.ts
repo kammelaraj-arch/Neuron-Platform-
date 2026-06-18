@@ -53,6 +53,9 @@ export const PERSON_FIELDS: CatalogField[] = [
   { ...rec('f_address'), entityId: 'e_person', name: 'address', displayName: 'Address', displayNameI18n: { hi: 'पता', bn: 'ঠিকানা', te: 'చిరునామా', mr: 'पत्ता', ta: 'முகவரி', gu: 'સરનામું', kn: 'ವಿಳಾಸ', ml: 'വിലാസം', pa: 'ਪਤਾ', cy: 'Cyfeiriad' }, dataType: 'json', controlType: 'address', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: true, quickView: false } },
   // FK reference — typeahead lookup into another entity (person). Stores the selected FK id.
   { ...rec('f_linked'), entityId: 'e_person', name: 'linked_person', displayName: 'Linked person', displayNameI18n: { hi: 'संबंधित व्यक्ति', ta: 'இணைக்கப்பட்ட நபர்', ur: 'منسلک شخص' }, dataType: 'reference', controlType: 'typeahead', nullable: true, isPrimaryKey: false, isForeignKey: true, fkEntityId: 'e_person', classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: true, advancedSearchable: true, quickView: false } },
+  // Multi-line plain text + rich text (standard tier → render via the registry, not masked).
+  { ...rec('f_notes'), entityId: 'e_person', name: 'notes', displayName: 'Notes', displayNameI18n: { hi: 'टिप्पणियाँ', ta: 'குறிப்புகள்', te: 'గమనికలు', kn: 'ಟಿಪ್ಪಣಿಗಳು', ml: 'കുറിപ്പുകൾ', gu: 'નોંધો', pa: 'ਨੋਟਸ', mr: 'नोंदी', bn: 'নোট' }, dataType: 'text', controlType: 'multilineText', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  { ...rec('f_bio'), entityId: 'e_person', name: 'bio', displayName: 'About / bio', displayNameI18n: { hi: 'परिचय', ta: 'சுயவிவரம்', te: 'వివరణ', mr: 'परिचय', bn: 'পরিচিতি' }, dataType: 'text', controlType: 'richText', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
 ];
 
 // Per-record server data (stand-in for FabricApi): permission + value + masking.
@@ -108,6 +111,8 @@ const RECORD: Record<string, PerRecord> = {
   photo: { permissions: perm(), value: null, displayValue: '', provenance: prov() },
   id_document: { permissions: perm(), value: null, displayValue: '', provenance: prov() },
   address: { permissions: perm(), value: null, displayValue: '', provenance: prov() },
+  notes: { permissions: perm(), value: 'Allergic to penicillin.\nPrefers email contact.', displayValue: 'Allergic to penicillin.\nPrefers email contact.', provenance: prov() },
+  bio: { permissions: perm(), value: '<p>Born in Bengaluru. <strong>Teacher</strong> by profession; enjoys <em>classical music</em>.</p>', displayValue: '<p>Born in Bengaluru. <strong>Teacher</strong> by profession; enjoys <em>classical music</em>.</p>', provenance: prov() },
   linked_person: { permissions: perm(), value: '', displayValue: '', provenance: prov(), lookup: {
     displayStyle: 'table', allowCreate: true, columns: ['First name', 'Last name'], rows: [
       { id: 'per_raj_kammela', cells: ['Raj', 'Kammela'] },

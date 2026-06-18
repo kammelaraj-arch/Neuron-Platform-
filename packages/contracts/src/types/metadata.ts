@@ -14,6 +14,7 @@ export const ControlType = {
   checkbox: 'checkbox',
   radioGroup: 'radioGroup',
   richText: 'richText',
+  multilineText: 'multilineText',
   tagEditor: 'tagEditor',
   fileUpload: 'fileUpload',
   imageUpload: 'imageUpload',

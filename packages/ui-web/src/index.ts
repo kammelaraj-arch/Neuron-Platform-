@@ -45,3 +45,5 @@ export type { ControlBodyProps } from './controls/inputs';
 export { FileUploadControl, ImageUploadControl, AddressControl } from './controls/media';
 // Typeahead / FK-lookup reference picker (table or list matches + create-new)
 export { TypeaheadControl } from './controls/typeahead';
+// Multi-line text + rich-text editor
+export { MultiLineTextControl, RichTextControl } from './controls/text';

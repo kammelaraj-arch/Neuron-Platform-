@@ -25,11 +25,12 @@ const SECTIONS: { title: string; fields: string[] }[] = [
   { title: 'Contact', fields: ['email', 'mobile', 'address'] },
   { title: 'Identifiers', fields: ['postal_code', 'pan', 'national_id'] },
   { title: 'Family links', fields: ['relationship', 'linked_person'] },
+  { title: 'Notes', fields: ['notes', 'bio'] },
   { title: 'Records & consent', fields: ['medical_note', 'id_document', 'data_consent'] },
 ];
 
 // A few controls read better full-width (long inputs / composite controls).
-const FULL_WIDTH = new Set(['address', 'medical_note', 'linked_person', 'photo', 'id_document']);
+const FULL_WIDTH = new Set(['address', 'medical_note', 'linked_person', 'photo', 'id_document', 'notes', 'bio']);
 
 function Switcher<T extends string>({ items, value, onChange, accent }: { items: { code: T; label: string }[]; value: T; onChange: (c: T) => void; accent?: boolean }) {
   return (

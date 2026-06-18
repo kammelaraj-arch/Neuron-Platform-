@@ -5,6 +5,7 @@
 
 import { useState } from 'react';
 import type { ControlContract } from '@anvaya/contracts';
+import { isBlockedFile, blockedReason } from '@anvaya/contracts';
 import { colors } from '@anvaya/design-tokens';
 import { Icon } from '../primitives/Icon';
 
@@ -12,33 +13,111 @@ export interface ControlBodyProps {
   contract: ControlContract;
 }
 
+// Split a picked FileList into accepted files + human-readable rejection reasons. The
+// central block list (executables/scripts/installers/archives) is enforced here for
+// instant feedback; the API re-checks authoritatively on ingest (domain/file-policy).
+function screen(files: FileList | null): { ok: File[]; blocked: string[] } {
+  const ok: File[] = [];
+  const blocked: string[] = [];
+  for (const f of Array.from(files ?? [])) {
+    const label = f.webkitRelativePath || f.name;
+    if (isBlockedFile(f.name)) blocked.push(blockedReason(f.name).replace(/^\./, `${label}: .`));
+    else ok.push(f);
+  }
+  return { ok, blocked };
+}
+
+// `webkitdirectory` enables folder upload but isn't in the JSX input prop types.
+const DIR_ATTRS = { webkitdirectory: '', directory: '' } as Record<string, string>;
+
 export function FileUploadControl({ contract }: ControlBodyProps) {
-  const [name, setName] = useState<string>('');
+  const cfg = contract.upload ?? {};
+  const [names, setNames] = useState<string[]>([]);
+  const [blocked, setBlocked] = useState<string[]>([]);
+  const disabled = contract.readOnly;
+  const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const r = screen(e.target.files);
+    setNames(r.ok.map((f) => f.webkitRelativePath || f.name));
+    setBlocked(r.blocked);
+  };
+
   return (
-    <label className="anv-drop">
-      <Icon name="upload" size={20} color={colors.neutral500} />
-      <span>{name || 'Choose a file to upload…'}</span>
-      <input type="file" aria-label={contract.label} disabled={contract.readOnly} style={{ display: 'none' }}
-        onChange={(e) => setName(e.target.files?.[0]?.name ?? '')} />
-    </label>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <label className="anv-btn" style={{ cursor: disabled ? 'default' : 'pointer' }}>
+          <Icon name="upload" size={16} color={colors.neutral700} /> Choose file{cfg.multiple !== false ? 's' : ''}
+          <input type="file" multiple={cfg.multiple !== false} {...(cfg.accept ? { accept: cfg.accept } : {})}
+            aria-label={contract.label} disabled={disabled} style={{ display: 'none' }} onChange={onPick} />
+        </label>
+        {cfg.folder ? (
+          <label className="anv-btn" style={{ cursor: disabled ? 'default' : 'pointer' }}>
+            <Icon name="folder" size={16} color={colors.neutral700} /> Choose folder
+            <input type="file" multiple {...DIR_ATTRS} aria-label={`${contract.label} folder`} disabled={disabled} style={{ display: 'none' }} onChange={onPick} />
+          </label>
+        ) : null}
+      </div>
+      <div className="anv-drop" style={{ cursor: 'default' }}>
+        <Icon name="upload" size={18} color={colors.neutral500} />
+        <span>{names.length === 0 ? 'No files chosen' : names.length === 1 ? names[0] : `${names.length} files selected`}</span>
+      </div>
+      {names.length > 1 ? (
+        <div style={{ fontSize: 12, color: colors.neutral600, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {names.slice(0, 6).map((n, i) => <span key={i} style={{ background: '#F1F2F5', borderRadius: 6, padding: '2px 7px' }}>{n}</span>)}
+          {names.length > 6 ? <span>+{names.length - 6} more</span> : null}
+        </div>
+      ) : null}
+      {blocked.length ? (
+        <div style={{ fontSize: 12.5, color: colors.red600, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {blocked.map((b, i) => (
+            <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Icon name="block" size={13} color={colors.red600} /> {b}</span>
+          ))}
+        </div>
+      ) : null}
+      <span style={{ fontSize: 11, color: colors.neutral500 }}>Executable &amp; archive files are blocked for safety.</span>
+    </div>
   );
 }
 
 export function ImageUploadControl({ contract }: ControlBodyProps) {
-  const [url, setUrl] = useState<string>('');
+  const cfg = contract.upload ?? { camera: true, accept: 'image/*' };
+  const [urls, setUrls] = useState<string[]>([]);
+  const [blocked, setBlocked] = useState<string[]>([]);
+  const disabled = contract.readOnly;
+  const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const r = screen(e.target.files);
+    setUrls(r.ok.map((f) => URL.createObjectURL(f)));
+    setBlocked(r.blocked);
+  };
+
   return (
-    <label className="anv-drop" style={{ flexDirection: 'column', alignItems: 'stretch', textAlign: 'center' }}>
-      {url ? (
-        <img src={url} alt="preview" style={{ maxHeight: 130, objectFit: 'contain', borderRadius: 8 }} />
-      ) : (
-        <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-          <Icon name="image" size={22} color={colors.neutral500} />
-          Choose an image…
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {urls.length ? (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {urls.map((u, i) => (
+            <img key={i} src={u} alt={`preview ${i + 1}`} style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, border: `1px solid ${colors.neutral200}` }} />
+          ))}
+        </div>
+      ) : null}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <label className="anv-btn" style={{ cursor: disabled ? 'default' : 'pointer' }}>
+          <Icon name="image" size={16} color={colors.neutral700} /> Choose image{cfg.multiple !== false ? 's' : ''}
+          <input type="file" accept={cfg.accept ?? 'image/*'} multiple={cfg.multiple !== false}
+            aria-label={contract.label} disabled={disabled} style={{ display: 'none' }} onChange={onPick} />
+        </label>
+        {cfg.camera ? (
+          <label className="anv-btn" style={{ cursor: disabled ? 'default' : 'pointer' }}>
+            <Icon name="camera" size={16} color={colors.blue600} /> Take photo
+            <input type="file" accept="image/*" capture="environment"
+              aria-label={`${contract.label} camera`} disabled={disabled} style={{ display: 'none' }} onChange={onPick} />
+          </label>
+        ) : null}
+      </div>
+      {blocked.length ? (
+        <span style={{ fontSize: 12.5, color: colors.red600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <Icon name="block" size={13} color={colors.red600} /> {blocked[0]}
         </span>
-      )}
-      <input type="file" accept="image/*" aria-label={contract.label} disabled={contract.readOnly} style={{ display: 'none' }}
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) setUrl(URL.createObjectURL(f)); }} />
-    </label>
+      ) : null}
+    </div>
   );
 }
 

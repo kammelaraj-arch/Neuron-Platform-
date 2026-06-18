@@ -8,6 +8,8 @@ import {
   ImageUploadControl,
   AddressControl,
   TypeaheadControl,
+  MultiLineTextControl,
+  RichTextControl,
 } from '@anvaya/ui-web';
 import type { ControlRegistry, ControlRenderer } from './control-registry';
 import { createRegistry } from './control-registry';
@@ -19,7 +21,6 @@ import { BasicField } from '../components/BasicField';
 const BASIC_CONTROL_TYPES: ControlType[] = [
   'text',
   'secureText',
-  'richText',
   'tagEditor',
 ];
 
@@ -31,6 +32,8 @@ const file: ControlRenderer = ({ contract }) => <FileUploadControl contract={con
 const image: ControlRenderer = ({ contract }) => <ImageUploadControl contract={contract} />;
 const address: ControlRenderer = ({ contract }) => <AddressControl contract={contract} />;
 const typeahead: ControlRenderer = ({ contract }) => <TypeaheadControl contract={contract} />;
+const multiline: ControlRenderer = ({ contract }) => <MultiLineTextControl contract={contract} />;
+const richText: ControlRenderer = ({ contract }) => <RichTextControl contract={contract} />;
 
 export function createDefaultRegistry(): ControlRegistry {
   const basic: ControlRenderer = BasicField;
@@ -47,5 +50,7 @@ export function createDefaultRegistry(): ControlRegistry {
     ['imageUpload', image],
     ['address', address],
     ['typeahead', typeahead],
+    ['multilineText', multiline],
+    ['richText', richText],
   ]);
 }
