@@ -3,12 +3,11 @@ import type { ReactNode } from 'react';
 import type { ControlContract } from '@anvaya/contracts';
 import { useFieldPolicy, useReveal } from '@anvaya/ui-core';
 import { spacing, colors, sensitivityTierConfig } from '@anvaya/design-tokens';
-import { SensitivityBorder, tierIcon } from './SensitivityBorder';
+import { SensitivityBorder } from './SensitivityBorder';
 import { MaskedField, RedactedField } from './masked';
 import { ProvenancePopover } from './ProvenancePopover';
 import { RevealStepUpModal } from './RevealStepUpModal';
 import { AuditBadge } from './indicators';
-import { Icon } from '../primitives/Icon';
 
 export interface SensitivityFieldProps {
   contract: ControlContract;
@@ -101,7 +100,7 @@ export function SensitivityField({
     return (
       <>
         <div style={{ display: 'flex', alignItems: 'center', gap: spacing[2] }}>
-          <Icon name={tierIcon[policy.tier]} size={18} color={cfg.color} title={cfg.ariaLabel} />
+          {/* Tier icon is shown once by FieldShell next to the label — do not duplicate it here. */}
           <div
             style={{
               flex: 1,

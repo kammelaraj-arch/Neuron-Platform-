@@ -79,58 +79,125 @@ export function ImageUploadControl({ contract }: ControlBodyProps) {
   );
 }
 
-// Address: a search box + manual-override fields + GPS capture (stores lat/lng).
+// Address: the universal address control. Two states —
+//   SEARCH:  search box + Search button + map-pin (search via map); a results list to
+//            pick from; "Address not found (click here)" → switch to manual entry.
+//   DETAIL:  structured lines (Address line 1/2, City, District/County, State,
+//            PIN/postcode) with Change/edit + "show on map" (GPS), all manually
+//            overridable. The postcode label follows the field's jurisdiction.
+const POSTAL_LABEL: Record<string, string> = { IN: 'PIN code', UK: 'Postcode', US: 'ZIP code' };
+
+interface AddressValue {
+  line1: string;
+  line2: string;
+  city: string;
+  district: string;
+  state: string;
+  postcode: string;
+}
+const EMPTY_ADDR: AddressValue = { line1: '', line2: '', city: '', district: '', state: '', postcode: '' };
+
+// Demonstration search results (no geocoding backend yet) — clearly a stub.
+const DEMO_RESULTS: AddressValue[] = [
+  { line1: '12 MG Road', line2: 'Indiranagar', city: 'Bengaluru', district: 'Bengaluru Urban', state: 'Karnataka', postcode: '560038' },
+  { line1: '4 Residency Rd', line2: '', city: 'Bengaluru', district: 'Bengaluru Urban', state: 'Karnataka', postcode: '560025' },
+];
+
 export function AddressControl({ contract }: ControlBodyProps) {
+  const disabled = contract.readOnly;
+  const postcodeLabel = POSTAL_LABEL[contract.jurisdiction.code] ?? 'Postal code';
+  const [mode, setMode] = useState<'search' | 'detail'>('search');
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<AddressValue[] | null>(null);
+  const [addr, setAddr] = useState<AddressValue>(EMPTY_ADDR);
   const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
   const [busy, setBusy] = useState(false);
-  const disabled = contract.readOnly;
 
-  function useMyLocation() {
+  function runSearch() {
+    setResults(query.trim() ? DEMO_RESULTS : []);
+  }
+  function select(a: AddressValue) {
+    setAddr(a);
+    setMode('detail');
+  }
+  function showOnMap() {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return;
     setBusy(true);
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGps({ lat: +pos.coords.latitude.toFixed(6), lng: +pos.coords.longitude.toFixed(6) });
-        setBusy(false);
-      },
+      (p) => { setGps({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }); setBusy(false); },
       () => setBusy(false),
       { enableHighAccuracy: true, timeout: 8000 },
     );
   }
+  const set = (k: keyof AddressValue) => (e: React.ChangeEvent<HTMLInputElement>) => setAddr((a) => ({ ...a, [k]: e.target.value }));
 
+  if (mode === 'search') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <input aria-label="Search address" placeholder="Search address…" value={query} disabled={disabled}
+            onChange={(e) => setQuery(e.target.value)} style={{ ...field, flex: 1 }} />
+          <button type="button" onClick={runSearch} disabled={disabled} style={searchBtn}>
+            <Icon name="search" size={15} color={colors.neutral700} /> Search
+          </button>
+          <button type="button" onClick={runSearch} disabled={disabled} title="Search using map to pin point" aria-label="Search on map" style={{ ...searchBtn, padding: 8 }}>
+            <Icon name="place" size={18} color={colors.blue600} />
+          </button>
+        </div>
+        {results !== null ? (
+          <div style={{ border: `1px solid ${colors.neutral200}`, borderRadius: 8, overflow: 'hidden' }}>
+            {results.map((r, i) => (
+              <button key={i} type="button" onClick={() => select(r)}
+                style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', borderBottom: `1px solid ${colors.neutral100}`, background: '#fff', cursor: 'pointer', fontSize: 13.5 }}>
+                {[r.line1, r.line2, r.city, r.postcode].filter(Boolean).join(', ')}
+              </button>
+            ))}
+            <button type="button" onClick={() => { setAddr(EMPTY_ADDR); setMode('detail'); }}
+              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', background: colors.neutral100, cursor: 'pointer', fontSize: 13, color: colors.neutral700 }}>
+              Address not found (click here to enter manually)
+            </button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  // DETAIL / manual-override state
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {/* Search */}
-      <div style={{ position: 'relative' }}>
-        <span style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}>
-          <Icon name="search" size={16} color={colors.neutral500} />
-        </span>
-        <input aria-label="Search address" placeholder="Search address…" disabled={disabled} style={{ ...field, paddingLeft: 32 }} />
-      </div>
-
-      {/* Manual override */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <input aria-label="Address line 1" placeholder="Address line 1" disabled={disabled} style={{ ...field, gridColumn: '1 / -1' }} />
-        <input aria-label="City" placeholder="City" disabled={disabled} style={field} />
-        <input aria-label="Region / State" placeholder="Region / State" disabled={disabled} style={field} />
-        <input aria-label="Postal code" placeholder="Postal code" disabled={disabled} style={field} />
-        <input aria-label="Country" placeholder="Country" disabled={disabled} style={field} />
-      </div>
-
-      {/* GPS */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <button
-          type="button"
-          onClick={useMyLocation}
-          disabled={disabled || busy}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, padding: '8px 12px', borderRadius: 8, border: `1px solid ${colors.neutral300}`, background: '#fff', color: colors.neutral700, cursor: 'pointer' }}
-        >
-          <Icon name="place" size={16} color={colors.blue600} />
-          {busy ? 'Locating…' : 'Use my location'}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+        <button type="button" onClick={showOnMap} disabled={disabled || busy} title="Show location on map" aria-label="Show on map"
+          style={{ ...searchBtn, padding: 8 }}>
+          <Icon name="place" size={18} color={colors.blue600} />
         </button>
-        <input aria-label="Latitude" placeholder="Latitude" value={gps ? String(gps.lat) : ''} readOnly style={{ ...field, width: 130 }} />
-        <input aria-label="Longitude" placeholder="Longitude" value={gps ? String(gps.lng) : ''} readOnly style={{ ...field, width: 130 }} />
+        <button type="button" onClick={() => setMode('search')} disabled={disabled} style={searchBtn}>
+          <Icon name="edit" size={14} color={colors.neutral700} /> Change / edit
+        </button>
       </div>
+      <input aria-label="Address line 1" placeholder="Address line 1" value={addr.line1} onChange={set('line1')} disabled={disabled} style={field} />
+      <input aria-label="Address line 2" placeholder="Address line 2" value={addr.line2} onChange={set('line2')} disabled={disabled} style={field} />
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <input aria-label="City" placeholder="City" value={addr.city} onChange={set('city')} disabled={disabled} style={field} />
+        <input aria-label="District / County" placeholder="District / County" value={addr.district} onChange={set('district')} disabled={disabled} style={field} />
+        <input aria-label="State" placeholder="State" value={addr.state} onChange={set('state')} disabled={disabled} style={field} />
+        <input aria-label={postcodeLabel} placeholder={postcodeLabel} value={addr.postcode} onChange={set('postcode')} disabled={disabled} style={field} />
+      </div>
+      {gps ? (
+        <span style={{ fontSize: 12, color: colors.neutral500 }}>GPS: {gps.lat}, {gps.lng}</span>
+      ) : null}
     </div>
   );
 }
+
+const searchBtn: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 6,
+  fontSize: 13,
+  padding: '8px 12px',
+  borderRadius: 8,
+  border: `1px solid ${colors.neutral300}`,
+  background: '#fff',
+  color: colors.neutral700,
+  cursor: 'pointer',
+};
