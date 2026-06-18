@@ -82,8 +82,24 @@ const RECORD: Record<string, PerRecord> = {
   postal_code: { permissions: perm(), value: '560001', displayValue: '560001', provenance: prov() },
   national_id: { permissions: perm({ requiresStepUp: true, requiredRevealMethod: 'pin', canEdit: false }), value: null, displayValue: 'Redacted', maskingState: 'masked', provenance: prov({ sourceDocumentId: 'doc_id', verificationState: 'verified', assuranceLevel: 0.9 }), revealValue: 'ABCPM1234K' },
   relationship: { permissions: perm(), value: 'spouse', displayValue: 'Spouse', provenance: prov(), options: [
-    { value: 'self', label: 'Self' }, { value: 'spouse', label: 'Spouse' }, { value: 'child', label: 'Child' },
-    { value: 'parent', label: 'Parent' }, { value: 'sibling', label: 'Sibling' }, { value: 'guardian', label: 'Guardian' },
+    // Immediate family
+    { value: 'self', label: 'Self' }, { value: 'spouse', label: 'Spouse' }, { value: 'partner', label: 'Partner' },
+    { value: 'mother', label: 'Mother' }, { value: 'father', label: 'Father' },
+    { value: 'son', label: 'Son' }, { value: 'daughter', label: 'Daughter' },
+    { value: 'brother', label: 'Brother' }, { value: 'sister', label: 'Sister' },
+    // Extended family
+    { value: 'grandfather', label: 'Grandfather' }, { value: 'grandmother', label: 'Grandmother' },
+    { value: 'grandson', label: 'Grandson' }, { value: 'granddaughter', label: 'Granddaughter' },
+    { value: 'uncle', label: 'Uncle' }, { value: 'aunt', label: 'Aunt' },
+    { value: 'nephew', label: 'Nephew' }, { value: 'niece', label: 'Niece' }, { value: 'cousin', label: 'Cousin' },
+    // In-laws
+    { value: 'father_in_law', label: 'Father-in-law' }, { value: 'mother_in_law', label: 'Mother-in-law' },
+    { value: 'son_in_law', label: 'Son-in-law' }, { value: 'daughter_in_law', label: 'Daughter-in-law' },
+    { value: 'brother_in_law', label: 'Brother-in-law' }, { value: 'sister_in_law', label: 'Sister-in-law' },
+    // Step / guardianship / other
+    { value: 'step_parent', label: 'Step-parent' }, { value: 'step_child', label: 'Step-child' },
+    { value: 'half_sibling', label: 'Half-sibling' }, { value: 'guardian', label: 'Guardian' },
+    { value: 'ward', label: 'Ward' }, { value: 'other', label: 'Other' },
   ] },
   title: { permissions: perm(), value: 'ms', displayValue: 'Ms', provenance: prov(), options: [
     { value: 'mr', label: 'Mr' }, { value: 'ms', label: 'Ms' }, { value: 'mrs', label: 'Mrs' }, { value: 'dr', label: 'Dr' },
