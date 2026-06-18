@@ -100,6 +100,25 @@ export interface ControlContract {
    */
   addressConfig?: { allowManualEntry: boolean };
 
+  /**
+   * Config for the typeahead / FK-lookup control (reference fields). The control stores
+   * the selected FOREIGN KEY id as `value` and the chosen row's text as `displayValue`
+   * — the same key-vs-display split as the address control. Matched rows are shown in a
+   * multi-column `table` or stacked `list` style. In production `rows` come from a
+   * server search against `reference.entityId`; seeded here until the backend lands.
+   * Absent for non-lookup fields.
+   */
+  lookup?: {
+    /** Multi-column table or stacked list presentation of matches. Default: 'table'. */
+    displayStyle?: 'table' | 'list';
+    /** Column headers for the matched rows. */
+    columns?: string[];
+    /** Offer a "Create new" row that opens the quick-create flow. Default: true. */
+    allowCreate?: boolean;
+    /** Candidate rows: `id` is the FK stored on select; `cells` map to `columns`. */
+    rows?: { id: string; cells: string[] }[];
+  };
+
   // Hooks — provided by the host app, called by the control library
   onAudit: (event: AuditEvent) => void;
   onRevealRequest: (request: RevealRequest) => Promise<RevealOutcome>;

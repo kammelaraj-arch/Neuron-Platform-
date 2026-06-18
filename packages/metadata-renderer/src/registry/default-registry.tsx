@@ -7,6 +7,7 @@ import {
   FileUploadControl,
   ImageUploadControl,
   AddressControl,
+  TypeaheadControl,
 } from '@anvaya/ui-web';
 import type { ControlRegistry, ControlRenderer } from './control-registry';
 import { createRegistry } from './control-registry';
@@ -18,7 +19,6 @@ import { BasicField } from '../components/BasicField';
 const BASIC_CONTROL_TYPES: ControlType[] = [
   'text',
   'secureText',
-  'typeahead',
   'richText',
   'tagEditor',
 ];
@@ -30,6 +30,7 @@ const radio: ControlRenderer = ({ contract }) => <RadioGroupControl contract={co
 const file: ControlRenderer = ({ contract }) => <FileUploadControl contract={contract} />;
 const image: ControlRenderer = ({ contract }) => <ImageUploadControl contract={contract} />;
 const address: ControlRenderer = ({ contract }) => <AddressControl contract={contract} />;
+const typeahead: ControlRenderer = ({ contract }) => <TypeaheadControl contract={contract} />;
 
 export function createDefaultRegistry(): ControlRegistry {
   const basic: ControlRenderer = BasicField;
@@ -45,5 +46,6 @@ export function createDefaultRegistry(): ControlRegistry {
     ['fileUpload', file],
     ['imageUpload', image],
     ['address', address],
+    ['typeahead', typeahead],
   ]);
 }

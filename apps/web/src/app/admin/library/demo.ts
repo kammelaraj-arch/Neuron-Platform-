@@ -51,6 +51,8 @@ export const PERSON_FIELDS: CatalogField[] = [
   { ...rec('f_photo'), entityId: 'e_person', name: 'photo', displayName: 'Photo', dataType: 'binary', controlType: 'imageUpload', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
   { ...rec('f_doc'), entityId: 'e_person', name: 'id_document', displayName: 'ID document', dataType: 'binary', controlType: 'fileUpload', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
   { ...rec('f_address'), entityId: 'e_person', name: 'address', displayName: 'Address', dataType: 'json', controlType: 'address', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: true, quickView: false } },
+  // FK reference — typeahead lookup into another entity (person). Stores the selected FK id.
+  { ...rec('f_linked'), entityId: 'e_person', name: 'linked_person', displayName: 'Linked person', displayNameI18n: { hi: 'संबंधित व्यक्ति', ta: 'இணைக்கப்பட்ட நபர்', ur: 'منسلک شخص' }, dataType: 'reference', controlType: 'typeahead', nullable: true, isPrimaryKey: false, isForeignKey: true, fkEntityId: 'e_person', classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: true, advancedSearchable: true, quickView: false } },
 ];
 
 // Per-record server data (stand-in for FabricApi): permission + value + masking.
@@ -67,6 +69,7 @@ interface PerRecord {
   provenance: Provenance;
   revealValue?: string;
   options?: { value: string; label: string }[];
+  lookup?: ControlContract['lookup'];
 }
 
 const RECORD: Record<string, PerRecord> = {
@@ -89,6 +92,16 @@ const RECORD: Record<string, PerRecord> = {
   photo: { permissions: perm(), value: null, displayValue: '', provenance: prov() },
   id_document: { permissions: perm(), value: null, displayValue: '', provenance: prov() },
   address: { permissions: perm(), value: null, displayValue: '', provenance: prov() },
+  linked_person: { permissions: perm(), value: '', displayValue: '', provenance: prov(), lookup: {
+    displayStyle: 'table', allowCreate: true, columns: ['First name', 'Last name'], rows: [
+      { id: 'per_raj_kammela', cells: ['Raj', 'Kammela'] },
+      { id: 'per_sree_rama', cells: ['Sree', 'Rama'] },
+      { id: 'per_asha_mehta', cells: ['Asha', 'Mehta'] },
+      { id: 'per_ravi_mehta', cells: ['Ravi', 'Mehta'] },
+      { id: 'per_meera_mehta', cells: ['Meera', 'Mehta'] },
+      { id: 'per_sunil_rao', cells: ['Sunil', 'Rao'] },
+    ],
+  } },
 };
 
 export interface DemoField {
@@ -123,6 +136,7 @@ export function buildDemoFields(
         displayValue: r.displayValue,
         recordId: 'rec_asha',
         ...(r.options ? { options: r.options } : {}),
+        ...(r.lookup ? { lookup: r.lookup } : {}),
         ...(r.maskingState ? { maskingState: r.maskingState } : {}),
         provenance: r.provenance,
         jurisdiction,

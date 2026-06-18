@@ -43,3 +43,5 @@ export { DateFieldControl, DropdownControl, CheckboxControl, RadioGroupControl }
 export type { ControlBodyProps } from './controls/inputs';
 // File / image upload + address (search + manual override + GPS)
 export { FileUploadControl, ImageUploadControl, AddressControl } from './controls/media';
+// Typeahead / FK-lookup reference picker (table or list matches + create-new)
+export { TypeaheadControl } from './controls/typeahead';

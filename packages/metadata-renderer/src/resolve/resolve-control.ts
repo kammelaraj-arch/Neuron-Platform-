@@ -33,6 +33,8 @@ export interface ResolveControlInput {
   recordId?: string;
   /** Option list for choice controls (dropdown/radio/multiSelect) — server/lookup supplied. */
   options?: { value: string; label: string }[];
+  /** Typeahead/FK-lookup config — matched rows + display style (server search supplies). */
+  lookup?: ControlContract['lookup'];
   maskingState?: MaskingState; // server-decided; defaults from canView
   verificationState?: VerificationState;
   assuranceLevel?: number;
@@ -189,6 +191,8 @@ export function resolveControl(
     ...(field.fkEntityId ? { reference: { entityId: field.fkEntityId } } : {}),
     // Address manual-entry fallback is centrally governed by the jurisdiction ruleset.
     ...(controlType === 'address' ? { addressConfig: { allowManualEntry: addressManualEntryAllowed(jurisdiction.code) } } : {}),
+    // Typeahead/FK-lookup config (matched rows + display style) passes through from the server.
+    ...(input.lookup ? { lookup: input.lookup } : {}),
     onAudit: input.onAudit,
     onRevealRequest: input.onRevealRequest,
   };

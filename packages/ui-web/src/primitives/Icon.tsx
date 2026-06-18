@@ -27,6 +27,7 @@ export const iconPaths = {
   view_list: 'M3 5h4v4H3V5zm6 0h12v4H9V5zM3 11h4v4H3v-4zm6 0h12v4H9v-4zM3 17h4v4H3v-4zm6 0h12v4H9v-4z',
   edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
   delete: 'M6 7h12l-1 14H7L6 7zm3-3h6l1 2H8l1-2z',
+  add: 'M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2h6z',
 } as const;
 
 export type IconName = keyof typeof iconPaths;
