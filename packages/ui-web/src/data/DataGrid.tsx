@@ -5,8 +5,8 @@
 // table⇄list view that adapts to the device (auto-list on narrow screens). "Just change
 // the data source." Logic is headless in @anvaya/ui-core; this is the render skin.
 
-import { useEffect, useState } from 'react';
-import type { ReactNode, CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode, CSSProperties, RefObject } from 'react';
 import type { ColumnDef, GridDataSource, SelectionMode } from '@anvaya/ui-core';
 import { useDataGrid, useGridSelection } from '@anvaya/ui-core';
 import { colors, spacing } from '@anvaya/design-tokens';
@@ -62,17 +62,22 @@ export interface DataGridProps<T> {
   pageSizeOptions?: number[];
 }
 
-function useIsNarrow(maxWidth = 640): boolean {
+// Measure the grid's OWN container width (not the viewport) so it switches to the
+// card view whenever it's placed in a narrow column — the table never gets cramped.
+function useContainerNarrow(threshold = 560): [RefObject<HTMLDivElement | null>, boolean] {
+  const ref = useRef<HTMLDivElement | null>(null);
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia(`(max-width: ${maxWidth}px)`);
-    const on = () => setNarrow(mq.matches);
-    on();
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, [maxWidth]);
-  return narrow;
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? 0;
+      if (w > 0) setNarrow(w < threshold);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [threshold]);
+  return [ref, narrow];
 }
 
 function cellValue<T>(col: ColumnDef<T>, row: T): unknown {
@@ -133,7 +138,7 @@ export function DataGrid<T>({
 }: DataGridProps<T>) {
   const grid = useDataGrid<T>({ source, pageSize });
   const sel = useGridSelection(selection);
-  const narrow = useIsNarrow();
+  const [wrapRef, narrow] = useContainerNarrow(560);
   const [view, setView] = useState<'table' | 'list'>(initialView ?? 'table');
   // Device-adaptive: on a narrow screen default to list unless the user overrode it.
   const [userPicked, setUserPicked] = useState(false);
@@ -252,7 +257,7 @@ export function DataGrid<T>({
   const summary = pageSummary ? pageSummary(grid.rows) : null;
 
   return (
-    <div className="anv-grid-wrap" style={palette as CSSProperties}>
+    <div ref={wrapRef} className="anv-grid-wrap" style={palette as CSSProperties}>
       {toolbar}
 
       {grid.rows.length === 0 ? (
