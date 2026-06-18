@@ -70,6 +70,22 @@ const btn = (active = false): React.CSSProperties => ({
   cursor: 'pointer',
 });
 
+// Compact numbered page list with ellipses, e.g. 1 … 4 5 6 … 20. Always keeps the
+// first/last page and a window around the current page — touch-friendly + mobile-safe.
+function pageList(current: number, total: number): (number | 'dots')[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const keep = new Set([1, total, current, current - 1, current + 1]);
+  const pages = [...keep].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+  const out: (number | 'dots')[] = [];
+  let prev = 0;
+  for (const p of pages) {
+    if (p - prev > 1) out.push('dots');
+    out.push(p);
+    prev = p;
+  }
+  return out;
+}
+
 export function DataGrid<T>({
   source,
   pageSize = 10,
@@ -128,9 +144,9 @@ export function DataGrid<T>({
   }
 
   const toolbar = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: spacing[2], padding: spacing[2], borderBottom: `1px solid ${colors.neutral200}`, flexWrap: 'wrap' }}>
+    <div className="anv-grid-bar">
       {searchable ? (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 160 }}>
+        <span className="anv-grid-search">
           <Icon name="search" size={16} color={colors.neutral500} />
           <input
             type="search"
@@ -138,19 +154,18 @@ export function DataGrid<T>({
             placeholder={searchPlaceholder}
             value={grid.search}
             onChange={(e) => grid.setSearch(e.target.value)}
-            style={{ border: 'none', outline: 'none', fontSize: 14, flex: 1, background: 'transparent', color: colors.neutral900 }}
           />
         </span>
       ) : <span style={{ flex: 1 }} />}
-      <span style={{ fontSize: 12, color: colors.neutral500 }}>
+      <span style={{ fontSize: 12.5, color: colors.neutral500, fontWeight: 500 }}>
         {grid.total} rows{selection !== 'none' && sel.selected.length ? ` · ${sel.selected.length} selected` : ''}
       </span>
       {allowViewToggle ? (
-        <span style={{ display: 'inline-flex', gap: 4 }}>
-          <button type="button" title="Table view" aria-label="Table view" style={btn(effectiveView === 'table')} onClick={() => { setUserPicked(true); setView('table'); }}>
+        <span className="anv-seg">
+          <button type="button" title="Table view" aria-label="Table view" aria-pressed={effectiveView === 'table'} onClick={() => { setUserPicked(true); setView('table'); }}>
             <Icon name="grid_view" size={15} color={effectiveView === 'table' ? colors.blue700 : colors.neutral600} />
           </button>
-          <button type="button" title="List view" aria-label="List view" style={btn(effectiveView === 'list')} onClick={() => { setUserPicked(true); setView('list'); }}>
+          <button type="button" title="List view" aria-label="List view" aria-pressed={effectiveView === 'list'} onClick={() => { setUserPicked(true); setView('list'); }}>
             <Icon name="view_list" size={15} color={effectiveView === 'list' ? colors.blue700 : colors.neutral600} />
           </button>
         </span>
@@ -158,29 +173,45 @@ export function DataGrid<T>({
     </div>
   );
 
-  const pager = (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: spacing[2], borderTop: `1px solid ${colors.neutral200}` }}>
-      <span style={{ fontSize: 12, color: colors.neutral500 }}>Page {grid.page} of {grid.totalPages}</span>
-      <span style={{ display: 'flex', gap: spacing[1] }}>
-        <button type="button" onClick={grid.prevPage} disabled={grid.page <= 1} style={{ ...btn(), opacity: grid.page <= 1 ? 0.5 : 1 }}>Previous</button>
-        <button type="button" onClick={grid.nextPage} disabled={grid.page >= grid.totalPages} style={{ ...btn(), opacity: grid.page >= grid.totalPages ? 0.5 : 1 }}>Next</button>
-      </span>
-    </div>
-  );
+  // Numbered pagination at the bottom (page numbers, not Prev/Next text). Compact ‹ ›
+  // arrows flank the numbers; the number list collapses with … on many pages.
+  const pages = pageList(grid.page, grid.totalPages);
+  const pager = grid.totalPages > 1 ? (
+    <nav className="anv-pager" aria-label="Pagination">
+      <button type="button" className="anv-page" aria-label="Previous page" onClick={grid.prevPage} disabled={grid.page <= 1}>‹</button>
+      {pages.map((p, i) =>
+        p === 'dots' ? (
+          <span key={`d${i}`} className="anv-page-dots" aria-hidden="true">…</span>
+        ) : (
+          <button
+            key={p}
+            type="button"
+            className={`anv-page${p === grid.page ? ' anv-page-active' : ''}`}
+            aria-label={`Page ${p}`}
+            aria-current={p === grid.page ? 'page' : undefined}
+            onClick={() => grid.setPage(p)}
+          >
+            {p}
+          </button>
+        ),
+      )}
+      <button type="button" className="anv-page" aria-label="Next page" onClick={grid.nextPage} disabled={grid.page >= grid.totalPages}>›</button>
+    </nav>
+  ) : null;
 
   return (
-    <div style={{ border: `1px solid ${colors.neutral200}`, borderRadius: 10, overflow: 'hidden', background: '#fff' }}>
+    <div className="anv-grid-wrap">
       {toolbar}
 
       {grid.rows.length === 0 ? (
         <div style={{ padding: spacing[4], textAlign: 'center', color: colors.neutral500 }}>{emptyLabel}</div>
       ) : effectiveView === 'table' ? (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
+          <table className="anv-grid">
             <thead>
               <tr>
                 {selection !== 'none' ? (
-                  <th style={{ padding: `${spacing[2]}px ${spacing[3]}px`, borderBottom: `1px solid ${colors.neutral200}`, background: colors.neutral50, width: 36 }}>
+                  <th style={{ padding: `${spacing[2]}px ${spacing[3]}px`, width: 36 }}>
                     {selection === 'multi' ? (
                       <input type="checkbox" aria-label="Select all" checked={sel.allSelected(pageKeys)} onChange={() => sel.toggleAll(pageKeys)} />
                     ) : null}
@@ -191,9 +222,9 @@ export function DataGrid<T>({
                   const isSorted = grid.sortKey === col.key;
                   return (
                     <th key={col.key} aria-sort={isSorted ? (grid.sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                      style={{ textAlign: col.align ?? 'left', padding: `${spacing[2]}px ${spacing[3]}px`, borderBottom: `1px solid ${colors.neutral200}`, color: colors.neutral600, fontWeight: 600, whiteSpace: 'nowrap', background: colors.neutral50 }}>
+                      style={{ textAlign: col.align ?? 'left', padding: `${spacing[2]}px ${spacing[3]}px` }}>
                       {sortable ? (
-                        <button type="button" onClick={() => grid.toggleSort(col.key)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'inherit', font: 'inherit', fontWeight: 600 }}>
+                        <button type="button" onClick={() => grid.toggleSort(col.key)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'inherit', font: 'inherit', fontWeight: 600, background: 'transparent', border: 'none', cursor: 'pointer' }}>
                           {col.header}
                           <span aria-hidden="true" style={{ color: isSorted ? colors.blue600 : colors.neutral300 }}>{isSorted ? (grid.sortDir === 'asc' ? '▲' : '▼') : '↕'}</span>
                         </button>
@@ -201,21 +232,21 @@ export function DataGrid<T>({
                     </th>
                   );
                 })}
-                {rowActions?.length ? <th style={{ padding: `${spacing[2]}px ${spacing[3]}px`, borderBottom: `1px solid ${colors.neutral200}`, background: colors.neutral50 }} /> : null}
+                {rowActions?.length ? <th style={{ padding: `${spacing[2]}px ${spacing[3]}px` }} /> : null}
               </tr>
             </thead>
             <tbody>
               {grid.rows.map((row, i) => {
                 const k = keyOf(row, i);
                 return (
-                  <tr key={k} style={{ background: sel.isSelected(k) ? colors.blue50 : 'transparent' }}>
-                    {selection !== 'none' ? <td style={{ padding: `${spacing[2]}px ${spacing[3]}px`, borderBottom: `1px solid ${colors.neutral100}` }}><SelControl k={k} /></td> : null}
+                  <tr key={k} data-selected={sel.isSelected(k)}>
+                    {selection !== 'none' ? <td style={{ padding: `${spacing[2]}px ${spacing[3]}px` }}><SelControl k={k} /></td> : null}
                     {source.columns.map((col) => (
-                      <td key={col.key} style={{ textAlign: col.align ?? 'left', padding: `${spacing[2]}px ${spacing[3]}px`, borderBottom: `1px solid ${colors.neutral100}`, color: colors.neutral900, whiteSpace: 'nowrap' }}>
+                      <td key={col.key} style={{ textAlign: col.align ?? 'left', padding: `${spacing[2]}px ${spacing[3]}px`, whiteSpace: 'nowrap' }}>
                         {cell(row, col)}
                       </td>
                     ))}
-                    {rowActions?.length ? <td style={{ padding: `${spacing[2]}px ${spacing[3]}px`, borderBottom: `1px solid ${colors.neutral100}`, textAlign: 'right' }}><Actions row={row} /></td> : null}
+                    {rowActions?.length ? <td style={{ padding: `${spacing[2]}px ${spacing[3]}px`, textAlign: 'right' }}><Actions row={row} /></td> : null}
                   </tr>
                 );
               })}
@@ -228,11 +259,11 @@ export function DataGrid<T>({
           {grid.rows.map((row, i) => {
             const k = keyOf(row, i);
             return (
-              <div key={k} style={{ border: `1px solid ${sel.isSelected(k) ? colors.blue600 : colors.neutral200}`, borderRadius: 8, padding: spacing[3], display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div key={k} className="anv-grid-card" data-selected={sel.isSelected(k)} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                     <SelControl k={k} />
-                    <strong style={{ fontSize: 14, color: colors.neutral900 }}>{String(cellValue(source.columns[0]!, row) ?? '')}</strong>
+                    <strong style={{ fontSize: 14.5, color: colors.neutral900 }}>{String(cellValue(source.columns[0]!, row) ?? '')}</strong>
                   </span>
                   <Actions row={row} />
                 </div>

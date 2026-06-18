@@ -263,13 +263,15 @@ export default function LibraryPage() {
 
       <ThemeProvider>
         <div style={{ display: 'grid', gap: 14 }} dir={active.dir}>
-          {fields.map((field) => (
+          {fields.map((field) => {
+            const fieldTier = securityLevelToTier[field.contract.classification.securityLevel];
+            const accent = { standard: '#1B7A3D', sensitive: '#D9A406', restricted: '#B11F1F' }[fieldTier];
+            return (
             <div
               key={field.contract.fieldName}
+              className="anv-field-card"
               style={{
-                background: '#FFFFFF',
-                borderRadius: 14,
-                padding: 18,
+                ['--anv-accent' as string]: accent,
                 display: 'flex',
                 gap: 22,
                 flexWrap: 'wrap',
@@ -287,7 +289,8 @@ export default function LibraryPage() {
               </div>
               <Inspector field={field} />
             </div>
-          ))}
+            );
+          })}
         </div>
 
         <h2 className="admin-section-title">Data grid — paging, sorting &amp; search (just change the data source)</h2>
