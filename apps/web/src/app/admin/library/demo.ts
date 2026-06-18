@@ -1,7 +1,6 @@
 // DEMONSTRATION DATA — component gallery only. NOT real records and NOT business data.
-// This is behaviour/showcase data (like a Storybook story), used solely to render the
-// control library on the /library page. It is intentionally local to the app and is
-// never imported by any product/data path.
+// Behaviour/showcase data (like a Storybook story) used solely to render the control
+// library on the admin Control Library page. Never imported by any product/data path.
 
 import type { PermissionDecision } from '@anvaya/contracts';
 

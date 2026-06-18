@@ -12,6 +12,13 @@ const nextConfig: NextConfig = {
     '@anvaya/ui-core',
     '@anvaya/ui-web',
   ],
+  // The catalogue + control library now live inside the Admin console.
+  async redirects() {
+    return [
+      { source: '/library', destination: '/admin/library', permanent: false },
+      { source: '/catalogue', destination: '/admin/catalogue', permanent: false },
+    ];
+  },
 };
 
 export default nextConfig;
