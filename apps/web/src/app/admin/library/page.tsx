@@ -291,9 +291,9 @@ export default function LibraryPage() {
           <select
             value={locale}
             onChange={(e) => setLocale(e.target.value)}
-            style={{ fontSize: 13, padding: '7px 10px', borderRadius: 8, border: '1px solid var(--glass-border)', background: 'var(--glass)', color: 'var(--text-primary)', cursor: 'pointer' }}
+            style={{ fontSize: 13, padding: '7px 10px', borderRadius: 8, border: '1px solid var(--glass-border)', background: '#ffffff', color: '#1f2937', cursor: 'pointer' }}
           >
-            {LOCALES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+            {LOCALES.map((l) => <option key={l.code} value={l.code} style={{ background: '#ffffff', color: '#1f2937' }}>{l.label}</option>)}
           </select>
         </label>
         <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{LOCALES.length} languages</span>
