@@ -80,6 +80,12 @@ export interface ControlContract {
   formatting: FieldFormatting;
 
   /**
+   * Option list for choice controls (dropdown/multiSelect/radioGroup). Server/lookup
+   * supplied (e.g. resolved from `reference` or an enum). Absent for free-text fields.
+   */
+  options?: { value: string; label: string }[];
+
+  /**
    * For reference/lookup controls (dropdown/typeahead): the catalog entity this field
    * points at (from CatalogField.fkEntityId). Lets the control load its option source
    * without hard-coding it. Absent for non-reference fields.

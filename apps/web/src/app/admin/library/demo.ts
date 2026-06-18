@@ -37,13 +37,17 @@ export const PERSON_FIELDS: CatalogField[] = [
   { ...rec('f_full_name'), entityId: 'e_person', name: 'full_name', displayName: 'Full name', displayNameI18n: { hi: 'पूरा नाम', ta: 'முழுப் பெயர்', ur: 'پورا نام' }, dataType: 'string', controlType: 'text', nullable: false, dataLength: 120, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: true, isReadOnly: false, criticality: 'medium', search: { quickSearchable: true, advancedSearchable: true, quickView: true } },
   { ...rec('f_email'), entityId: 'e_person', name: 'email', displayName: 'Email', displayNameI18n: { hi: 'ईमेल', ta: 'மின்னஞ்சல்', ur: 'ای میل' }, dataType: 'string', controlType: 'text', nullable: true, dataLength: 200, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_email', classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: true, advancedSearchable: true, quickView: false } },
   { ...rec('f_mobile'), entityId: 'e_person', name: 'mobile', displayName: 'Mobile number', displayNameI18n: { hi: 'मोबाइल नंबर', ta: 'கைபேசி எண்', ur: 'موبائل نمبر' }, dataType: 'string', controlType: 'text', nullable: true, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_phone_in', classification: cls('confidential'), jurisdiction: 'IN', isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: true, quickView: false } },
-  { ...rec('f_dob'), entityId: 'e_person', name: 'date_of_birth', displayName: 'Date of birth', displayNameI18n: { hi: 'जन्म तिथि', ta: 'பிறந்த தேதி', ur: 'تاریخ پیدائش' }, dataType: 'date', controlType: 'date', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('confidential'), jurisdiction: 'IN', isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  { ...rec('f_dob'), entityId: 'e_person', name: 'date_of_birth', displayName: 'Date of birth', displayNameI18n: { hi: 'जन्म तिथि', ta: 'பிறந்த தேதி', ur: 'تاریخ پیدائش' }, dataType: 'date', controlType: 'date', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), jurisdiction: 'IN', isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
   { ...rec('f_pan'), entityId: 'e_person', name: 'pan', displayName: 'PAN (India)', displayNameI18n: { hi: 'पैन (भारत)', ta: 'பான் (இந்தியா)', ur: 'پین (انڈیا)' }, dataType: 'string', controlType: 'secureText', nullable: true, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_pan_in', classification: cls('secret'), jurisdiction: 'IN', isRequired: false, isReadOnly: true, criticality: 'critical', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
   { ...rec('f_medical'), entityId: 'e_person', name: 'medical_note', displayName: 'Medical note', displayNameI18n: { hi: 'चिकित्सा टिप्पणी', ta: 'மருத்துவக் குறிப்பு', ur: 'طبی نوٹ' }, dataType: 'text', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('secret'), isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
   // Regional-variation fields: NO fixed jurisdiction → they follow the active one, and
   // their label/regex/format come from the central Jurisdiction RuleSet by fieldKind.
   { ...rec('f_postal'), entityId: 'e_person', name: 'postal_code', displayName: 'Postal code', fieldKind: 'postal_code', dataType: 'string', controlType: 'text', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: true, isReadOnly: false, criticality: 'low', search: { quickSearchable: true, advancedSearchable: true, quickView: false } },
   { ...rec('f_natid'), entityId: 'e_person', name: 'national_id', displayName: 'National ID', fieldKind: 'national_id', dataType: 'string', controlType: 'secureText', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('secret'), isRequired: false, isReadOnly: true, criticality: 'critical', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  // Rich input controls (dropdown / checkbox / radio) — options are server/lookup supplied.
+  { ...rec('f_rel'), entityId: 'e_person', name: 'relationship', displayName: 'Relationship', dataType: 'string', controlType: 'dropdown', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: false, advancedSearchable: true, quickView: true } },
+  { ...rec('f_title'), entityId: 'e_person', name: 'title', displayName: 'Title', dataType: 'string', controlType: 'radioGroup', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  { ...rec('f_consent'), entityId: 'e_person', name: 'data_consent', displayName: 'Data-sharing consent', dataType: 'boolean', controlType: 'checkbox', nullable: false, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
 ];
 
 // Per-record server data (stand-in for FabricApi): permission + value + masking.
@@ -59,17 +63,26 @@ interface PerRecord {
   maskingState?: ControlContract['maskingState'];
   provenance: Provenance;
   revealValue?: string;
+  options?: { value: string; label: string }[];
 }
 
 const RECORD: Record<string, PerRecord> = {
   full_name: { permissions: perm(), value: 'Asha Mehta', displayValue: 'Asha Mehta', provenance: prov({ sourceDocumentId: 'doc_passport', verificationState: 'verified', assuranceLevel: 0.98 }) },
   email: { permissions: perm(), value: 'asha@example.in', displayValue: 'asha@example.in', provenance: prov() },
   mobile: { permissions: perm({ requiredRevealMethod: 'tap' }), value: null, displayValue: '+91 ••••• ••210', maskingState: 'masked', provenance: prov(), revealValue: '+91 98765 43210' },
-  date_of_birth: { permissions: perm({ requiredRevealMethod: 'tap' }), value: null, displayValue: '••/••/1990', maskingState: 'masked', provenance: prov(), revealValue: '14/03/1990' },
+  date_of_birth: { permissions: perm(), value: '1990-03-14', displayValue: '14/03/1990', provenance: prov() },
   pan: { permissions: perm({ requiresStepUp: true, requiredRevealMethod: 'pin', canEdit: false }), value: null, displayValue: 'Redacted', maskingState: 'masked', provenance: prov({ sourceDocumentId: 'doc_pan_card', verificationState: 'verified', assuranceLevel: 0.9 }), revealValue: 'ABCPM1234K' },
   medical_note: { permissions: perm({ canView: false, canEdit: false }), value: null, displayValue: 'Redacted', provenance: prov() },
   postal_code: { permissions: perm(), value: '560001', displayValue: '560001', provenance: prov() },
   national_id: { permissions: perm({ requiresStepUp: true, requiredRevealMethod: 'pin', canEdit: false }), value: null, displayValue: 'Redacted', maskingState: 'masked', provenance: prov({ sourceDocumentId: 'doc_id', verificationState: 'verified', assuranceLevel: 0.9 }), revealValue: 'ABCPM1234K' },
+  relationship: { permissions: perm(), value: 'spouse', displayValue: 'Spouse', provenance: prov(), options: [
+    { value: 'self', label: 'Self' }, { value: 'spouse', label: 'Spouse' }, { value: 'child', label: 'Child' },
+    { value: 'parent', label: 'Parent' }, { value: 'sibling', label: 'Sibling' }, { value: 'guardian', label: 'Guardian' },
+  ] },
+  title: { permissions: perm(), value: 'ms', displayValue: 'Ms', provenance: prov(), options: [
+    { value: 'mr', label: 'Mr' }, { value: 'ms', label: 'Ms' }, { value: 'mrs', label: 'Mrs' }, { value: 'dr', label: 'Dr' },
+  ] },
+  data_consent: { permissions: perm(), value: true, displayValue: 'Consent given', provenance: prov() },
 };
 
 export interface DemoField {
@@ -103,6 +116,7 @@ export function buildDemoFields(
         value: r.value,
         displayValue: r.displayValue,
         recordId: 'rec_asha',
+        ...(r.options ? { options: r.options } : {}),
         ...(r.maskingState ? { maskingState: r.maskingState } : {}),
         provenance: r.provenance,
         jurisdiction,

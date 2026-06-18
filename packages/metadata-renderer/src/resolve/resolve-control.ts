@@ -31,6 +31,8 @@ export interface ResolveControlInput {
   displayValue: string;
   /** Per-record id — completes the field address (entity.field.record) for updates/keys. */
   recordId?: string;
+  /** Option list for choice controls (dropdown/radio/multiSelect) — server/lookup supplied. */
+  options?: { value: string; label: string }[];
   maskingState?: MaskingState; // server-decided; defaults from canView
   verificationState?: VerificationState;
   assuranceLevel?: number;
@@ -183,6 +185,7 @@ export function resolveControl(
     visibilityRules: [],
     dependencies: [],
     formatting: deriveFormatting(field, controlType, jurisdiction.code),
+    ...(input.options ? { options: input.options } : {}),
     ...(field.fkEntityId ? { reference: { entityId: field.fkEntityId } } : {}),
     onAudit: input.onAudit,
     onRevealRequest: input.onRevealRequest,
