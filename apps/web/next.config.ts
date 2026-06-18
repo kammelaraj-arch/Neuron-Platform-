@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
     '@anvaya/ui-core',
     '@anvaya/ui-web',
     '@anvaya/metadata-renderer',
+    '@anvaya/domain',
   ],
   // The catalogue + control library now live inside the Admin console.
   async redirects() {
