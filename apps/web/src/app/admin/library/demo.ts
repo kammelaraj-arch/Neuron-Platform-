@@ -40,10 +40,14 @@ export const PERSON_FIELDS: CatalogField[] = [
   { ...rec('f_dob'), entityId: 'e_person', name: 'date_of_birth', displayName: 'Date of birth', displayNameI18n: { hi: 'जन्म तिथि', ta: 'பிறந்த தேதி', ur: 'تاریخ پیدائش' }, dataType: 'date', controlType: 'date', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('confidential'), jurisdiction: 'IN', isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
   { ...rec('f_pan'), entityId: 'e_person', name: 'pan', displayName: 'PAN (India)', displayNameI18n: { hi: 'पैन (भारत)', ta: 'பான் (இந்தியா)', ur: 'پین (انڈیا)' }, dataType: 'string', controlType: 'secureText', nullable: true, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_pan_in', classification: cls('secret'), jurisdiction: 'IN', isRequired: false, isReadOnly: true, criticality: 'critical', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
   { ...rec('f_medical'), entityId: 'e_person', name: 'medical_note', displayName: 'Medical note', displayNameI18n: { hi: 'चिकित्सा टिप्पणी', ta: 'மருத்துவக் குறிப்பு', ur: 'طبی نوٹ' }, dataType: 'text', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('secret'), isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  // Regional-variation fields: NO fixed jurisdiction → they follow the active one, and
+  // their label/regex/format come from the central Jurisdiction RuleSet by fieldKind.
+  { ...rec('f_postal'), entityId: 'e_person', name: 'postal_code', displayName: 'Postal code', fieldKind: 'postal_code', dataType: 'string', controlType: 'text', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: true, isReadOnly: false, criticality: 'low', search: { quickSearchable: true, advancedSearchable: true, quickView: false } },
+  { ...rec('f_natid'), entityId: 'e_person', name: 'national_id', displayName: 'National ID', fieldKind: 'national_id', dataType: 'string', controlType: 'secureText', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('secret'), isRequired: false, isReadOnly: true, criticality: 'critical', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
 ];
 
 // Per-record server data (stand-in for FabricApi): permission + value + masking.
-const jurisdiction: Jurisdiction = { code: 'IN', privacyRegime: 'DPDP_2023', defaultRetention: 'lifetime' };
+const PRIVACY_REGIME: Record<string, string> = { IN: 'DPDP_2023', UK: 'UK_GDPR', US: 'CCPA' };
 const perm = (over: Partial<PermissionDecision> = {}): PermissionDecision => ({ canView: true, canEdit: true, canShare: false, canExport: false, requiresStepUp: false, requiredRevealMethod: 'none', ...over });
 const prov = (over: Partial<Provenance> = {}): Provenance => ({ setBy: 'system_import', setAt: T, verificationState: 'unverified', assuranceLevel: 0, ...over });
 const reveal = (value: string) => (): Promise<RevealOutcome> => new Promise((r) => setTimeout(() => r({ status: 'revealed', decryptedValue: value, expiresAt: Date.now() + 60_000 }), 600));
@@ -64,6 +68,8 @@ const RECORD: Record<string, PerRecord> = {
   date_of_birth: { permissions: perm({ requiredRevealMethod: 'tap' }), value: null, displayValue: '••/••/1990', maskingState: 'masked', provenance: prov(), revealValue: '14/03/1990' },
   pan: { permissions: perm({ requiresStepUp: true, requiredRevealMethod: 'pin', canEdit: false }), value: null, displayValue: 'Redacted', maskingState: 'masked', provenance: prov({ sourceDocumentId: 'doc_pan_card', verificationState: 'verified', assuranceLevel: 0.9 }), revealValue: 'ABCPM1234K' },
   medical_note: { permissions: perm({ canView: false, canEdit: false }), value: null, displayValue: 'Redacted', provenance: prov() },
+  postal_code: { permissions: perm(), value: '560001', displayValue: '560001', provenance: prov() },
+  national_id: { permissions: perm({ requiresStepUp: true, requiredRevealMethod: 'pin', canEdit: false }), value: null, displayValue: 'Redacted', maskingState: 'masked', provenance: prov({ sourceDocumentId: 'doc_id', verificationState: 'verified', assuranceLevel: 0.9 }), revealValue: 'ABCPM1234K' },
 };
 
 export interface DemoField {
@@ -78,7 +84,16 @@ const SOURCE_BY_FIELD: Record<string, string> = { email: 'Gmail connector' };
  * (label, validation message, format, sensitivity) comes from the field metadata, now
  * localized. Passing a different locale re-resolves the labels/messages (multi-language).
  */
-export function buildDemoFields(locale: string, direction: 'ltr' | 'rtl'): DemoField[] {
+export function buildDemoFields(
+  locale: string,
+  direction: 'ltr' | 'rtl',
+  jurisdictionCode: 'IN' | 'UK' | 'US' = 'IN',
+): DemoField[] {
+  const jurisdiction: Jurisdiction = {
+    code: jurisdictionCode,
+    privacyRegime: PRIVACY_REGIME[jurisdictionCode] ?? 'DPDP_2023',
+    defaultRetention: 'lifetime',
+  };
   return PERSON_FIELDS.map((field) => {
     const r = RECORD[field.name]!;
     const contract = resolveControl(

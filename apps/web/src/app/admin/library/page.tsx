@@ -32,6 +32,12 @@ const LOCALES: { code: string; label: string; dir: 'ltr' | 'rtl' }[] = [
   { code: 'ur-IN', label: 'اردو', dir: 'rtl' },
 ];
 
+const JURISDICTIONS: { code: 'IN' | 'UK' | 'US'; label: string }[] = [
+  { code: 'IN', label: '🇮🇳 India' },
+  { code: 'UK', label: '🇬🇧 UK' },
+  { code: 'US', label: '🇺🇸 USA' },
+];
+
 function DataGridDemo() {
   // The switcher literally swaps the data source — same grid, paging/sort/search intact.
   const [src, setSrc] = useState<'people' | 'documents'>('people');
@@ -178,8 +184,9 @@ function Inspector({ field }: { field: DemoField }) {
 export default function LibraryPage() {
   const registry = useMemo(() => createDefaultRegistry(), []);
   const [locale, setLocale] = useState('en-IN');
+  const [jur, setJur] = useState<'IN' | 'UK' | 'US'>('IN');
   const active = LOCALES.find((l) => l.code === locale) ?? LOCALES[0]!;
-  const fields = useMemo(() => buildDemoFields(active.code, active.dir), [active.code, active.dir]);
+  const fields = useMemo(() => buildDemoFields(active.code, active.dir, jur), [active.code, active.dir, jur]);
   return (
     <main>
       <h1 className="admin-h1">Control Library</h1>
@@ -192,9 +199,31 @@ export default function LibraryPage() {
       </p>
       <p className="admin-note">
         Demonstration data only — not real records. Click <em>(i)</em> for provenance; reveal a
-        masked value (PAN asks for a PIN step-up). Labels &amp; messages are localized from the
-        field metadata — switch language below.
+        masked value (PIN step-up). Labels &amp; messages localize from field metadata; the
+        Postal code &amp; National ID fields take their label/format/regex from the central
+        OneFabric <strong>Jurisdiction RuleSet</strong> — switch country to see PIN ↔ Postcode ↔ ZIP.
       </p>
+
+      <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+        {JURISDICTIONS.map((j) => (
+          <button
+            key={j.code}
+            type="button"
+            onClick={() => setJur(j.code)}
+            style={{
+              fontSize: 13,
+              padding: '6px 12px',
+              borderRadius: 8,
+              border: '1px solid var(--glass-border)',
+              background: j.code === jur ? 'var(--accent-2)' : 'var(--glass)',
+              color: j.code === jur ? '#fff' : 'var(--text-secondary)',
+              cursor: 'pointer',
+            }}
+          >
+            {j.label}
+          </button>
+        ))}
+      </div>
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
         {LOCALES.map((l) => (

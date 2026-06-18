@@ -172,6 +172,13 @@ export interface CatalogField extends CatalogRecordBase {
   displayName: string; // base label (English / fallback)
   /** Localized labels per locale (multi-language). Falls back to displayName. */
   displayNameI18n?: LocalizedText;
+  /**
+   * Semantic field kind (e.g. 'postal_code', 'phone', 'national_id'). When set, the
+   * renderer resolves the country-correct label/regex/format from the central
+   * Jurisdiction RuleSet for the active jurisdiction — no per-control hard-coding.
+   * Typed as string here to avoid a cycle with the reference module (values are FieldKind).
+   */
+  fieldKind?: string;
   dataType: FieldDataType; // legacy datatype
   /** Preferred UI control; if absent the renderer derives one from dataType. */
   controlType?: ControlType;

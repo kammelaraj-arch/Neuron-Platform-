@@ -124,3 +124,25 @@ single place field metadata becomes a control. The mapping is verified by
 `search` (FieldSearchBehavior) are governance/grid concerns, surfaced elsewhere (DQ
 pipeline, DataGrid), not on an individual control. `defaultValue` arrives as the
 per-record `value` for new records.
+
+## Regional variation — central Jurisdiction RuleSets (India / UK / USA)
+
+Country-specific formats are managed in ONE catalogued place, not hard-coded per
+control: `packages/contracts/src/reference/jurisdiction-rules.ts` holds a
+`JurisdictionRuleSet` per `JurisdictionCode` (IN/UK/US) with `currencyCode`,
+`dateFormat`, and per-`FieldKind` rules (label · regex · example · message).
+
+A field declares a semantic `CatalogField.fieldKind` (e.g. `postal_code`, `phone`,
+`national_id`); `resolveControl` resolves the **country-correct** label/regex/format
+for the effective jurisdiction from the ruleset:
+
+| fieldKind | IN | UK | US |
+| --- | --- | --- | --- |
+| postal_code | PIN code `^[1-9][0-9]{5}$` | Postcode `^[A-Z]{1,2}…[0-9][A-Z]{2}$` | ZIP `^[0-9]{5}(-[0-9]{4})?$` |
+| phone | +91 (10) | +44 (10) | +1 (10) |
+| national_id | PAN | NI number | SSN |
+| currency / date | INR · DD/MM/YYYY | GBP · DD/MM/YYYY | USD · MM/DD/YYYY |
+
+Change a rule once → every control of that kind in that country updates. An explicit
+per-field `validationPatternId` still overrides the jurisdiction default. In production
+the ruleset is served by the OneFabric catalogue; the module is the in-repo source.

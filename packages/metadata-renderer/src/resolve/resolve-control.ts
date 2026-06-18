@@ -9,13 +9,17 @@ import type {
   Provenance,
   VerificationState,
   Jurisdiction,
+  JurisdictionCode,
   LocaleContext,
   ValidationRule,
   ValidationPattern,
+  JurisdictionFieldRule,
+  FieldKind,
   AuditEvent,
   RevealRequest,
   RevealOutcome,
 } from '@anvaya/contracts';
+import { jurisdictionRule, jurisdictionRuleSet } from '@anvaya/contracts';
 
 // Per-record, server-supplied runtime data for a field. The catalog provides the
 // static shape (CatalogField); this provides the per-viewer/per-record decision.
@@ -84,6 +88,7 @@ function deriveValidation(
   serverRules: ValidationRule[] | undefined,
   locale: string,
   label: string,
+  countryRule: JurisdictionFieldRule | undefined,
 ): ValidationRule[] {
   const rules: ValidationRule[] = [];
   if (field.isRequired) {
@@ -93,6 +98,7 @@ function deriveValidation(
     ? ctx?.validationPatterns?.find((p) => p.id === field.validationPatternId)
     : undefined;
   if (pattern) {
+    // An explicit per-field pattern wins over the jurisdiction default.
     rules.push({
       ruleId: pattern.id,
       message: pickLocalized(pattern.descriptionI18n, locale, pattern.description ?? pattern.title ?? `${label} format is invalid`),
@@ -100,6 +106,9 @@ function deriveValidation(
       regex: pattern.pattern,
       ...(pattern.jurisdictionCode ? { jurisdictionCode: pattern.jurisdictionCode } : {}),
     });
+  } else if (countryRule) {
+    // Centrally-managed jurisdiction rule (PIN/postcode/ZIP, phone, national id, ...).
+    rules.push({ ruleId: `${countryRule.kind}.${field.jurisdiction ?? ''}`, message: countryRule.message, severity: 'error', regex: countryRule.regex });
   }
   if (field.dataLength && (field.dataType === 'string' || field.dataType === 'text')) {
     rules.push({ ruleId: `${field.name}.maxLength`, message: `Max ${field.dataLength} characters`, severity: 'error', maxLength: field.dataLength });
@@ -107,13 +116,15 @@ function deriveValidation(
   return [...rules, ...(serverRules ?? [])];
 }
 
-/** Derive display formatting from field metadata: date format + numeric precision. */
-function deriveFormatting(field: CatalogField, controlType: ControlType): FieldFormatting {
+/** Derive display formatting from the jurisdiction RuleSet + field metadata. */
+function deriveFormatting(field: CatalogField, controlType: ControlType, jurisdictionCode: JurisdictionCode): FieldFormatting {
+  const set = jurisdictionRuleSet(jurisdictionCode);
   if (controlType === 'date' || controlType === 'secureDate') {
-    const j = field.jurisdiction;
-    return { dateFormat: j === 'US' ? 'MM/DD/YYYY' : 'DD/MM/YYYY' };
+    return { dateFormat: set.dateFormat }; // centrally managed per jurisdiction
   }
-  if (field.dataType === 'decimal') return { decimalPlaces: 2 };
+  if (field.fieldKind === 'currency' || field.dataType === 'decimal') {
+    return { decimalPlaces: 2, currencyCode: set.currencyCode };
+  }
   if (field.dataType === 'integer') return { decimalPlaces: 0 };
   return {};
 }
@@ -136,9 +147,17 @@ export function resolveControl(
     ? { ...input.jurisdiction, code: field.jurisdiction }
     : input.jurisdiction;
 
-  // Multi-language: resolve the label for the active locale from field metadata.
+  // Centrally-managed regional variation: if the field declares a semantic kind
+  // (postal_code/phone/national_id/...), pull the country-correct rule (label, regex,
+  // example) from the Jurisdiction RuleSet for the effective jurisdiction.
+  const countryRule: JurisdictionFieldRule | undefined = field.fieldKind
+    ? jurisdictionRule(jurisdiction.code, field.fieldKind as FieldKind)
+    : undefined;
+
+  // Multi-language label: localized field label wins; else the country term (PIN/
+  // Postcode/ZIP) from the rule; else the base displayName.
   const locale = input.localeContext.locale;
-  const label = pickLocalized(field.displayNameI18n, locale, field.displayName);
+  const label = pickLocalized(field.displayNameI18n, locale, countryRule?.label ?? field.displayName);
 
   return {
     fieldName: field.name,
@@ -160,10 +179,10 @@ export function resolveControl(
     // Properties come from the Fabric field metadata: regex from the ValidationPattern,
     // required/maxLength from the field, date/number format derived, jurisdiction from
     // the field, and the reference target from fkEntityId.
-    validation: deriveValidation(field, ctx, input.validation, locale, label),
+    validation: deriveValidation(field, ctx, input.validation, locale, label, countryRule),
     visibilityRules: [],
     dependencies: [],
-    formatting: deriveFormatting(field, controlType),
+    formatting: deriveFormatting(field, controlType, jurisdiction.code),
     ...(field.fkEntityId ? { reference: { entityId: field.fkEntityId } } : {}),
     onAudit: input.onAudit,
     onRevealRequest: input.onRevealRequest,

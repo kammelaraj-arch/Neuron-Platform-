@@ -126,6 +126,28 @@ describe('resolveControl — CatalogField → ControlContract mapping', () => {
     expect(c.validation.find((r) => r.regex)?.message).toBe('अमान्य');
   });
 
+  it('resolves regional variation (postal code) from the central jurisdiction ruleset', () => {
+    const postal = (j: 'IN' | 'UK' | 'US') => resolveControl(field({ fieldKind: 'postal_code', jurisdiction: j }), input());
+    // label = country term, regex = country format — all from the central ruleset
+    expect(postal('IN').label).toBe('PIN code');
+    expect(postal('IN').validation.find((r) => r.regex)?.regex).toBe('^[1-9][0-9]{5}$');
+    expect(postal('UK').label).toBe('Postcode');
+    expect(postal('UK').validation.find((r) => r.regex)?.regex).toContain('[A-Z]');
+    expect(postal('US').label).toBe('ZIP code');
+    expect(postal('US').validation.find((r) => r.regex)?.regex).toBe('^[0-9]{5}(-[0-9]{4})?$');
+  });
+
+  it('currency formatting comes from the jurisdiction ruleset', () => {
+    expect(resolveControl(field({ fieldKind: 'currency', jurisdiction: 'IN' }), input()).formatting.currencyCode).toBe('INR');
+    expect(resolveControl(field({ fieldKind: 'currency', jurisdiction: 'US' }), input()).formatting.currencyCode).toBe('USD');
+  });
+
+  it('an explicit field validationPattern overrides the jurisdiction default', () => {
+    const pattern: ValidationPattern = { ...baseRec, id: 'vp', pattern: '^OVERRIDE$', description: 'x' };
+    const c = resolveControl(field({ fieldKind: 'postal_code', jurisdiction: 'IN', validationPatternId: 'vp' }), input(), { validationPatterns: [pattern] });
+    expect(c.validation.find((r) => r.regex)?.regex).toBe('^OVERRIDE$');
+  });
+
   it('masking defaults to redacted when canView is false', () => {
     const c = resolveControl(field({}), input({ permissions: { ...permissions, canView: false } }));
     expect(c.maskingState).toBe('redacted');
