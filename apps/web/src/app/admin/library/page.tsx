@@ -17,6 +17,7 @@ import {
 } from '@anvaya/ui-web';
 import { MetadataField, createDefaultRegistry } from '@anvaya/metadata-renderer';
 import { securityLevelToTier } from '@anvaya/design-tokens';
+import { LOCALES, localeByCode } from '../../../lib/locales';
 import {
   buildDemoFields,
   type DemoField,
@@ -26,13 +27,6 @@ import {
   demoPeopleSource,
   demoDocumentsSource,
 } from './demo';
-
-const LOCALES: { code: string; label: string; dir: 'ltr' | 'rtl' }[] = [
-  { code: 'en-IN', label: 'English', dir: 'ltr' },
-  { code: 'hi-IN', label: 'हिन्दी', dir: 'ltr' },
-  { code: 'ta-IN', label: 'தமிழ்', dir: 'ltr' },
-  { code: 'ur-IN', label: 'اردو', dir: 'rtl' },
-];
 
 const JURISDICTIONS: { code: 'IN' | 'UK' | 'US'; label: string }[] = [
   { code: 'IN', label: '🇮🇳 India' },
@@ -251,7 +245,7 @@ export default function LibraryPage() {
   const registry = useMemo(() => createDefaultRegistry(), []);
   const [locale, setLocale] = useState('en-IN');
   const [jur, setJur] = useState<'IN' | 'UK' | 'US'>('IN');
-  const active = LOCALES.find((l) => l.code === locale) ?? LOCALES[0]!;
+  const active = localeByCode(locale);
   const fields = useMemo(() => buildDemoFields(active.code, active.dir, jur), [active.code, active.dir, jur]);
   return (
     <main>
@@ -291,25 +285,18 @@ export default function LibraryPage() {
         ))}
       </div>
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
-        {LOCALES.map((l) => (
-          <button
-            key={l.code}
-            type="button"
-            onClick={() => setLocale(l.code)}
-            style={{
-              fontSize: 13,
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--glass-border)',
-              background: l.code === locale ? 'var(--accent)' : 'var(--glass)',
-              color: l.code === locale ? '#fff' : 'var(--text-secondary)',
-              cursor: 'pointer',
-            }}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
+          Language
+          <select
+            value={locale}
+            onChange={(e) => setLocale(e.target.value)}
+            style={{ fontSize: 13, padding: '7px 10px', borderRadius: 8, border: '1px solid var(--glass-border)', background: 'var(--glass)', color: 'var(--text-primary)', cursor: 'pointer' }}
           >
-            {l.label}
-          </button>
-        ))}
+            {LOCALES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+          </select>
+        </label>
+        <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{LOCALES.length} languages</span>
       </div>
 
       <ThemeProvider>

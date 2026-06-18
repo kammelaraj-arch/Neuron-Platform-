@@ -1,0 +1,48 @@
+// Canonical locale list for the admin demo surfaces (one source of truth — the
+// Library and the sample Person form both use it). Covers the 22 scheduled Indian
+// languages plus English (India/UK), Scottish English and Welsh. Labels show the
+// English name + autonym so the option is readable even when the device lacks the
+// script font. `dir` carries writing direction (Kashmiri/Sindhi are RTL).
+//
+// Field labels localize from CatalogField.displayNameI18n; where a translation isn't
+// present the resolver falls back (language → English), so every locale renders.
+
+export interface LocaleOption {
+  code: string;
+  /** "English name · autonym" — readable even without the script font installed. */
+  label: string;
+  dir: 'ltr' | 'rtl';
+}
+
+export const LOCALES: LocaleOption[] = [
+  { code: 'en-IN', label: 'English (India)', dir: 'ltr' },
+  { code: 'en-GB', label: 'English (UK)', dir: 'ltr' },
+  { code: 'en-GB-scotland', label: 'Scottish English', dir: 'ltr' },
+  { code: 'cy', label: 'Welsh · Cymraeg', dir: 'ltr' },
+  // 22 scheduled languages of India (Eighth Schedule), alphabetical by English name.
+  { code: 'as', label: 'Assamese · অসমীয়া', dir: 'ltr' },
+  { code: 'bn', label: 'Bengali · বাংলা', dir: 'ltr' },
+  { code: 'brx', label: 'Bodo · बर’', dir: 'ltr' },
+  { code: 'doi', label: 'Dogri · डोगरी', dir: 'ltr' },
+  { code: 'gu', label: 'Gujarati · ગુજરાતી', dir: 'ltr' },
+  { code: 'hi', label: 'Hindi · हिन्दी', dir: 'ltr' },
+  { code: 'kn', label: 'Kannada · ಕನ್ನಡ', dir: 'ltr' },
+  { code: 'ks', label: 'Kashmiri · کٲشُر', dir: 'rtl' },
+  { code: 'kok', label: 'Konkani · कोंकणी', dir: 'ltr' },
+  { code: 'mai', label: 'Maithili · मैथिली', dir: 'ltr' },
+  { code: 'ml', label: 'Malayalam · മലയാളം', dir: 'ltr' },
+  { code: 'mni', label: 'Manipuri · মৈতৈলোন্', dir: 'ltr' },
+  { code: 'mr', label: 'Marathi · मराठी', dir: 'ltr' },
+  { code: 'ne', label: 'Nepali · नेपाली', dir: 'ltr' },
+  { code: 'or', label: 'Odia · ଓଡ଼ିଆ', dir: 'ltr' },
+  { code: 'pa', label: 'Punjabi · ਪੰਜਾਬੀ', dir: 'ltr' },
+  { code: 'sa', label: 'Sanskrit · संस्कृतम्', dir: 'ltr' },
+  { code: 'sat', label: 'Santali · ᱥᱟᱱᱛᱟᱲᱤ', dir: 'ltr' },
+  { code: 'sd', label: 'Sindhi · سنڌي', dir: 'rtl' },
+  { code: 'ta', label: 'Tamil · தமிழ்', dir: 'ltr' },
+  { code: 'te', label: 'Telugu · తెలుగు', dir: 'ltr' },
+];
+
+export function localeByCode(code: string): LocaleOption {
+  return LOCALES.find((l) => l.code === code) ?? LOCALES[0]!;
+}

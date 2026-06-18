@@ -10,13 +10,8 @@ import { useMemo, useState } from 'react';
 import { ThemeProvider } from '@anvaya/ui-web';
 import { MetadataField, createDefaultRegistry } from '@anvaya/metadata-renderer';
 import { buildDemoFields, type DemoField } from '../library/demo';
+import { LOCALES, localeByCode } from '../../../lib/locales';
 
-const LOCALES: { code: string; label: string; dir: 'ltr' | 'rtl' }[] = [
-  { code: 'en-IN', label: 'English', dir: 'ltr' },
-  { code: 'hi-IN', label: 'हिन्दी', dir: 'ltr' },
-  { code: 'ta-IN', label: 'தமிழ்', dir: 'ltr' },
-  { code: 'ur-IN', label: 'اردو', dir: 'rtl' },
-];
 const JURISDICTIONS: { code: 'IN' | 'UK' | 'US'; label: string }[] = [
   { code: 'IN', label: '🇮🇳 India' },
   { code: 'UK', label: '🇬🇧 UK' },
@@ -53,7 +48,7 @@ export default function RecordPage() {
   const registry = useMemo(() => createDefaultRegistry(), []);
   const [locale, setLocale] = useState('en-IN');
   const [jur, setJur] = useState<'IN' | 'UK' | 'US'>('IN');
-  const active = LOCALES.find((l) => l.code === locale) ?? LOCALES[0]!;
+  const active = localeByCode(locale);
   const fields = useMemo(() => buildDemoFields(active.code, active.dir, jur), [active.code, active.dir, jur]);
   const byName = useMemo(() => {
     const m = new Map<string, DemoField>();
@@ -71,9 +66,15 @@ export default function RecordPage() {
         to see labels, formats and the address/postcode rules re-resolve live.
       </p>
 
-      <div style={{ display: 'flex', gap: 18, marginBottom: 14, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 18, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
         <Switcher items={JURISDICTIONS} value={jur} onChange={setJur} accent />
-        <Switcher items={LOCALES.map((l) => ({ code: l.code, label: l.label }))} value={locale} onChange={setLocale} />
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
+          Language
+          <select value={locale} onChange={(e) => setLocale(e.target.value)}
+            style={{ fontSize: 13, padding: '7px 10px', borderRadius: 8, border: '1px solid var(--glass-border)', background: 'var(--glass)', color: 'var(--text-primary)', cursor: 'pointer' }}>
+            {LOCALES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+          </select>
+        </label>
       </div>
 
       <ThemeProvider>
