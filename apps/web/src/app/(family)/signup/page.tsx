@@ -1,74 +1,98 @@
 'use client';
 
-// Step 1 — Register. Collects the essentials and provisions the account via the real
-// @anvaya/domain createAccount (org + family circle + owner + owner membership, region-
-// pinned), held in onboarding context. Real auth/persistence are M2.
+// Register — modern, minimal: display name, email, country, mobile, preferred language.
+// Everything else (legal name, documents, family, accounts) is enriched after sign-in.
+// Provisions the account (domain createAccount) into onboarding state; persists to the
+// real API once it's deployed.
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { RegionCode } from '@anvaya/contracts';
 import { useOnboarding } from '@/context/onboarding';
-import { Stepper } from '@/components/family/Stepper';
+import { LOCALES } from '@/lib/locales';
 
-const REGIONS: { code: RegionCode; label: string }[] = [
-  { code: 'IN', label: '🇮🇳 India' }, { code: 'UK', label: '🇬🇧 United Kingdom' }, { code: 'US', label: '🇺🇸 United States' },
+const COUNTRIES: { code: RegionCode; flag: string; label: string; dial: string }[] = [
+  { code: 'IN', flag: '🇮🇳', label: 'India', dial: '+91' },
+  { code: 'UK', flag: '🇬🇧', label: 'United Kingdom', dial: '+44' },
+  { code: 'US', flag: '🇺🇸', label: 'United States', dial: '+1' },
 ];
 
 export default function SignupPage() {
   const router = useRouter();
   const { register } = useOnboarding();
-  const [fullName, setFullName] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
-  const [familyName, setFamilyName] = useState('');
   const [region, setRegion] = useState<RegionCode>('IN');
+  const [mobile, setMobile] = useState('');
+  const [language, setLanguage] = useState('en-IN');
   const [consent, setConsent] = useState(false);
 
-  const lastName = fullName.trim().split(/\s+/).slice(-1)[0] || '';
-  const orgName = (familyName.trim() || (lastName ? `${lastName} family` : 'My family'));
-  const valid = fullName.trim() && /.+@.+\..+/.test(email) && consent;
+  const country = COUNTRIES.find((c) => c.code === region)!;
+  const valid = displayName.trim().length >= 2 && /.+@.+\..+/.test(email) && consent;
 
   const submit = () => {
     if (!valid) return;
-    register({ fullName: fullName.trim(), email: email.trim(), username: email.trim(), orgName, region });
+    register({ displayName: displayName.trim(), email: email.trim(), mobile: mobile.trim() ? `${country.dial} ${mobile.trim()}` : undefined, preferredLanguage: language, region });
     router.push('/onboarding');
   };
 
   return (
-    <main>
-      <Stepper current={0} />
-      <h1 style={{ margin: '0 0 6px', fontSize: 26, fontWeight: 800, color: '#101828', letterSpacing: '-0.02em' }}>Create your family account</h1>
-      <p style={{ margin: '0 0 20px', fontSize: 15, color: '#475467', lineHeight: 1.55, maxWidth: 560 }}>
-        Anvaya brings your family’s scattered information — across drives, email and paper — into one
-        trusted, private place. Your data is pinned to your home region and never leaves it.
-      </p>
+    <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 8 }}>
+      <div className="anv-card" style={{ width: '100%', maxWidth: 460, overflow: 'hidden', padding: 0 }}>
+        <div style={{ background: 'linear-gradient(135deg,#0A84FF,#5E5CE6)', padding: '26px 28px', color: '#fff' }}>
+          <div style={{ fontSize: 13, fontWeight: 600, opacity: 0.85, letterSpacing: '0.02em' }}>Welcome to Anvaya</div>
+          <h1 style={{ margin: '6px 0 4px', fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em' }}>Create your account</h1>
+          <p style={{ margin: 0, fontSize: 13.5, opacity: 0.9, lineHeight: 1.5 }}>Your family’s information, organised and private — in your region.</p>
+        </div>
 
-      <div className="anv-card" style={{ padding: 22, maxWidth: 520, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, color: '#475467' }}>
-          Your full name
-          <input className="anv-input" placeholder="e.g. Asha Mehta" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, color: '#475467' }}>
-          Email
-          <input className="anv-input" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, color: '#475467' }}>
-          Family name <span style={{ color: '#98A2B3' }}>(optional)</span>
-          <input className="anv-input" placeholder={lastName ? `${lastName} family` : 'My family'} value={familyName} onChange={(e) => setFamilyName(e.target.value)} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13, color: '#475467' }}>
-          Home region <span style={{ color: '#98A2B3' }}>(where your data lives — can’t be changed later)</span>
-          <select className="anv-select" value={region} onChange={(e) => setRegion(e.target.value as RegionCode)}>
-            {REGIONS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
-          </select>
-        </label>
-        <label style={{ display: 'inline-flex', alignItems: 'flex-start', gap: 9, fontSize: 13, color: '#475467', lineHeight: 1.4 }}>
-          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 2 }} />
-          I agree that Anvaya will store my family’s information securely in my home region, and I can revoke access at any time.
-        </label>
-        <button type="button" className="anv-btn anv-btn-primary" onClick={submit} disabled={!valid} style={{ border: 'none', padding: '12px 16px', fontSize: 15 }}>
-          Create account &amp; continue
-        </button>
+        <div style={{ padding: '22px 28px 26px', display: 'flex', flexDirection: 'column', gap: 15 }}>
+          <Field label="Display name">
+            <input className="anv-input" placeholder="e.g. Asha" value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoFocus />
+          </Field>
+          <Field label="Email">
+            <input className="anv-input" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          <Field label="Country">
+            <div style={{ display: 'flex', gap: 8 }}>
+              {COUNTRIES.map((c) => (
+                <button key={c.code} type="button" onClick={() => setRegion(c.code)}
+                  style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13.5, fontWeight: 600, padding: '10px 8px', borderRadius: 12, cursor: 'pointer',
+                    border: `1.5px solid ${region === c.code ? '#0A84FF' : '#E3E6EB'}`, background: region === c.code ? 'rgba(10,132,255,0.08)' : '#fff', color: region === c.code ? '#0A6CE0' : '#475467' }}>
+                  <span style={{ fontSize: 16 }}>{c.flag}</span> {c.code}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label="Mobile">
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: '#475467', padding: '0 4px' }}>{country.dial}</span>
+              <input className="anv-input" inputMode="tel" placeholder="mobile number" value={mobile} onChange={(e) => setMobile(e.target.value)} style={{ flex: 1 }} />
+            </div>
+          </Field>
+          <Field label="Preferred language">
+            <select className="anv-select" value={language} onChange={(e) => setLanguage(e.target.value)}>
+              {LOCALES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+            </select>
+          </Field>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, fontSize: 12.5, color: '#475467', lineHeight: 1.45 }}>
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 2 }} />
+            I agree my data is stored securely in my home region, and I can revoke access any time.
+          </label>
+          <button type="button" className="anv-btn anv-btn-primary" onClick={submit} disabled={!valid}
+            style={{ border: 'none', padding: '13px 16px', fontSize: 15, borderRadius: 13, marginTop: 2 }}>
+            Create account →
+          </button>
+        </div>
       </div>
-    </main>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <span style={{ fontSize: 12.5, fontWeight: 600, color: '#344054' }}>{label}</span>
+      {children}
+    </label>
   );
 }

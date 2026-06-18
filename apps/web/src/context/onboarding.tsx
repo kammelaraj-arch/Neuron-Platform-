@@ -15,8 +15,11 @@ export interface PersonMeta { name: string; relationship: string }
 
 export interface OnboardingData {
   account: CreatedAccount | null;
+  /** Display name (the only name captured at registration; legal names enriched later). */
   fullName: string;
   email: string;
+  mobile: string;
+  preferredLanguage: string;
   region: RegionCode;
   /** personId → name + relationship (owner + added family). */
   people: Record<string, PersonMeta>;
@@ -26,7 +29,7 @@ export interface OnboardingData {
 }
 
 export interface OnboardingApi extends OnboardingData {
-  register: (input: { fullName: string; email: string; username: string; orgName: string; region: RegionCode }) => void;
+  register: (input: { displayName: string; email: string; mobile?: string; preferredLanguage?: string; region: RegionCode }) => void;
   addMember: (name: string, relationship: string, role: CircleRole) => void;
   removeMember: (personId: string) => void;
   addConnection: (c: Connection) => void;
@@ -42,21 +45,21 @@ const Ctx = createContext<OnboardingApi | null>(null);
 
 export function OnboardingProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<OnboardingData>({
-    account: null, fullName: '', email: '', region: 'IN', people: {}, memberships: [], connections: [], step: 0,
+    account: null, fullName: '', email: '', mobile: '', preferredLanguage: 'en-IN', region: 'IN', people: {}, memberships: [], connections: [], step: 0,
   });
 
   const api = useMemo<OnboardingApi>(() => ({
     ...data,
-    register: ({ fullName, email, username, orgName, region }) => {
+    register: ({ displayName, email, mobile, preferredLanguage, region }) => {
       const now = Date.now();
-      const ownerPersonId = `p_${slug(fullName)}_${rid()}`;
+      const ownerPersonId = `p_${slug(displayName)}_${rid()}`;
       const account = createAccount({
         organisationId: `org_${rid()}`, circleId: `c_${rid()}`, ownerPersonId, userId: `u_${rid()}`,
-        orgName, ownerDisplayName: fullName, username, region, now,
+        orgName: `${displayName}'s family`, ownerDisplayName: displayName, username: email, region, now,
       });
       setData((d) => ({
-        ...d, account, fullName, email, region,
-        people: { [ownerPersonId]: { name: fullName, relationship: 'self' } },
+        ...d, account, fullName: displayName, email, mobile: mobile ?? '', preferredLanguage: preferredLanguage ?? 'en-IN', region,
+        people: { [ownerPersonId]: { name: displayName, relationship: 'self' } },
         memberships: [account.membership],
         step: 0,
       }));
