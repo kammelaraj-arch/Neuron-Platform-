@@ -52,7 +52,8 @@ export const PERSON_FIELDS: CatalogField[] = [
   { ...rec('f_doc'), entityId: 'e_person', name: 'id_document', displayName: 'ID document', dataType: 'binary', controlType: 'fileUpload', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
   { ...rec('f_address'), entityId: 'e_person', name: 'address', displayName: 'Address', displayNameI18n: { hi: 'पता', bn: 'ঠিকানা', te: 'చిరునామా', mr: 'पत्ता', ta: 'முகவரி', gu: 'સરનામું', kn: 'ವಿಳಾಸ', ml: 'വിലാസം', pa: 'ਪਤਾ', cy: 'Cyfeiriad' }, dataType: 'json', controlType: 'address', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: true, quickView: false } },
   // FK reference — typeahead lookup into another entity (person). Stores the selected FK id.
-  { ...rec('f_linked'), entityId: 'e_person', name: 'linked_person', displayName: 'Linked person', displayNameI18n: { hi: 'संबंधित व्यक्ति', ta: 'இணைக்கப்பட்ட நபர்', ur: 'منسلک شخص' }, dataType: 'reference', controlType: 'typeahead', nullable: true, isPrimaryKey: false, isForeignKey: true, fkEntityId: 'e_person', classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: true, advancedSearchable: true, quickView: false } },
+  { ...rec('f_linked'), entityId: 'e_person', name: 'linked_person', displayName: 'Linked person (table style)', displayNameI18n: { hi: 'संबंधित व्यक्ति', ta: 'இணைக்கப்பட்ட நபர்', ur: 'منسلک شخص' }, dataType: 'reference', controlType: 'typeahead', nullable: true, isPrimaryKey: false, isForeignKey: true, fkEntityId: 'e_person', classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: true, advancedSearchable: true, quickView: false } },
+  { ...rec('f_emergency'), entityId: 'e_person', name: 'emergency_contact', displayName: 'Emergency contact (list style)', dataType: 'reference', controlType: 'typeahead', nullable: true, isPrimaryKey: false, isForeignKey: true, fkEntityId: 'e_person', classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: true, advancedSearchable: true, quickView: false } },
   // Multi-line plain text + rich text (standard tier → render via the registry, not masked).
   { ...rec('f_notes'), entityId: 'e_person', name: 'notes', displayName: 'Notes', displayNameI18n: { hi: 'टिप्पणियाँ', ta: 'குறிப்புகள்', te: 'గమనికలు', kn: 'ಟಿಪ್ಪಣಿಗಳು', ml: 'കുറിപ്പുകൾ', gu: 'નોંધો', pa: 'ਨੋਟਸ', mr: 'नोंदी', bn: 'নোট' }, dataType: 'text', controlType: 'multilineText', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
   { ...rec('f_bio'), entityId: 'e_person', name: 'bio', displayName: 'About / bio', displayNameI18n: { hi: 'परिचय', ta: 'சுயவிவரம்', te: 'వివరణ', mr: 'परिचय', bn: 'পরিচিতি' }, dataType: 'text', controlType: 'richText', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
@@ -121,6 +122,14 @@ const RECORD: Record<string, PerRecord> = {
       { id: 'per_ravi_mehta', cells: ['Ravi', 'Mehta'] },
       { id: 'per_meera_mehta', cells: ['Meera', 'Mehta'] },
       { id: 'per_sunil_rao', cells: ['Sunil', 'Rao'] },
+    ],
+  } },
+  emergency_contact: { permissions: perm(), value: '', displayValue: '', provenance: prov(), lookup: {
+    displayStyle: 'list', allowCreate: true, rows: [
+      { id: 'per_raj_kammela', cells: ['Raj Kammela', 'Spouse · +91 98xxx'] },
+      { id: 'per_sree_rama', cells: ['Sree Rama', 'Sibling · +91 97xxx'] },
+      { id: 'per_sunil_rao', cells: ['Sunil Rao', 'Parent · +91 96xxx'] },
+      { id: 'per_tom_carter', cells: ['Tom Carter', 'Guardian · +44 7xxx'] },
     ],
   } },
 };
