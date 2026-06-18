@@ -42,7 +42,7 @@ export function PermissionBadge({ permissions }: { permissions: PermissionDecisi
 export function AuditBadge() {
   return (
     <span style={pill(colors.neutral100, colors.neutral600)}>
-      <Icon name="info" size={12} color={colors.neutral600} />
+      <Icon name="fact_check" size={12} color={colors.neutral600} />
       Audited
       <VisuallyHidden>Actions on this field are recorded in the tamper-evident audit log</VisuallyHidden>
     </span>

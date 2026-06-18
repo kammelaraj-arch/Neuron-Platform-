@@ -7,10 +7,11 @@ import { VisuallyHidden } from '../a11y/VisuallyHidden';
 
 // Tier → icon. a11y rule: never communicate sensitivity by colour alone —
 // always colour + icon + text (or SR-only text when the label is hidden).
-const tierIcon: Record<SensitivityTier, IconName> = {
+// Richer semantics: standard→shield-check (safe), sensitive→security, restricted→block.
+export const tierIcon: Record<SensitivityTier, IconName> = {
   standard: 'shield-check',
-  sensitive: 'shield-alert',
-  restricted: 'shield-lock',
+  sensitive: 'security',
+  restricted: 'block',
 };
 
 export interface SensitivityBorderProps {

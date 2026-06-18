@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { ControlContract } from '@anvaya/contracts';
 import { useFieldPolicy, useReveal } from '@anvaya/ui-core';
-import { spacing, colors } from '@anvaya/design-tokens';
-import { SensitivityBorder } from './SensitivityBorder';
+import { spacing, colors, sensitivityTierConfig } from '@anvaya/design-tokens';
+import { SensitivityBorder, tierIcon } from './SensitivityBorder';
 import { MaskedField, RedactedField } from './masked';
 import { ProvenancePopover } from './ProvenancePopover';
 import { RevealStepUpModal } from './RevealStepUpModal';
 import { AuditBadge } from './indicators';
+import { Icon } from '../primitives/Icon';
 
 export interface SensitivityFieldProps {
   contract: ControlContract;
@@ -76,6 +78,78 @@ export function SensitivityField({
     valueNode = <MaskedField masked={contract.displayValue} onReveal={startReveal} busy={busy} />;
   } else {
     valueNode = <RedactedField note="Reveal requires additional authorisation" />;
+  }
+
+  // Inline layout (used inside FieldShell): leading tier icon + bordered value box
+  // (tier colour; red for restricted) + Reveal/PIN action button — matches the mockup.
+  if (hideChrome) {
+    const cfg = sensitivityTierConfig[policy.tier]!;
+    const borderCol = policy.tier === 'restricted' ? colors.red600 : cfg.borderColor;
+    const canReveal = policy.canView && policy.effectiveMasking === 'masked' && !revealed;
+    const stepUp = policy.requiresStepUp || policy.requiredRevealMethod === 'pin';
+    let inner: ReactNode;
+    if (!policy.canView) inner = <RedactedField />;
+    else if (revealed && state.decryptedValue !== null)
+      inner = <span style={{ fontFamily: 'var(--anvaya-mono, monospace)' }}>{state.decryptedValue}</span>;
+    else if (policy.effectiveMasking === 'redacted') inner = <RedactedField note="Reveal requires authorisation" />;
+    else
+      inner = (
+        <span style={{ fontFamily: policy.effectiveMasking === 'masked' ? 'var(--anvaya-mono, monospace)' : 'inherit' }}>
+          {contract.displayValue}
+        </span>
+      );
+    return (
+      <>
+        <div style={{ display: 'flex', alignItems: 'center', gap: spacing[2] }}>
+          <Icon name={tierIcon[policy.tier]} size={18} color={cfg.color} title={cfg.ariaLabel} />
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              minHeight: 38,
+              display: 'flex',
+              alignItems: 'center',
+              border: `1.5px solid ${borderCol}`,
+              borderRadius: 8,
+              padding: '8px 10px',
+            }}
+          >
+            {inner}
+          </div>
+          {canReveal ? (
+            <button
+              type="button"
+              onClick={startReveal}
+              disabled={busy}
+              style={{
+                flexShrink: 0,
+                padding: '8px 14px',
+                borderRadius: 8,
+                border: `1px solid ${colors.neutral300}`,
+                background: '#fff',
+                color: colors.neutral700,
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: busy ? 'default' : 'pointer',
+              }}
+            >
+              {busy ? '…' : stepUp ? 'PIN' : 'Reveal'}
+            </button>
+          ) : null}
+        </div>
+        <RevealStepUpModal
+          open={modalOpen}
+          fieldLabel={contract.label}
+          busy={busy}
+          error={state.denialReason ?? state.error}
+          onConfirm={(pin) => {
+            void pin;
+            void requestReveal('pin');
+          }}
+          onCancel={() => setModalOpen(false)}
+        />
+      </>
+    );
   }
 
   return (

@@ -19,8 +19,11 @@ export { LoadingState, EmptyState, ErrorState } from './states/states';
 export type { EmptyStateProps, ErrorStateProps } from './states/states';
 
 // Sensitivity family (the flagship)
-export { SensitivityBorder } from './sensitivity/SensitivityBorder';
+export { SensitivityBorder, tierIcon } from './sensitivity/SensitivityBorder';
 export type { SensitivityBorderProps } from './sensitivity/SensitivityBorder';
+// Re-export the security-level → tier mapping so renderers can pick the tier icon
+// without a direct design-tokens dependency.
+export { securityLevelToTier } from '@anvaya/design-tokens';
 export { SensitivityLabel, PermissionBadge, AuditBadge, VerifiedField } from './sensitivity/indicators';
 export { MaskedField, RedactedField } from './sensitivity/masked';
 export type { MaskedFieldProps } from './sensitivity/masked';

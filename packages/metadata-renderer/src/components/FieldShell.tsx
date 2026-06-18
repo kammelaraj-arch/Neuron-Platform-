@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ControlContract } from '@anvaya/contracts';
-import { ProvenancePopover } from '@anvaya/ui-web';
+import { ProvenancePopover, Icon, tierIcon, securityLevelToTier } from '@anvaya/ui-web';
 
 // FieldShell — the uniform chrome around EVERY control. All of it is read from the
 // resolved ControlContract (which is itself derived from the Fabric field metadata);
@@ -28,15 +28,18 @@ function metaHint(contract: ControlContract): string {
   return parts.join(' · ');
 }
 
+const TIER_COLOR = { standard: '#1B7A3D', sensitive: '#9A6700', restricted: '#B11F1F' } as const;
+
 export function FieldShell({ contract, children, whoCanSee, auditHref }: FieldShellProps) {
   const required = contract.validation.some((r) => r.required);
+  const tier = securityLevelToTier[contract.classification.securityLevel];
+  const tierColor = TIER_COLOR[tier];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <label style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>
-          {contract.label}
-          {required ? <span style={{ color: '#B11F1F' }} aria-hidden="true"> *</span> : null}
-        </label>
+        <Icon name={tierIcon[tier]} size={15} color={tierColor} title={`${tier} sensitivity`} />
+        <label style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>{contract.label}</label>
+        {required ? <Icon name="priority_high" size={13} color="#B11F1F" title="Required" /> : null}
         <ProvenancePopover
           provenance={contract.provenance}
           {...(whoCanSee !== undefined ? { whoCanSee } : {})}

@@ -12,6 +12,12 @@ export const iconPaths = {
   check: 'M9 16.2l-3.5-3.5L4 14.2l5 5 11-11-1.5-1.5z',
   close: 'M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7l1.4-1.4L10.6 10.6 16.9 4.3z',
   search: 'M10 2a8 8 0 105.3 14l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0010 2zm0 2a6 6 0 110 12 6 6 0 010-12z',
+  // Richer semantic glyphs (Material-style): sensitive→security, restricted→block,
+  // audited→fact_check, required→priority_high (information uses `info`).
+  security: 'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z',
+  block: 'M12 2a10 10 0 100 20 10 10 0 000-20zm0 2c1.85 0 3.54.63 4.9 1.69L5.69 16.9A7.92 7.92 0 014 12c0-4.42 3.58-8 8-8zm0 16c-1.85 0-3.54-.63-4.9-1.69L18.31 7.1A7.92 7.92 0 0120 12c0 4.42-3.58 8-8 8z',
+  fact_check: 'M19 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V5a2 2 0 00-2-2zM10.5 16.5L7 13l1.41-1.41 2.09 2.08 4.59-4.58L16.5 10.5l-6 6zM18 9h-4V7h4v2z',
+  priority_high: 'M10 3h4v10h-4V3zm0 14h4v4h-4v-4z',
 } as const;
 
 export type IconName = keyof typeof iconPaths;
