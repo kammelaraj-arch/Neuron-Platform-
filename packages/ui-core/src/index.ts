@@ -22,6 +22,8 @@ export { createAuditEvent } from './audit/create-audit-event';
 // Data grid (headless: search → sort → paginate over any data source)
 export { searchRows, sortRows, totalPages, queryGrid, nextSort } from './grid/grid';
 export { useDataGrid } from './grid/use-data-grid';
+export { toggleSelection, isAllSelected, toggleAll, useGridSelection } from './grid/selection';
+export type { SelectionMode, UseGridSelection } from './grid/selection';
 export { initialGridQuery, DEFAULT_PAGE_SIZE } from './grid/types';
 export type { ColumnDef, GridDataSource, GridQuery, GridResult, SortDirection } from './grid/types';
 export type { UseDataGridOptions, UseDataGridReturn } from './grid/use-data-grid';

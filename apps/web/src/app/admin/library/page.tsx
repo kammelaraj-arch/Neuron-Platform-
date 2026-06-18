@@ -64,9 +64,24 @@ function DataGridDemo() {
         ))}
       </div>
       {src === 'people' ? (
-        <DataGrid source={demoPeopleSource} pageSize={5} searchPlaceholder="Search people…" />
+        <DataGrid
+          source={demoPeopleSource}
+          pageSize={5}
+          searchPlaceholder="Search people…"
+          selection="multi"
+          rowActions={[
+            { label: 'Edit', icon: 'edit', onClick: () => {} },
+            { label: 'Delete', icon: 'delete', onClick: () => {} },
+          ]}
+        />
       ) : (
-        <DataGrid source={demoDocumentsSource} pageSize={5} searchPlaceholder="Search documents…" />
+        <DataGrid
+          source={demoDocumentsSource}
+          pageSize={5}
+          searchPlaceholder="Search documents…"
+          selection="single"
+          rowActions={[{ label: 'View', icon: 'info', onClick: () => {} }]}
+        />
       )}
     </div>
   );
@@ -277,8 +292,9 @@ export default function LibraryPage() {
 
         <h2 className="admin-section-title">Data grid — paging, sorting &amp; search (just change the data source)</h2>
         <p className="admin-note" style={{ marginTop: -6 }}>
-          The default table control. Click a column header to sort, type to search, page through
-          results. Use the switcher to point the same grid at a different data source.
+          The universal multi-record control: sort, search, paging by default; row selection
+          (multi on People, single on Documents), per-row action buttons, and a table⇄list toggle
+          that auto-switches to cards on small screens. Swap the data source with the buttons below.
         </p>
         <DataGridDemo />
 

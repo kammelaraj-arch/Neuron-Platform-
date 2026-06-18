@@ -276,7 +276,7 @@ CATALOG = [
      "Required on encrypted/editable fields; per-field KEK keyed by entity+field id; AAD binds ciphertext to its field slot; enables field-level updates."),
     ("REN-004", "Renderer", "DataGrid (paging/sorting/search; swap data source)",
      "—", "ui-core/src/grid/* + ui-web/src/data/DataGrid.tsx", "Tested", "11 unit",
-     "Headless queryGrid (search->sort->paginate) + useDataGrid; render skin with sortable headers, search, pager. 'Just change the data source'."),
+     "Smart grid: search/sort/paging + row selection (single/multi), per-row action buttons, table<->list toggle, device-adaptive (auto-list on mobile). The universal multi-record control. Headless queryGrid + useDataGrid + useGridSelection."),
 
     # ---- Anvaya domain entities to model (update as catalog is processed) ----
     ("ENT-001", "Domain entity", "Person (golden record / Digital DNA reference)",

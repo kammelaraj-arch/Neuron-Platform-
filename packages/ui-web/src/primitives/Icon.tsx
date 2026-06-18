@@ -23,6 +23,10 @@ export const iconPaths = {
   upload: 'M11 16V7.8L8.4 10.4 7 9l5-5 5 5-1.4 1.4L13 7.8V16h-2zM5 20v-2h14v2H5z',
   image: 'M21 5v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2zM8 11l-3 4h14l-4.5-6-3.5 4.5L8 11z',
   place: 'M12 2a7 7 0 00-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1112 6.5a2.5 2.5 0 010 5z',
+  grid_view: 'M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z',
+  view_list: 'M3 5h4v4H3V5zm6 0h12v4H9V5zM3 11h4v4H3v-4zm6 0h12v4H9v-4zM3 17h4v4H3v-4zm6 0h12v4H9v-4z',
+  edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+  delete: 'M6 7h12l-1 14H7L6 7zm3-3h6l1 2H8l1-2z',
 } as const;
 
 export type IconName = keyof typeof iconPaths;
