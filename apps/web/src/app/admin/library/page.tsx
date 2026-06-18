@@ -7,11 +7,13 @@
 // binding, permissions and provenance. Demonstration data only (see ./demo.ts).
 
 import { useState, useMemo } from 'react';
+import type { ReactNode } from 'react';
 import {
   ThemeProvider,
   PermissionBadge,
   AuditBadge,
   DataGrid,
+  type GridThemeName,
 } from '@anvaya/ui-web';
 import { MetadataField, createDefaultRegistry } from '@anvaya/metadata-renderer';
 import { securityLevelToTier } from '@anvaya/design-tokens';
@@ -38,37 +40,83 @@ const JURISDICTIONS: { code: 'IN' | 'UK' | 'US'; label: string }[] = [
   { code: 'US', label: '🇺🇸 USA' },
 ];
 
+// --- Rich grid cell renderers (the visual vocabulary: pills, bars, heatmaps) -------
+const STATUS_TONE: Record<string, { fg: string; bg: string }> = {
+  verified: { fg: '#1B7A3D', bg: 'rgba(27,122,61,0.12)' },
+  pending: { fg: '#9A6700', bg: 'rgba(154,103,0,0.13)' },
+  unverified: { fg: '#B11F1F', bg: 'rgba(177,31,31,0.11)' },
+};
+function statusPill(status: string): ReactNode {
+  const t = STATUS_TONE[status] ?? { fg: '#5B6472', bg: 'rgba(91,100,114,0.12)' };
+  const label = status.charAt(0).toUpperCase() + status.slice(1);
+  return <span className="anv-pill" style={{ color: t.fg, background: t.bg }}><span className="dot" />{label}</span>;
+}
+function progressBar(pct: number): ReactNode {
+  const v = Math.max(0, Math.min(100, pct));
+  return (
+    <span className="anv-bar">
+      <span className="track"><span className="fill" style={{ width: `${v}%` }} /></span>
+      <span className="pct">{v}%</span>
+    </span>
+  );
+}
+function heat(value: number, max: number): ReactNode {
+  const f = max > 0 ? value / max : 0;
+  return <span className="anv-heat" style={{ background: `color-mix(in srgb, var(--g-accent) ${Math.round(8 + f * 42)}%, transparent)` }}>{value.toLocaleString()}</span>;
+}
+
+const GRID_THEMES: { name: GridThemeName; label: string }[] = [
+  { name: 'light', label: 'Light' },
+  { name: 'cloud', label: 'Cloud' },
+  { name: 'mint', label: 'Mint' },
+  { name: 'violet', label: 'Violet' },
+  { name: 'graphite', label: 'Graphite' },
+];
+
 function DataGridDemo() {
   // The switcher literally swaps the data source — same grid, paging/sort/search intact.
   const [src, setSrc] = useState<'people' | 'documents'>('people');
+  const [theme, setTheme] = useState<GridThemeName>('light');
+  const maxRecords = useMemo(() => Math.max(...demoPeopleSource.rows.map((r) => r.records)), []);
+
   return (
     <div>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-        {(['people', 'documents'] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setSrc(s)}
-            style={{
-              fontSize: 13,
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--glass-border)',
-              background: src === s ? 'var(--accent)' : 'var(--glass)',
-              color: src === s ? '#fff' : 'var(--text-secondary)',
-              cursor: 'pointer',
-            }}
-          >
-            {s === 'people' ? 'People source' : 'Documents source'}
-          </button>
-        ))}
+      <div style={{ display: 'flex', gap: 14, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {(['people', 'documents'] as const).map((s) => (
+            <button key={s} type="button" onClick={() => setSrc(s)}
+              style={{ fontSize: 13, padding: '6px 12px', borderRadius: 8, border: '1px solid var(--glass-border)', background: src === s ? 'var(--accent)' : 'var(--glass)', color: src === s ? '#fff' : 'var(--text-secondary)', cursor: 'pointer' }}>
+              {s === 'people' ? 'People source' : 'Documents source'}
+            </button>
+          ))}
+        </div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Colour theme:</span>
+          {GRID_THEMES.map((t) => (
+            <button key={t.name} type="button" onClick={() => setTheme(t.name)}
+              style={{ fontSize: 12.5, padding: '5px 11px', borderRadius: 8, border: `1px solid ${theme === t.name ? 'var(--accent)' : 'var(--glass-border)'}`, background: theme === t.name ? 'var(--accent)' : 'var(--glass)', color: theme === t.name ? '#fff' : 'var(--text-secondary)', cursor: 'pointer' }}>
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
       {src === 'people' ? (
         <DataGrid
           source={demoPeopleSource}
+          title="Family members"
+          theme={theme}
           pageSize={5}
           searchPlaceholder="Search people…"
           selection="multi"
+          cellRenderers={{
+            status: (r) => statusPill(r.status),
+            assurance: (r) => progressBar(r.assurance),
+            records: (r) => heat(r.records, maxRecords),
+          }}
+          pageSummary={(rows) => ({
+            relationship: `${rows.length} on page`,
+            records: <strong>{rows.reduce((s, r) => s + r.records, 0).toLocaleString()}</strong>,
+          })}
           rowActions={[
             { label: 'Edit', icon: 'edit', onClick: () => {} },
             { label: 'Delete', icon: 'delete', onClick: () => {} },
@@ -77,9 +125,12 @@ function DataGridDemo() {
       ) : (
         <DataGrid
           source={demoDocumentsSource}
+          title="Documents"
+          theme={theme}
           pageSize={5}
           searchPlaceholder="Search documents…"
           selection="single"
+          cellRenderers={{ status: (r) => statusPill(r.status) }}
           rowActions={[{ label: 'View', icon: 'info', onClick: () => {} }]}
         />
       )}

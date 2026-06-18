@@ -6,7 +6,7 @@
 // the data source." Logic is headless in @anvaya/ui-core; this is the render skin.
 
 import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, CSSProperties } from 'react';
 import type { ColumnDef, GridDataSource, SelectionMode } from '@anvaya/ui-core';
 import { useDataGrid, useGridSelection } from '@anvaya/ui-core';
 import { colors, spacing } from '@anvaya/design-tokens';
@@ -18,6 +18,22 @@ export interface RowAction<T> {
   onClick: (row: T) => void;
 }
 
+// Grid colour scheme. Each value maps to a CSS custom property consumed by the
+// `.anv-grid*` styles, so a palette re-skins the whole grid. Light defaults live in the
+// stylesheet; a palette overrides them. Pick a preset by name or pass a custom object.
+export type GridPalette = Partial<
+  Record<'--g-surface' | '--g-header' | '--g-border' | '--g-line' | '--g-text' | '--g-dim' | '--g-alt' | '--g-hover' | '--g-sel' | '--g-accent' | '--g-accent2', string>
+>;
+export type GridThemeName = 'light' | 'cloud' | 'mint' | 'violet' | 'graphite';
+
+export const gridThemes: Record<GridThemeName, GridPalette> = {
+  light: {}, // stylesheet defaults — clean white, blue accent
+  cloud: { '--g-surface': '#FBFCFE', '--g-header': '#EEF3FB', '--g-border': '#E2E9F3', '--g-line': '#EDF1F7', '--g-alt': '#F5F8FD', '--g-hover': '#E9F1FF', '--g-sel': '#DCEAFF', '--g-accent': '#2F6BFF', '--g-accent2': '#4D82FF', '--g-dim': '#6B7790' },
+  mint: { '--g-surface': '#FBFEFC', '--g-header': '#EEF7F2', '--g-border': '#DCEDE4', '--g-line': '#E9F3ED', '--g-alt': '#F4FBF7', '--g-hover': '#E4F6EC', '--g-sel': '#D5F1E1', '--g-accent': '#0FA771', '--g-accent2': '#16C085', '--g-dim': '#5B7568' },
+  violet: { '--g-surface': '#FDFCFE', '--g-header': '#F3EFFB', '--g-border': '#E7DFF6', '--g-line': '#EFE9F9', '--g-alt': '#F8F5FD', '--g-hover': '#EEE7FF', '--g-sel': '#E3D9FF', '--g-accent': '#6E56CF', '--g-accent2': '#8268E6', '--g-dim': '#6B6480' },
+  graphite: { '--g-surface': '#141B26', '--g-header': '#1C2533', '--g-border': '#2A3442', '--g-line': '#222C39', '--g-text': '#E5EAF1', '--g-dim': '#8A97A8', '--g-alt': '#171F2B', '--g-hover': '#1F2B3B', '--g-sel': '#243349', '--g-accent': '#2F81F7', '--g-accent2': '#4C9DFF' },
+};
+
 export interface DataGridProps<T> {
   source: GridDataSource<T>;
   pageSize?: number;
@@ -25,6 +41,8 @@ export interface DataGridProps<T> {
   searchPlaceholder?: string;
   rowKey?: (row: T, index: number) => string;
   renderCell?: (row: T, column: ColumnDef<T>) => ReactNode;
+  /** Per-column custom cell renderers, keyed by column key (status pills, heatmaps…). */
+  cellRenderers?: Record<string, (row: T) => ReactNode>;
   emptyLabel?: string;
   /** Row selection: 'none' (default), 'single' (radio) or 'multi' (checkbox). */
   selection?: SelectionMode;
@@ -34,6 +52,14 @@ export interface DataGridProps<T> {
   /** Show the table⇄list view toggle. */
   allowViewToggle?: boolean;
   initialView?: 'table' | 'list';
+  /** Optional title shown at the left of the toolbar (e.g. "Family members"). */
+  title?: ReactNode;
+  /** Colour scheme — a preset name or a custom palette of CSS variables. */
+  theme?: GridThemeName | GridPalette;
+  /** Footer "page total" row: returns per-column-key content from the current page rows. */
+  pageSummary?: (pageRows: T[]) => Record<string, ReactNode>;
+  /** Rows-per-page choices shown in the footer selector. */
+  pageSizeOptions?: number[];
 }
 
 function useIsNarrow(maxWidth = 640): boolean {
@@ -94,11 +120,16 @@ export function DataGrid<T>({
   rowKey,
   renderCell,
   emptyLabel = 'No matching rows',
+  cellRenderers,
   selection = 'none',
   onSelectionChange,
   rowActions,
   allowViewToggle = true,
   initialView,
+  title,
+  theme = 'light',
+  pageSummary,
+  pageSizeOptions = [10, 20, 50, 100],
 }: DataGridProps<T>) {
   const grid = useDataGrid<T>({ source, pageSize });
   const sel = useGridSelection(selection);
@@ -108,7 +139,13 @@ export function DataGrid<T>({
   const [userPicked, setUserPicked] = useState(false);
   const effectiveView = userPicked ? view : narrow ? 'list' : view;
 
-  const cell = renderCell ?? defaultCell;
+  const palette = (typeof theme === 'string' ? gridThemes[theme] : theme) ?? {};
+  const cell = (row: T, col: ColumnDef<T>): ReactNode => {
+    const custom = cellRenderers?.[col.key];
+    if (custom) return custom(row);
+    if (renderCell) return renderCell(row, col);
+    return defaultCell(row, col);
+  };
   const keyOf = (row: T, i: number) => (rowKey ? rowKey(row, i) : String(i));
   const pageKeys = grid.rows.map((r, i) => keyOf(r, i));
 
@@ -145,6 +182,7 @@ export function DataGrid<T>({
 
   const toolbar = (
     <div className="anv-grid-bar">
+      {title ? <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--g-text)', marginRight: 4 }}>{title}</span> : null}
       {searchable ? (
         <span className="anv-grid-search">
           <Icon name="search" size={16} color={colors.neutral500} />
@@ -173,34 +211,48 @@ export function DataGrid<T>({
     </div>
   );
 
-  // Numbered pagination at the bottom (page numbers, not Prev/Next text). Compact ‹ ›
-  // arrows flank the numbers; the number list collapses with … on many pages.
+  // Bottom bar: "Records X–Y of N" · numbered pages (« ‹ 1 … › ») · rows-per-page select.
   const pages = pageList(grid.page, grid.totalPages);
-  const pager = grid.totalPages > 1 ? (
-    <nav className="anv-pager" aria-label="Pagination">
-      <button type="button" className="anv-page" aria-label="Previous page" onClick={grid.prevPage} disabled={grid.page <= 1}>‹</button>
-      {pages.map((p, i) =>
-        p === 'dots' ? (
-          <span key={`d${i}`} className="anv-page-dots" aria-hidden="true">…</span>
-        ) : (
-          <button
-            key={p}
-            type="button"
-            className={`anv-page${p === grid.page ? ' anv-page-active' : ''}`}
-            aria-label={`Page ${p}`}
-            aria-current={p === grid.page ? 'page' : undefined}
-            onClick={() => grid.setPage(p)}
-          >
-            {p}
-          </button>
-        ),
-      )}
-      <button type="button" className="anv-page" aria-label="Next page" onClick={grid.nextPage} disabled={grid.page >= grid.totalPages}>›</button>
-    </nav>
-  ) : null;
+  const start = grid.total === 0 ? 0 : (grid.page - 1) * grid.pageSize + 1;
+  const end = Math.min(grid.total, grid.page * grid.pageSize);
+  const pager = (
+    <div className="anv-pager">
+      <span className="anv-grid-meta">Records {start}–{end} of {grid.total}</span>
+      <nav style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }} aria-label="Pagination">
+        <button type="button" className="anv-page" aria-label="First page" onClick={() => grid.setPage(1)} disabled={grid.page <= 1}>«</button>
+        <button type="button" className="anv-page" aria-label="Previous page" onClick={grid.prevPage} disabled={grid.page <= 1}>‹</button>
+        {pages.map((p, i) =>
+          p === 'dots' ? (
+            <span key={`d${i}`} className="anv-page-dots" aria-hidden="true">…</span>
+          ) : (
+            <button
+              key={p}
+              type="button"
+              className={`anv-page${p === grid.page ? ' anv-page-active' : ''}`}
+              aria-label={`Page ${p}`}
+              aria-current={p === grid.page ? 'page' : undefined}
+              onClick={() => grid.setPage(p)}
+            >
+              {p}
+            </button>
+          ),
+        )}
+        <button type="button" className="anv-page" aria-label="Next page" onClick={grid.nextPage} disabled={grid.page >= grid.totalPages}>›</button>
+        <button type="button" className="anv-page" aria-label="Last page" onClick={() => grid.setPage(grid.totalPages)} disabled={grid.page >= grid.totalPages}>»</button>
+      </nav>
+      <label className="anv-grid-meta">
+        Rows
+        <select className="anv-grid-pagesize" aria-label="Rows per page" value={grid.pageSize} onChange={(e) => grid.setPageSize(Number(e.target.value))}>
+          {pageSizeOptions.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+    </div>
+  );
+
+  const summary = pageSummary ? pageSummary(grid.rows) : null;
 
   return (
-    <div className="anv-grid-wrap">
+    <div className="anv-grid-wrap" style={palette as CSSProperties}>
       {toolbar}
 
       {grid.rows.length === 0 ? (
@@ -251,6 +303,19 @@ export function DataGrid<T>({
                 );
               })}
             </tbody>
+            {summary ? (
+              <tfoot>
+                <tr>
+                  {selection !== 'none' ? <td style={{ padding: `${spacing[2]}px ${spacing[3]}px` }} /> : null}
+                  {source.columns.map((col, ci) => (
+                    <td key={col.key} style={{ textAlign: col.align ?? 'left', padding: `${spacing[2]}px ${spacing[3]}px`, whiteSpace: 'nowrap' }}>
+                      {summary[col.key] ?? (ci === 0 ? 'Page total' : '')}
+                    </td>
+                  ))}
+                  {rowActions?.length ? <td style={{ padding: `${spacing[2]}px ${spacing[3]}px` }} /> : null}
+                </tr>
+              </tfoot>
+            ) : null}
           </table>
         </div>
       ) : (

@@ -156,29 +156,32 @@ export const demoPermissionViewOnly = perm({ canEdit: false });
 export const demoPermissionStepUp = perm({ canEdit: false, requiresStepUp: true, requiredRevealMethod: 'pin' });
 
 // --- DataGrid demo sources (clearly-labelled demonstration data) ---------------
-export interface DemoPerson { name: string; relationship: string; region: string; verified: string }
-export interface DemoDocument { title: string; type: string; owner: string; year: number }
+// `status` drives a coloured status pill; `records`/`value` drive a value heatmap cell.
+export interface DemoPerson { name: string; relationship: string; region: string; status: string; assurance: number; records: number }
+export interface DemoDocument { title: string; type: string; owner: string; status: string; year: number }
 
 export const demoPeopleSource: GridDataSource<DemoPerson> = {
   columns: [
     { key: 'name', header: 'Name' },
     { key: 'relationship', header: 'Relationship' },
     { key: 'region', header: 'Region' },
-    { key: 'verified', header: 'Verified', align: 'center' },
+    { key: 'status', header: 'Status' },
+    { key: 'assurance', header: 'Assurance' },
+    { key: 'records', header: 'Records', align: 'right' },
   ],
   rows: [
-    { name: 'Asha Mehta', relationship: 'self', region: 'IN', verified: 'yes' },
-    { name: 'Ravi Mehta', relationship: 'spouse', region: 'IN', verified: 'yes' },
-    { name: 'Meera Mehta', relationship: 'child', region: 'IN', verified: 'no' },
-    { name: 'Sunil Rao', relationship: 'parent', region: 'IN', verified: 'yes' },
-    { name: 'Leela Rao', relationship: 'parent', region: 'UK', verified: 'no' },
-    { name: 'Tom Carter', relationship: 'guardian', region: 'UK', verified: 'yes' },
-    { name: 'Nina Patel', relationship: 'sibling', region: 'US', verified: 'no' },
-    { name: 'Dev Patel', relationship: 'sibling', region: 'US', verified: 'yes' },
-    { name: 'Priya Shah', relationship: 'child', region: 'IN', verified: 'no' },
-    { name: 'Arjun Shah', relationship: 'child', region: 'IN', verified: 'yes' },
-    { name: 'Kiran Bose', relationship: 'cousin', region: 'IN', verified: 'no' },
-    { name: 'Maya Bose', relationship: 'cousin', region: 'UK', verified: 'yes' },
+    { name: 'Asha Mehta', relationship: 'self', region: 'IN', status: 'verified', assurance: 98, records: 142 },
+    { name: 'Ravi Mehta', relationship: 'spouse', region: 'IN', status: 'verified', assurance: 91, records: 98 },
+    { name: 'Meera Mehta', relationship: 'child', region: 'IN', status: 'pending', assurance: 55, records: 24 },
+    { name: 'Sunil Rao', relationship: 'parent', region: 'IN', status: 'verified', assurance: 88, records: 61 },
+    { name: 'Leela Rao', relationship: 'parent', region: 'UK', status: 'unverified', assurance: 22, records: 12 },
+    { name: 'Tom Carter', relationship: 'guardian', region: 'UK', status: 'verified', assurance: 79, records: 77 },
+    { name: 'Nina Patel', relationship: 'sibling', region: 'US', status: 'pending', assurance: 48, records: 33 },
+    { name: 'Dev Patel', relationship: 'sibling', region: 'US', status: 'verified', assurance: 84, records: 54 },
+    { name: 'Priya Shah', relationship: 'child', region: 'IN', status: 'unverified', assurance: 15, records: 9 },
+    { name: 'Arjun Shah', relationship: 'child', region: 'IN', status: 'verified', assurance: 93, records: 120 },
+    { name: 'Kiran Bose', relationship: 'cousin', region: 'IN', status: 'pending', assurance: 51, records: 41 },
+    { name: 'Maya Bose', relationship: 'cousin', region: 'UK', status: 'verified', assurance: 86, records: 88 },
   ],
 };
 
@@ -187,19 +190,20 @@ export const demoDocumentsSource: GridDataSource<DemoDocument> = {
     { key: 'title', header: 'Document' },
     { key: 'type', header: 'Type' },
     { key: 'owner', header: 'Owner' },
+    { key: 'status', header: 'Status' },
     { key: 'year', header: 'Year', align: 'right' },
   ],
   rows: [
-    { title: 'Passport', type: 'identity', owner: 'Asha Mehta', year: 2021 },
-    { title: 'PAN card', type: 'identity', owner: 'Asha Mehta', year: 2019 },
-    { title: 'Marriage certificate', type: 'legal', owner: 'Asha & Ravi', year: 2016 },
-    { title: 'House deed', type: 'property', owner: 'Ravi Mehta', year: 2018 },
-    { title: 'Birth certificate', type: 'identity', owner: 'Meera Mehta', year: 2020 },
-    { title: 'Life insurance', type: 'financial', owner: 'Ravi Mehta', year: 2022 },
-    { title: 'Will', type: 'legal', owner: 'Sunil Rao', year: 2023 },
-    { title: 'Bank statement', type: 'financial', owner: 'Asha Mehta', year: 2024 },
-    { title: 'School records', type: 'education', owner: 'Meera Mehta', year: 2024 },
-    { title: 'Vehicle registration', type: 'property', owner: 'Ravi Mehta', year: 2017 },
-    { title: 'Tax return', type: 'financial', owner: 'Asha Mehta', year: 2023 },
+    { title: 'Passport', type: 'identity', owner: 'Asha Mehta', status: 'verified', year: 2021 },
+    { title: 'PAN card', type: 'identity', owner: 'Asha Mehta', status: 'verified', year: 2019 },
+    { title: 'Marriage certificate', type: 'legal', owner: 'Asha & Ravi', status: 'verified', year: 2016 },
+    { title: 'House deed', type: 'property', owner: 'Ravi Mehta', status: 'pending', year: 2018 },
+    { title: 'Birth certificate', type: 'identity', owner: 'Meera Mehta', status: 'verified', year: 2020 },
+    { title: 'Life insurance', type: 'financial', owner: 'Ravi Mehta', status: 'pending', year: 2022 },
+    { title: 'Will', type: 'legal', owner: 'Sunil Rao', status: 'unverified', year: 2023 },
+    { title: 'Bank statement', type: 'financial', owner: 'Asha Mehta', status: 'verified', year: 2024 },
+    { title: 'School records', type: 'education', owner: 'Meera Mehta', status: 'pending', year: 2024 },
+    { title: 'Vehicle registration', type: 'property', owner: 'Ravi Mehta', status: 'verified', year: 2017 },
+    { title: 'Tax return', type: 'financial', owner: 'Asha Mehta', status: 'unverified', year: 2023 },
   ],
 };

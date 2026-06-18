@@ -35,8 +35,8 @@ export { SensitivityField } from './sensitivity/SensitivityField';
 export type { SensitivityFieldProps } from './sensitivity/SensitivityField';
 
 // Data grid (default table control: search + sort + paging; swap the data source)
-export { DataGrid } from './data/DataGrid';
-export type { DataGridProps } from './data/DataGrid';
+export { DataGrid, gridThemes } from './data/DataGrid';
+export type { DataGridProps, GridPalette, GridThemeName, RowAction } from './data/DataGrid';
 
 // Metadata-driven input controls (date with D/M/Y + year select, dropdown, checkbox, radio)
 export { DateFieldControl, DropdownControl, CheckboxControl, RadioGroupControl } from './controls/inputs';

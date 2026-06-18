@@ -15,6 +15,7 @@ export interface UseDataGridReturn<T> extends GridResult<T> {
   setSearch: (s: string) => void;
   toggleSort: (key: string) => void;
   setPage: (page: number) => void;
+  setPageSize: (size: number) => void;
   nextPage: () => void;
   prevPage: () => void;
 }
@@ -39,6 +40,8 @@ export function useDataGrid<T>({ source, pageSize = DEFAULT_PAGE_SIZE }: UseData
     setSearch: (s) => setQuery((q) => ({ ...q, search: s, page: 1 })),
     toggleSort: (key) => setQuery((q) => ({ ...q, ...nextSort(q, key), page: 1 })),
     setPage: (page) => setQuery((q) => ({ ...q, page })),
+    // changing page size resets to page 1 so the offset stays valid
+    setPageSize: (size) => setQuery((q) => ({ ...q, pageSize: size, page: 1 })),
     nextPage: () => setQuery((q) => ({ ...q, page: q.page + 1 })),
     prevPage: () => setQuery((q) => ({ ...q, page: Math.max(1, q.page - 1) })),
   };
