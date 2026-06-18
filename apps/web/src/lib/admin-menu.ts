@@ -51,6 +51,15 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     icon: 'M4 5a1 1 0 011-1h14a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h6a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM16 14h3a1 1 0 011 1v4a1 1 0 01-1 1h-3a1 1 0 01-1-1v-4a1 1 0 011-1z',
   },
   {
+    id: 'record',
+    label: 'Person form (sample)',
+    href: '/admin/record',
+    section: 'platform',
+    status: 'live',
+    sequence: 4,
+    icon: 'M9 12h6m-6 4h6m2 4H7a2 2 0 01-2-2V5a2 2 0 012-2h7l5 5v11a2 2 0 01-2 2z',
+  },
+  {
     id: 'families',
     label: 'Tenants & Families',
     href: '/admin/families',
