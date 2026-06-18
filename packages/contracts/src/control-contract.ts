@@ -44,8 +44,16 @@ export interface FieldFormatting {
  */
 export interface ControlContract {
   fieldName: string;
-  label: string; // pre-localized (server-side)
+  label: string; // resolved for localeContext.locale (from field metadata)
   controlType: ControlType;
+
+  /**
+   * Stable field address — entity + field (+ record). REQUIRED for any field that is
+   * encrypted or editable: field-level envelope encryption derives the per-field key
+   * from this address, and field-level updates (patch one field) target it. Sourced
+   * from CatalogField.entityId / CatalogField.id and the per-record id.
+   */
+  binding: { entityId: string; fieldId: string; recordId?: string };
 
   value: unknown; // raw value (may be null if masked/redacted)
   displayValue: string; // formatted display value (pre-formatted by server)

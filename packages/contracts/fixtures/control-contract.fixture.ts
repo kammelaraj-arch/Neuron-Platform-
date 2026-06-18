@@ -12,6 +12,7 @@ const noopReveal: ControlContract['onRevealRequest'] = () =>
 /** A minimal public-visibility field fixture (India, en-IN) */
 export const fixturePublicFieldIN: ControlContract = {
   fieldName: 'fixture_full_name',
+  binding: { entityId: 'e_fixture', fieldId: 'fixture_full_name', recordId: 'r_fixture' },
   label: 'Full Name',
   controlType: 'text',
   value: 'Fixture Person',
@@ -48,6 +49,7 @@ export const fixturePublicFieldIN: ControlContract = {
 /** A personal (masked) field fixture (India, en-IN) */
 export const fixturePersonalMaskedFieldIN: ControlContract = {
   fieldName: 'fixture_mobile_number',
+  binding: { entityId: 'e_fixture', fieldId: 'fixture_mobile_number', recordId: 'r_fixture' },
   label: 'Mobile Number',
   controlType: 'secureText',
   value: null,
@@ -91,6 +93,7 @@ export const fixturePersonalMaskedFieldIN: ControlContract = {
 /** A secret (redacted) field fixture (US, en-US) */
 export const fixtureSecretRedactedFieldUS: ControlContract = {
   fieldName: 'fixture_ssn',
+  binding: { entityId: 'e_fixture', fieldId: 'fixture_ssn', recordId: 'r_fixture' },
   label: 'Social Security Number',
   controlType: 'secureText',
   value: null,
@@ -127,6 +130,7 @@ export const fixtureSecretRedactedFieldUS: ControlContract = {
 /** A sensitive (restricted) field fixture (UK, en-GB) */
 export const fixtureSensitiveFieldUK: ControlContract = {
   fieldName: 'fixture_national_insurance',
+  binding: { entityId: 'e_fixture', fieldId: 'fixture_national_insurance', recordId: 'r_fixture' },
   label: 'National Insurance Number',
   controlType: 'secureText',
   value: null,

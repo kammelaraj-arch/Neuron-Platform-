@@ -10,6 +10,7 @@ import {
   seal,
   open,
   rewrapForGrantee,
+  fieldKeyPath,
 } from './envelope';
 
 const kek = (): Buffer => randomBytes(32);
@@ -90,6 +91,24 @@ describe('seal / open (full envelope)', () => {
     const env = seal('v', k, keyRef('k'), 'field:x');
     expect(() => open(env, kek(), 'field:x')).toThrow();
     expect(() => open(env, k, 'field:y')).toThrow();
+  });
+});
+
+describe('fieldKeyPath (field-level encryption addressed by entity+field id)', () => {
+  it('builds a stable per-field key path / AAD from the binding', () => {
+    expect(fieldKeyPath({ entityId: 'e_person', fieldId: 'f_pan', recordId: 'rec_1' }, 'IN')).toBe(
+      'kek://IN/field/e_person/f_pan/rec_1',
+    );
+    expect(fieldKeyPath({ entityId: 'e_person', fieldId: 'f_pan' }, 'IN')).toBe('kek://IN/field/e_person/f_pan');
+  });
+
+  it('binds ciphertext to its field address — a value cannot open in another field slot', () => {
+    const dek = generateDataKey();
+    const aadA = fieldKeyPath({ entityId: 'e_person', fieldId: 'f_pan', recordId: 'rec_1' }, 'IN');
+    const aadB = fieldKeyPath({ entityId: 'e_person', fieldId: 'f_pan', recordId: 'rec_2' }, 'IN');
+    const ct = encrypt('ABCPM1234K', dek, aadA);
+    expect(decrypt(ct, dek)).toBe('ABCPM1234K'); // same field/record
+    expect(() => decrypt({ ...ct, aad: aadB }, dek)).toThrow(); // different record → rejected
   });
 });
 

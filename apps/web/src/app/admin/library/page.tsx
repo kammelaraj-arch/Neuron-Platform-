@@ -16,7 +16,7 @@ import {
 import { MetadataField, createDefaultRegistry } from '@anvaya/metadata-renderer';
 import { securityLevelToTier } from '@anvaya/design-tokens';
 import {
-  DEMO_FIELDS,
+  buildDemoFields,
   type DemoField,
   demoPermissionFull,
   demoPermissionViewOnly,
@@ -24,6 +24,13 @@ import {
   demoPeopleSource,
   demoDocumentsSource,
 } from './demo';
+
+const LOCALES: { code: string; label: string; dir: 'ltr' | 'rtl' }[] = [
+  { code: 'en-IN', label: 'English', dir: 'ltr' },
+  { code: 'hi-IN', label: 'हिन्दी', dir: 'ltr' },
+  { code: 'ta-IN', label: 'தமிழ்', dir: 'ltr' },
+  { code: 'ur-IN', label: 'اردو', dir: 'rtl' },
+];
 
 function DataGridDemo() {
   // The switcher literally swaps the data source — same grid, paging/sort/search intact.
@@ -160,12 +167,19 @@ function Inspector({ field }: { field: DemoField }) {
         }
       />
       <Row k="Jurisdiction" v={`${c.jurisdiction.code} · ${c.jurisdiction.privacyRegime}`} />
+      <Row
+        k="Address"
+        v={<code>{c.binding.entityId}.{c.binding.fieldId}{c.binding.recordId ? ` · ${c.binding.recordId}` : ''}</code>}
+      />
     </div>
   );
 }
 
 export default function LibraryPage() {
   const registry = useMemo(() => createDefaultRegistry(), []);
+  const [locale, setLocale] = useState('en-IN');
+  const active = LOCALES.find((l) => l.code === locale) ?? LOCALES[0]!;
+  const fields = useMemo(() => buildDemoFields(active.code, active.dir), [active.code, active.dir]);
   return (
     <main>
       <h1 className="admin-h1">Control Library</h1>
@@ -178,12 +192,34 @@ export default function LibraryPage() {
       </p>
       <p className="admin-note">
         Demonstration data only — not real records. Click <em>(i)</em> for provenance; reveal a
-        masked value (PAN asks for a PIN step-up).
+        masked value (PAN asks for a PIN step-up). Labels &amp; messages are localized from the
+        field metadata — switch language below.
       </p>
 
+      <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+        {LOCALES.map((l) => (
+          <button
+            key={l.code}
+            type="button"
+            onClick={() => setLocale(l.code)}
+            style={{
+              fontSize: 13,
+              padding: '6px 12px',
+              borderRadius: 8,
+              border: '1px solid var(--glass-border)',
+              background: l.code === locale ? 'var(--accent)' : 'var(--glass)',
+              color: l.code === locale ? '#fff' : 'var(--text-secondary)',
+              cursor: 'pointer',
+            }}
+          >
+            {l.label}
+          </button>
+        ))}
+      </div>
+
       <ThemeProvider>
-        <div style={{ display: 'grid', gap: 14 }}>
-          {DEMO_FIELDS.map((field) => (
+        <div style={{ display: 'grid', gap: 14 }} dir={active.dir}>
+          {fields.map((field) => (
             <div
               key={field.contract.fieldName}
               style={{

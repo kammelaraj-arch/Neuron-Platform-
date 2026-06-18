@@ -129,3 +129,18 @@ function assertKey(key: Buffer): void {
     throw new Error(`key must be ${KEY_BYTES} bytes (AES-256); got ${key.length}`);
   }
 }
+
+/**
+ * Field-level key path / AAD from a field address (entity + field [+ record]) and
+ * region. This is REQUIRED to encrypt at field granularity: the per-field KEK is
+ * addressed by this path, and binding the ciphertext to it as AAD means a value can
+ * only be opened in its own field/record slot — which is also what makes single-field
+ * updates safe (you re-seal exactly one address, nothing else).
+ */
+export function fieldKeyPath(
+  binding: { entityId: string; fieldId: string; recordId?: string },
+  region: string,
+): string {
+  const base = `kek://${region}/field/${binding.entityId}/${binding.fieldId}`;
+  return binding.recordId ? `${base}/${binding.recordId}` : base;
+}

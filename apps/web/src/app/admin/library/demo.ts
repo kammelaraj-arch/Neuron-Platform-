@@ -13,7 +13,6 @@ import type {
   PermissionDecision,
   Provenance,
   Jurisdiction,
-  LocaleContext,
   RevealOutcome,
 } from '@anvaya/contracts';
 import type { GridDataSource } from '@anvaya/ui-core';
@@ -24,27 +23,27 @@ const rec = (id: string) => ({ id, isActive: true, status: 'active' as const, cr
 
 // --- Shared validation-pattern registry (Fabric `sys_regex`) — regex lives HERE ---
 export const VALIDATION_PATTERNS: ValidationPattern[] = [
-  { ...rec('vp_email'), pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', title: 'Email', description: 'Enter a valid email address' },
-  { ...rec('vp_phone_in'), pattern: '^\\+91[0-9]{10}$', title: 'India mobile', description: 'Enter a valid +91 mobile number', jurisdictionCode: 'IN' },
-  { ...rec('vp_pan_in'), pattern: '^[A-Z]{5}[0-9]{4}[A-Z]$', title: 'India PAN', description: 'PAN must be AAAAA9999A', jurisdictionCode: 'IN' },
+  { ...rec('vp_email'), pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', title: 'Email', description: 'Enter a valid email address', descriptionI18n: { hi: 'मान्य ईमेल पता दर्ज करें', ta: 'சரியான மின்னஞ்சலை உள்ளிடவும்', ur: 'درست ای میل درج کریں' } },
+  { ...rec('vp_phone_in'), pattern: '^\\+91[0-9]{10}$', title: 'India mobile', description: 'Enter a valid +91 mobile number', jurisdictionCode: 'IN', descriptionI18n: { hi: 'मान्य +91 मोबाइल नंबर दर्ज करें', ta: 'சரியான +91 எண்ணை உள்ளிடவும்', ur: 'درست +91 نمبر درج کریں' } },
+  { ...rec('vp_pan_in'), pattern: '^[A-Z]{5}[0-9]{4}[A-Z]$', title: 'India PAN', description: 'PAN must be AAAAA9999A', jurisdictionCode: 'IN', descriptionI18n: { hi: 'पैन AAAAA9999A होना चाहिए', ta: 'பான் AAAAA9999A ஆக இருக்க வேண்டும்', ur: 'پین AAAAA9999A ہونا چاہیے' } },
 ];
 
 const cls = (securityLevel: ControlContract['classification']['securityLevel']) =>
   ({ securityLevel, scope: 'family' as const, category: 'primary' as const, retention: 'lifetime' as const, temporal: 'current' as const });
 
 // --- Fabric CatalogFields for the `person` entity (the field metadata) ---
+// displayNameI18n carries localized labels (multi-language; en/hi/ta/ur shown).
 export const PERSON_FIELDS: CatalogField[] = [
-  { ...rec('f_full_name'), entityId: 'e_person', name: 'full_name', displayName: 'Full name', dataType: 'string', controlType: 'text', nullable: false, dataLength: 120, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: true, isReadOnly: false, criticality: 'medium', search: { quickSearchable: true, advancedSearchable: true, quickView: true } },
-  { ...rec('f_email'), entityId: 'e_person', name: 'email', displayName: 'Email', dataType: 'string', controlType: 'text', nullable: true, dataLength: 200, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_email', classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: true, advancedSearchable: true, quickView: false } },
-  { ...rec('f_mobile'), entityId: 'e_person', name: 'mobile', displayName: 'Mobile number', dataType: 'string', controlType: 'text', nullable: true, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_phone_in', classification: cls('confidential'), jurisdiction: 'IN', isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: true, quickView: false } },
-  { ...rec('f_dob'), entityId: 'e_person', name: 'date_of_birth', displayName: 'Date of birth', dataType: 'date', controlType: 'date', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('confidential'), jurisdiction: 'IN', isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
-  { ...rec('f_pan'), entityId: 'e_person', name: 'pan', displayName: 'PAN (India)', dataType: 'string', controlType: 'secureText', nullable: true, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_pan_in', classification: cls('secret'), jurisdiction: 'IN', isRequired: false, isReadOnly: true, criticality: 'critical', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
-  { ...rec('f_medical'), entityId: 'e_person', name: 'medical_note', displayName: 'Medical note', dataType: 'text', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('secret'), isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  { ...rec('f_full_name'), entityId: 'e_person', name: 'full_name', displayName: 'Full name', displayNameI18n: { hi: 'पूरा नाम', ta: 'முழுப் பெயர்', ur: 'پورا نام' }, dataType: 'string', controlType: 'text', nullable: false, dataLength: 120, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: true, isReadOnly: false, criticality: 'medium', search: { quickSearchable: true, advancedSearchable: true, quickView: true } },
+  { ...rec('f_email'), entityId: 'e_person', name: 'email', displayName: 'Email', displayNameI18n: { hi: 'ईमेल', ta: 'மின்னஞ்சல்', ur: 'ای میل' }, dataType: 'string', controlType: 'text', nullable: true, dataLength: 200, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_email', classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: true, advancedSearchable: true, quickView: false } },
+  { ...rec('f_mobile'), entityId: 'e_person', name: 'mobile', displayName: 'Mobile number', displayNameI18n: { hi: 'मोबाइल नंबर', ta: 'கைபேசி எண்', ur: 'موبائل نمبر' }, dataType: 'string', controlType: 'text', nullable: true, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_phone_in', classification: cls('confidential'), jurisdiction: 'IN', isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: true, quickView: false } },
+  { ...rec('f_dob'), entityId: 'e_person', name: 'date_of_birth', displayName: 'Date of birth', displayNameI18n: { hi: 'जन्म तिथि', ta: 'பிறந்த தேதி', ur: 'تاریخ پیدائش' }, dataType: 'date', controlType: 'date', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('confidential'), jurisdiction: 'IN', isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  { ...rec('f_pan'), entityId: 'e_person', name: 'pan', displayName: 'PAN (India)', displayNameI18n: { hi: 'पैन (भारत)', ta: 'பான் (இந்தியா)', ur: 'پین (انڈیا)' }, dataType: 'string', controlType: 'secureText', nullable: true, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_pan_in', classification: cls('secret'), jurisdiction: 'IN', isRequired: false, isReadOnly: true, criticality: 'critical', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  { ...rec('f_medical'), entityId: 'e_person', name: 'medical_note', displayName: 'Medical note', displayNameI18n: { hi: 'चिकित्सा टिप्पणी', ta: 'மருத்துவக் குறிப்பு', ur: 'طبی نوٹ' }, dataType: 'text', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('secret'), isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
 ];
 
 // Per-record server data (stand-in for FabricApi): permission + value + masking.
 const jurisdiction: Jurisdiction = { code: 'IN', privacyRegime: 'DPDP_2023', defaultRetention: 'lifetime' };
-const locale: LocaleContext = { locale: 'en-IN', direction: 'ltr' };
 const perm = (over: Partial<PermissionDecision> = {}): PermissionDecision => ({ canView: true, canEdit: true, canShare: false, canExport: false, requiresStepUp: false, requiredRevealMethod: 'none', ...over });
 const prov = (over: Partial<Provenance> = {}): Provenance => ({ setBy: 'system_import', setAt: T, verificationState: 'unverified', assuranceLevel: 0, ...over });
 const reveal = (value: string) => (): Promise<RevealOutcome> => new Promise((r) => setTimeout(() => r({ status: 'revealed', decryptedValue: value, expiresAt: Date.now() + 60_000 }), 600));
@@ -74,26 +73,33 @@ export interface DemoField {
 
 const SOURCE_BY_FIELD: Record<string, string> = { email: 'Gmail connector' };
 
-/** Resolve each Fabric field into a ControlContract — properties come from metadata. */
-export const DEMO_FIELDS: DemoField[] = PERSON_FIELDS.map((field) => {
-  const r = RECORD[field.name]!;
-  const contract = resolveControl(
-    field,
-    {
-      permissions: r.permissions,
-      value: r.value,
-      displayValue: r.displayValue,
-      ...(r.maskingState ? { maskingState: r.maskingState } : {}),
-      provenance: r.provenance,
-      jurisdiction,
-      localeContext: locale,
-      onAudit: () => {},
-      onRevealRequest: reveal(r.revealValue ?? r.displayValue),
-    },
-    { validationPatterns: VALIDATION_PATTERNS },
-  );
-  return { contract, binding: { source: SOURCE_BY_FIELD[field.name] ?? 'Anvaya (internal)', entity: 'person', field: field.name } };
-});
+/**
+ * Resolve each Fabric field into a ControlContract for a given locale — every property
+ * (label, validation message, format, sensitivity) comes from the field metadata, now
+ * localized. Passing a different locale re-resolves the labels/messages (multi-language).
+ */
+export function buildDemoFields(locale: string, direction: 'ltr' | 'rtl'): DemoField[] {
+  return PERSON_FIELDS.map((field) => {
+    const r = RECORD[field.name]!;
+    const contract = resolveControl(
+      field,
+      {
+        permissions: r.permissions,
+        value: r.value,
+        displayValue: r.displayValue,
+        recordId: 'rec_asha',
+        ...(r.maskingState ? { maskingState: r.maskingState } : {}),
+        provenance: r.provenance,
+        jurisdiction,
+        localeContext: { locale, direction },
+        onAudit: () => {},
+        onRevealRequest: reveal(r.revealValue ?? r.displayValue),
+      },
+      { validationPatterns: VALIDATION_PATTERNS },
+    );
+    return { contract, binding: { source: SOURCE_BY_FIELD[field.name] ?? 'Anvaya (internal)', entity: 'person', field: field.name } };
+  });
+}
 
 // Permission badge demos
 export const demoPermissionFull = perm();

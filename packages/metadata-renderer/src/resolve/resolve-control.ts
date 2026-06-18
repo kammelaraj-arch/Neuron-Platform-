@@ -25,6 +25,8 @@ export interface ResolveControlInput {
   permissions: PermissionDecision;
   value: unknown;
   displayValue: string;
+  /** Per-record id — completes the field address (entity.field.record) for updates/keys. */
+  recordId?: string;
   maskingState?: MaskingState; // server-decided; defaults from canView
   verificationState?: VerificationState;
   assuranceLevel?: number;
@@ -60,6 +62,15 @@ export interface ResolveControlContext {
   validationPatterns?: ValidationPattern[];
 }
 
+/** Resolve a localized string: full tag (hi-IN) → language (hi) → fallback. */
+function pickLocalized(map: Record<string, string> | undefined, locale: string, fallback: string): string {
+  if (!map) return fallback;
+  if (map[locale]) return map[locale] as string;
+  const lang = locale.split('-')[0];
+  if (lang && map[lang]) return map[lang] as string;
+  return fallback;
+}
+
 /**
  * Build the field's validation rules FROM the catalog metadata (not hand-authored):
  * - `validationPatternId` → the shared `ValidationPattern.pattern` (regex)
@@ -71,10 +82,12 @@ function deriveValidation(
   field: CatalogField,
   ctx: ResolveControlContext | undefined,
   serverRules: ValidationRule[] | undefined,
+  locale: string,
+  label: string,
 ): ValidationRule[] {
   const rules: ValidationRule[] = [];
   if (field.isRequired) {
-    rules.push({ ruleId: `${field.name}.required`, message: `${field.displayName} is required`, severity: 'error', required: true });
+    rules.push({ ruleId: `${field.name}.required`, message: `${label} is required`, severity: 'error', required: true });
   }
   const pattern = field.validationPatternId
     ? ctx?.validationPatterns?.find((p) => p.id === field.validationPatternId)
@@ -82,7 +95,7 @@ function deriveValidation(
   if (pattern) {
     rules.push({
       ruleId: pattern.id,
-      message: pattern.description ?? pattern.title ?? `${field.displayName} format is invalid`,
+      message: pickLocalized(pattern.descriptionI18n, locale, pattern.description ?? pattern.title ?? `${label} format is invalid`),
       severity: 'error',
       regex: pattern.pattern,
       ...(pattern.jurisdictionCode ? { jurisdictionCode: pattern.jurisdictionCode } : {}),
@@ -123,10 +136,16 @@ export function resolveControl(
     ? { ...input.jurisdiction, code: field.jurisdiction }
     : input.jurisdiction;
 
+  // Multi-language: resolve the label for the active locale from field metadata.
+  const locale = input.localeContext.locale;
+  const label = pickLocalized(field.displayNameI18n, locale, field.displayName);
+
   return {
     fieldName: field.name,
-    label: field.displayName, // server pre-localizes in production
+    label,
     controlType,
+    // Stable field address — entity + field (+ record) for field-level keys/updates.
+    binding: { entityId: field.entityId, fieldId: field.id, ...(input.recordId ? { recordId: input.recordId } : {}) },
     value: input.value,
     displayValue: input.displayValue,
     readOnly: field.isReadOnly || !input.permissions.canEdit,
@@ -141,7 +160,7 @@ export function resolveControl(
     // Properties come from the Fabric field metadata: regex from the ValidationPattern,
     // required/maxLength from the field, date/number format derived, jurisdiction from
     // the field, and the reference target from fkEntityId.
-    validation: deriveValidation(field, ctx, input.validation),
+    validation: deriveValidation(field, ctx, input.validation, locale, label),
     visibilityRules: [],
     dependencies: [],
     formatting: deriveFormatting(field, controlType),

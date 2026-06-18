@@ -115,6 +115,9 @@ single place field metadata becomes a control. The mapping is verified by
 | `formatting.decimalPlaces` | `CatalogField.dataType` (decimal=2, integer=0) |
 | `jurisdiction` | `CatalogField.jurisdiction` (else ambient) |
 | `reference` | `CatalogField.fkEntityId` (reference/lookup controls) |
+| `label` (localized) | `CatalogField.displayNameI18n[locale]` → `displayName` (multi-language) |
+| `validation` message (localized) | `ValidationPattern.descriptionI18n[locale]` → `description` |
+| `binding` (entity.field.record) | `CatalogField.entityId` + `CatalogField.id` + per-record id — required for field-level encryption keys & field-level updates |
 | `value` / `displayValue` / `maskingState` / `permissions` / `provenance` | per-record, from the server (FabricApi) — runtime data, not catalog shape |
 
 **Intentionally not single-control properties:** `criticality`, `dataQuality`, and

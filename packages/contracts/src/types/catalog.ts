@@ -133,6 +133,12 @@ export const FieldDataType = {
 } as const;
 export type FieldDataType = (typeof FieldDataType)[keyof typeof FieldDataType];
 
+// --- Localized text: BCP-47 locale tag → string (e.g. { 'en':'Mobile', 'hi':'मोबाइल' }). ---
+// Supports all 22 scheduled Indian languages + English; multi-script and RTL-aware
+// (the locale's script/direction live in LocaleContext). Lookups fall back from the
+// full tag (hi-IN) to the language (hi) to the field's base displayName.
+export type LocalizedText = Record<string, string>;
+
 // --- Field criticality (legacy `criticality`) — data-criticality / DQ severity axis. ---
 export const Criticality = {
   low: 'low',
@@ -163,7 +169,9 @@ export interface FieldSearchBehavior {
 export interface CatalogField extends CatalogRecordBase {
   entityId: string; // legacy entityid
   name: string;
-  displayName: string;
+  displayName: string; // base label (English / fallback)
+  /** Localized labels per locale (multi-language). Falls back to displayName. */
+  displayNameI18n?: LocalizedText;
   dataType: FieldDataType; // legacy datatype
   /** Preferred UI control; if absent the renderer derives one from dataType. */
   controlType?: ControlType;
@@ -222,7 +230,9 @@ export interface CatalogRelationship extends CatalogRecordBase {
 export interface ValidationPattern extends CatalogRecordBase {
   pattern: string; // legacy regex_pattern
   title?: string;
-  description?: string;
+  description?: string; // base (English / fallback) failure message
+  /** Localized failure messages per locale (multi-language). Falls back to description. */
+  descriptionI18n?: LocalizedText;
   /** When set, the pattern is specific to this jurisdiction. */
   jurisdictionCode?: JurisdictionCode;
 }

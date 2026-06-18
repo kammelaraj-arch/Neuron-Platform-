@@ -108,6 +108,24 @@ describe('resolveControl — CatalogField → ControlContract mapping', () => {
     expect(resolveControl(field({}), input()).reference).toBeUndefined();
   });
 
+  it('sets the field address binding (entity + field + record) for keys/updates', () => {
+    const c = resolveControl(field({ id: 'f_mobile', entityId: 'e_person' }), input({ recordId: 'rec_1' }));
+    expect(c.binding).toEqual({ entityId: 'e_person', fieldId: 'f_mobile', recordId: 'rec_1' });
+  });
+
+  it('resolves the label for the active locale (full tag → language → fallback)', () => {
+    const f = field({ displayName: 'Mobile', displayNameI18n: { 'hi': 'मोबाइल', 'ta-IN': 'கைபேசி' } });
+    expect(resolveControl(f, input({ localeContext: { locale: 'hi-IN', direction: 'ltr' } })).label).toBe('मोबाइल'); // hi-IN → hi
+    expect(resolveControl(f, input({ localeContext: { locale: 'ta-IN', direction: 'ltr' } })).label).toBe('கைபேசி'); // exact
+    expect(resolveControl(f, input({ localeContext: { locale: 'en-GB', direction: 'ltr' } })).label).toBe('Mobile'); // fallback
+  });
+
+  it('localizes the validation failure message from the pattern', () => {
+    const pattern: ValidationPattern = { ...baseRec, id: 'vp', pattern: '^x$', description: 'Invalid', descriptionI18n: { hi: 'अमान्य' } };
+    const c = resolveControl(field({ validationPatternId: 'vp' }), input({ localeContext: { locale: 'hi-IN', direction: 'ltr' } }), { validationPatterns: [pattern] });
+    expect(c.validation.find((r) => r.regex)?.message).toBe('अमान्य');
+  });
+
   it('masking defaults to redacted when canView is false', () => {
     const c = resolveControl(field({}), input({ permissions: { ...permissions, canView: false } }));
     expect(c.maskingState).toBe('redacted');

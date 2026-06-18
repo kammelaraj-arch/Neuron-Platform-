@@ -5,6 +5,7 @@ import type { ControlContract } from '@anvaya/contracts';
 function makeContract(overrides: Partial<ControlContract>): ControlContract {
   const base: ControlContract = {
     fieldName: 'test_field',
+    binding: { entityId: 'e_test', fieldId: 'f_test', recordId: 'r_test' },
     label: 'Test Field',
     controlType: 'text',
     value: 'hello',
