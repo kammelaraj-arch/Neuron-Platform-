@@ -20,4 +20,5 @@ export * from './types/secrets';
 export * from './types/encryption';
 export * from './reference/jurisdiction-rules';
 export * from './reference/file-safety';
+export * from './types/connector';
 export * from './control-contract';

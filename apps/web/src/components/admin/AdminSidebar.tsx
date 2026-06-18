@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { ADMIN_MENU, ADMIN_SECTIONS, type AdminSection } from '@/lib/admin-menu';
 
-const SECTION_ORDER: AdminSection[] = ['platform', 'backoffice'];
+const SECTION_ORDER: AdminSection[] = ['platform', 'fabric', 'backoffice'];
 
 function MenuIcon({ d }: { d: string }) {
   return (

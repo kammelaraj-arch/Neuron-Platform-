@@ -4,7 +4,7 @@
 // `soon` are part of the designed admin surface but not yet built.
 
 export type AdminMenuStatus = 'live' | 'soon';
-export type AdminSection = 'platform' | 'backoffice';
+export type AdminSection = 'platform' | 'fabric' | 'backoffice';
 
 export interface AdminMenuItem {
   id: string;
@@ -19,6 +19,7 @@ export interface AdminMenuItem {
 
 export const ADMIN_SECTIONS: Record<AdminSection, string> = {
   platform: 'Platform',
+  fabric: 'Data Fabric',
   backoffice: 'Back-office',
 };
 
@@ -67,6 +68,42 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     status: 'live',
     sequence: 5,
     icon: 'M12 6.5A2.5 2.5 0 0114.5 4H20v14h-5.5a2.5 2.5 0 00-2.5 2.5M12 6.5A2.5 2.5 0 009.5 4H4v14h5.5a2.5 2.5 0 012.5 2.5M12 6.5v14',
+  },
+  {
+    id: 'fabric-providers',
+    label: 'Connector Providers',
+    href: '/admin/fabric/providers',
+    section: 'fabric',
+    status: 'live',
+    sequence: 1,
+    icon: 'M5 7h14M5 12h14M5 17h14M3 7h.01M3 12h.01M3 17h.01',
+  },
+  {
+    id: 'fabric-sources',
+    label: 'Data Sources',
+    href: '/admin/fabric/sources',
+    section: 'fabric',
+    status: 'live',
+    sequence: 2,
+    icon: 'M12 3c4.4 0 8 1.34 8 3v12c0 1.66-3.6 3-8 3s-8-1.34-8-3V6c0-1.66 3.6-3 8-3zM4 6c0 1.66 3.6 3 8 3s8-1.34 8-3M4 12c0 1.66 3.6 3 8 3s8-1.34 8-3',
+  },
+  {
+    id: 'fabric-connections',
+    label: 'My Connections',
+    href: '/admin/fabric/connections',
+    section: 'fabric',
+    status: 'live',
+    sequence: 3,
+    icon: 'M13 7l5 5-5 5M3 12h13M16 5h4a1 1 0 011 1v12a1 1 0 01-1 1h-4',
+  },
+  {
+    id: 'fabric-catalog',
+    label: 'Catalog Explorer',
+    href: '/admin/fabric/catalog',
+    section: 'fabric',
+    status: 'live',
+    sequence: 4,
+    icon: 'M3 5h7v14H3zM14 5h7v9h-7zM14 17h7v2h-7z',
   },
   {
     id: 'families',

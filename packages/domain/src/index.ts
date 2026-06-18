@@ -13,3 +13,6 @@ export * from './uploads/file-policy';
 export * from './audit/hash-chain';
 export * from './rbac/resolve';
 export * from './circle/membership';
+export * from './fabric/connector';
+export * from './fabric/account';
+export * from './fabric/catalog';
