@@ -10,3 +10,6 @@ export * from './family/versioned-attribute';
 export * from './secrets/api-key';
 export * from './secrets/envelope';
 export * from './uploads/file-policy';
+export * from './audit/hash-chain';
+export * from './rbac/resolve';
+export * from './circle/membership';
