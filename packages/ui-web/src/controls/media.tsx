@@ -81,18 +81,16 @@ export function AddressControl({ contract }: ControlBodyProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<AddressValue[] | null>(null);
   const [addr, setAddr] = useState<AddressValue>(EMPTY_ADDR);
-  const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
-  const [busy, setBusy] = useState(false);
 
   const runSearch = () => setResults(query.trim() ? DEMO_RESULTS : []);
   const select = (a: AddressValue) => { setAddr(a); setResults(null); setMode('selected'); };
+  // Open the selected address on a map in a new tab — reliable everywhere (no geolocation
+  // permission needed). Uses the structured address, falling back to the display value.
   function showOnMap() {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
-    setBusy(true);
-    navigator.geolocation.getCurrentPosition(
-      (p) => { setGps({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }); setBusy(false); },
-      () => setBusy(false), { enableHighAccuracy: true, timeout: 8000 },
-    );
+    if (typeof window === 'undefined') return;
+    const q = [addr.line1, addr.line2, addr.city, addr.district, addr.state, addr.postcode].filter(Boolean).join(', ') || contract.displayValue;
+    if (!q) return;
+    window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
   }
   const set = (k: keyof AddressValue) => (e: React.ChangeEvent<HTMLInputElement>) => setAddr((a) => ({ ...a, [k]: e.target.value }));
   const saveManual = () => { setAddr((a) => ({ ...a, id: a.id || mintAddrId(a), verified: false })); setMode('selected'); };
@@ -130,11 +128,10 @@ export function AddressControl({ contract }: ControlBodyProps) {
           <button type="button" className="anv-btn" onClick={() => { setResults(null); setMode('search'); }} disabled={disabled}>
             <Icon name="edit" size={14} color={colors.neutral700} /> Change
           </button>
-          <button type="button" className="anv-btn" onClick={showOnMap} disabled={disabled || busy}>
+          <button type="button" className="anv-btn" onClick={showOnMap}>
             <Icon name="place" size={15} color={colors.blue600} /> Show on map
           </button>
         </div>
-        {gps ? <span style={{ fontSize: 12, color: colors.neutral500 }}>GPS: {gps.lat}, {gps.lng}</span> : null}
       </div>
     );
   }

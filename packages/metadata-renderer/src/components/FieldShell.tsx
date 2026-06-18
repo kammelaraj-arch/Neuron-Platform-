@@ -18,6 +18,10 @@ export interface FieldShellProps {
   children: ReactNode;
   whoCanSee?: string;
   auditHref?: string;
+  /** Whether this field is currently being edited at field level (controls the ✎/✓ icon). */
+  editing?: boolean;
+  /** When provided, render a per-field edit toggle (✎ to edit one field, ✓ when done). */
+  onToggleEdit?: () => void;
 }
 
 const TIER = {
@@ -36,7 +40,7 @@ function metaChips(contract: ControlContract): string[] {
   return parts;
 }
 
-export function FieldShell({ contract, children, whoCanSee, auditHref }: FieldShellProps) {
+export function FieldShell({ contract, children, whoCanSee, auditHref, editing, onToggleEdit }: FieldShellProps) {
   const required = contract.validation.some((r) => r.required);
   const tier = securityLevelToTier[contract.classification.securityLevel];
   const t = TIER[tier];
@@ -58,6 +62,12 @@ export function FieldShell({ contract, children, whoCanSee, auditHref }: FieldSh
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           {verified ? (
             <Icon name="shield-check" size={15} color="#1B7A3D" title={`Verified${assurance ? ` · ${assurance}% assurance` : ''}`} />
+          ) : null}
+          {onToggleEdit ? (
+            <button type="button" onClick={onToggleEdit} aria-label={editing ? 'Done editing' : 'Edit field'}
+              title={editing ? 'Done' : 'Edit this field'} style={{ display: 'inline-flex', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}>
+              <Icon name={editing ? 'check' : 'edit'} size={15} color={editing ? '#1B7A3D' : '#5B6472'} />
+            </button>
           ) : null}
           <ProvenancePopover
             provenance={contract.provenance}
