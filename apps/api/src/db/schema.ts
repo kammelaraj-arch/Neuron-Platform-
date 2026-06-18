@@ -1,0 +1,94 @@
+// Postgres schema (drizzle) — the system of record + control plane. Personal tables
+// carry a `region` column; the RegionRouter selects the right cell so a tenant's data
+// stays in its home region. Extended/per-field data lives in `attributes` (jsonb) so the
+// metadata-driven catalog can evolve without migrations for every field; core identity is
+// promoted to columns for indexing/search.
+
+import { pgTable, varchar, text, boolean, jsonb, bigint } from 'drizzle-orm/pg-core';
+
+export const organisations = pgTable('organisations', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  name: text('name').notNull(),
+  homeRegion: varchar('home_region', { length: 4 }).notNull(),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
+export const circles = pgTable('circles', {
+  circleId: varchar('circle_id', { length: 64 }).primaryKey(),
+  organisationId: varchar('organisation_id', { length: 64 }).notNull(),
+  circleType: varchar('circle_type', { length: 24 }).notNull().default('family'),
+  region: varchar('region', { length: 4 }).notNull(),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+});
+
+export const persons = pgTable('persons', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  displayName: text('display_name'),
+  legalFirstName: text('legal_first_name'),
+  surname: text('surname'),
+  maritalName: text('marital_name'),
+  /** Extended metadata-driven fields (encrypted at rest for sensitive ones). */
+  attributes: jsonb('attributes').notNull().default({}),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
+export const memberships = pgTable('memberships', {
+  id: varchar('id', { length: 80 }).primaryKey(),
+  personId: varchar('person_id', { length: 64 }).notNull(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  role: varchar('role', { length: 24 }).notNull(),
+  scope: text('scope').array().notNull(),
+  relationship: varchar('relationship', { length: 32 }),
+  since: bigint('since', { mode: 'number' }).notNull(),
+});
+
+export const users = pgTable('users', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  organisationId: varchar('organisation_id', { length: 64 }).notNull(),
+  personId: varchar('person_id', { length: 64 }),
+  username: varchar('username', { length: 160 }).notNull().unique(),
+  email: varchar('email', { length: 200 }).notNull(),
+  passwordHash: text('password_hash').notNull(),
+  displayName: text('display_name'),
+  region: varchar('region', { length: 4 }).notNull(),
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  lastLogin: bigint('last_login', { mode: 'number' }),
+});
+
+export const connections = pgTable('connections', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  providerId: varchar('provider_id', { length: 64 }).notNull(),
+  kind: varchar('kind', { length: 32 }).notNull(),
+  authKind: varchar('auth_kind', { length: 16 }).notNull(),
+  /** Vault handle (e.g. secret://IN/circle/onedrive_token) — never the secret itself. */
+  credentialsRef: text('credentials_ref'),
+  config: jsonb('config').notNull().default({}),
+  syncMode: varchar('sync_mode', { length: 24 }).notNull().default('on_demand'),
+  syncIntervalMinutes: bigint('sync_interval_minutes', { mode: 'number' }),
+  lastSyncedAt: bigint('last_synced_at', { mode: 'number' }),
+  lastSyncStatus: varchar('last_sync_status', { length: 16 }),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+});
+
+export const auditLog = pgTable('audit_log', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  region: varchar('region', { length: 4 }).notNull(),
+  entity: varchar('entity', { length: 80 }).notNull(),
+  operation: varchar('operation', { length: 16 }).notNull(),
+  rowId: varchar('row_id', { length: 80 }).notNull(),
+  beforeHash: text('before_hash'),
+  afterHash: text('after_hash'),
+  prevEntryHash: text('prev_entry_hash'),
+  entryHash: text('entry_hash').notNull(),
+  changedBy: varchar('changed_by', { length: 64 }).notNull(),
+  changedAt: bigint('changed_at', { mode: 'number' }).notNull(),
+});

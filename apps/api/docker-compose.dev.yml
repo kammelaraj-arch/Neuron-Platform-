@@ -1,0 +1,28 @@
+# Local dev data cells for the OneFabric API: Postgres (system of record) + Neo4j (graph).
+# In production each REGION gets its own pair (one stack per IN/UK/US cell). For local dev
+# one pair is enough — point DATABASE_URL + NEO4J_* at these.
+#
+#   docker compose -f apps/api/docker-compose.dev.yml up -d
+#   DATABASE_URL=postgres://anvaya:anvaya@localhost:5432/anvaya_in pnpm --filter @anvaya/api db:migrate
+#   ...then run the API with the env in .env.example
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: anvaya
+      POSTGRES_PASSWORD: anvaya
+      POSTGRES_DB: anvaya_in
+    ports: ['5432:5432']
+    volumes: ['anvaya_pg:/var/lib/postgresql/data']
+
+  neo4j:
+    image: neo4j:5-community
+    environment:
+      NEO4J_AUTH: neo4j/anvaya-dev-pass
+    ports: ['7474:7474', '7687:7687']
+    volumes: ['anvaya_neo4j:/data']
+
+volumes:
+  anvaya_pg:
+  anvaya_neo4j:
