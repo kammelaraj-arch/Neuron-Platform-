@@ -19,7 +19,7 @@ import type {
   RevealRequest,
   RevealOutcome,
 } from '@anvaya/contracts';
-import { jurisdictionRule, jurisdictionRuleSet } from '@anvaya/contracts';
+import { jurisdictionRule, jurisdictionRuleSet, addressManualEntryAllowed } from '@anvaya/contracts';
 
 // Per-record, server-supplied runtime data for a field. The catalog provides the
 // static shape (CatalogField); this provides the per-viewer/per-record decision.
@@ -187,6 +187,8 @@ export function resolveControl(
     formatting: deriveFormatting(field, controlType, jurisdiction.code),
     ...(input.options ? { options: input.options } : {}),
     ...(field.fkEntityId ? { reference: { entityId: field.fkEntityId } } : {}),
+    // Address manual-entry fallback is centrally governed by the jurisdiction ruleset.
+    ...(controlType === 'address' ? { addressConfig: { allowManualEntry: addressManualEntryAllowed(jurisdiction.code) } } : {}),
     onAudit: input.onAudit,
     onRevealRequest: input.onRevealRequest,
   };

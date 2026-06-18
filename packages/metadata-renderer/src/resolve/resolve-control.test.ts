@@ -108,6 +108,16 @@ describe('resolveControl — CatalogField → ControlContract mapping', () => {
     expect(resolveControl(field({}), input()).reference).toBeUndefined();
   });
 
+  it('derives address manual-entry config centrally from the jurisdiction (IN on, UK/US off)', () => {
+    const manual = (j: 'IN' | 'UK' | 'US') =>
+      resolveControl(field({ controlType: 'address', jurisdiction: j }), input()).addressConfig?.allowManualEntry;
+    expect(manual('IN')).toBe(true);
+    expect(manual('UK')).toBe(false);
+    expect(manual('US')).toBe(false);
+    // non-address fields carry no address config
+    expect(resolveControl(field({}), input()).addressConfig).toBeUndefined();
+  });
+
   it('sets the field address binding (entity + field + record) for keys/updates', () => {
     const c = resolveControl(field({ id: 'f_mobile', entityId: 'e_person' }), input({ recordId: 'rec_1' }));
     expect(c.binding).toEqual({ entityId: 'e_person', fieldId: 'f_mobile', recordId: 'rec_1' });

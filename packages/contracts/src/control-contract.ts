@@ -92,6 +92,14 @@ export interface ControlContract {
    */
   reference?: { entityId: string };
 
+  /**
+   * Config for the address control (derived centrally from the Jurisdiction RuleSet).
+   * The control is always search-and-select; `allowManualEntry` only governs whether a
+   * "not found → enter manually" fallback is offered (true for India; false for UK/US
+   * where postal lookup is authoritative). Absent for non-address fields.
+   */
+  addressConfig?: { allowManualEntry: boolean };
+
   // Hooks — provided by the host app, called by the control library
   onAudit: (event: AuditEvent) => void;
   onRevealRequest: (request: RevealRequest) => Promise<RevealOutcome>;

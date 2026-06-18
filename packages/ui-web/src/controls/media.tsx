@@ -73,6 +73,8 @@ const mintAddrId = (a: AddressValue): string =>
 export function AddressControl({ contract }: ControlBodyProps) {
   const disabled = contract.readOnly;
   const postcodeLabel = POSTAL_LABEL[contract.jurisdiction.code] ?? 'Postal code';
+  // Manual-entry fallback is centrally governed per jurisdiction (true: IN; false: UK/US).
+  const allowManual = contract.addressConfig?.allowManualEntry ?? true;
   // Seed from the contract: the key is contract.value, the text is contract.displayValue.
   const seedKey = contract.value == null ? '' : String(contract.value);
   const [mode, setMode] = useState<'search' | 'manual' | 'selected'>(seedKey ? 'selected' : 'search');
@@ -161,10 +163,16 @@ export function AddressControl({ contract }: ControlBodyProps) {
                 {[r.line1, r.line2, r.city, r.postcode].filter(Boolean).join(', ')}
               </button>
             ))}
-            <button type="button" onClick={() => { setAddr(EMPTY_ADDR); setMode('manual'); }}
-              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', background: '#F1F2F5', cursor: 'pointer', fontSize: 13, color: colors.neutral700 }}>
-              Address not found (click here to enter manually)
-            </button>
+            {allowManual ? (
+              <button type="button" onClick={() => { setAddr(EMPTY_ADDR); setMode('manual'); }}
+                style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', background: '#F1F2F5', cursor: 'pointer', fontSize: 13, color: colors.neutral700 }}>
+                Address not found (click here to enter manually)
+              </button>
+            ) : (
+              <div style={{ padding: '10px 12px', background: '#F1F2F5', fontSize: 13, color: colors.neutral500 }}>
+                Can't find it? Refine your search — manual entry isn't available here.
+              </div>
+            )}
           </div>
         ) : null}
       </div>
