@@ -1,135 +1,184 @@
 'use client';
 
-// Control Library gallery — a live, in-browser showcase of the @anvaya/ui-web
-// security-aware control library. Demonstration data only (see ./demo.ts); no real
-// records. The gallery itself renders on a light surface (the library's own theme)
-// inside the dark admin shell.
+// Control Library — the armed, metadata-driven controls. Each field is rendered as a
+// live SensitivityField (border tier + label + masked/redacted value + the (i)
+// provenance popover + audit + PIN step-up) ALONGSIDE an inspector panel exposing its
+// full Control Contract: sensitivity, validation/regex, formatting, data-source
+// binding, permissions and provenance. Demonstration data only (see ./demo.ts).
 
-import { useState } from 'react';
 import {
   ThemeProvider,
-  Box,
-  Stack,
-  Text,
-  Icon,
-  SensitivityBorder,
-  SensitivityLabel,
+  SensitivityField,
   PermissionBadge,
   AuditBadge,
-  VerifiedField,
-  MaskedField,
-  RedactedField,
-  LoadingState,
-  EmptyState,
-  ErrorState,
 } from '@anvaya/ui-web';
-import { demoPermissionViewOnly, demoPermissionFull, demoPermissionStepUp } from './demo';
+import { securityLevelToTier } from '@anvaya/design-tokens';
+import {
+  DEMO_FIELDS,
+  type DemoField,
+  demoPermissionFull,
+  demoPermissionViewOnly,
+  demoPermissionStepUp,
+} from './demo';
 
-function Section({ title, blurb, children }: { title: string; blurb: string; children: React.ReactNode }) {
+function Row({ k, v }: { k: string; v: React.ReactNode }) {
+  if (v === null || v === undefined || v === '') return null;
   return (
-    <section style={{ marginBottom: 32 }}>
-      <h2 style={{ fontSize: 17, fontWeight: 700, margin: '0 0 4px', color: '#0B1B3A' }}>{title}</h2>
-      <p style={{ margin: '0 0 14px', color: '#5B6577', fontSize: 13.5 }}>{blurb}</p>
-      <div style={{ display: 'grid', gap: 14 }}>{children}</div>
-    </section>
+    <div style={{ display: 'flex', gap: 10, padding: '3px 0', fontSize: 12.5 }}>
+      <span style={{ color: '#8893A7', minWidth: 96, flexShrink: 0 }}>{k}</span>
+      <span style={{ color: '#1B2740' }}>{v}</span>
+    </div>
+  );
+}
+
+function chip(text: string, tone: 'green' | 'amber' | 'red' | 'grey' = 'grey') {
+  const tones = {
+    green: { bg: '#E6F4EA', fg: '#1B7A3D' },
+    amber: { bg: '#FCEFD6', fg: '#9A6700' },
+    red: { bg: '#FBE3E3', fg: '#B11F1F' },
+    grey: { bg: '#EEF1F6', fg: '#3A465F' },
+  }[tone];
+  return (
+    <span key={text} style={{ background: tone === 'grey' ? tones.bg : tones.bg, color: tones.fg, borderRadius: 6, padding: '2px 7px', fontSize: 11.5, fontWeight: 600 }}>
+      {text}
+    </span>
+  );
+}
+
+const tierTone = { standard: 'green', sensitive: 'amber', restricted: 'red' } as const;
+
+function Inspector({ field }: { field: DemoField }) {
+  const c = field.contract;
+  const tier = securityLevelToTier[c.classification.securityLevel];
+  const p = c.permissions;
+  const grants = [
+    p.canView && 'view',
+    p.canEdit && 'edit',
+    p.canShare && 'share',
+    p.canExport && 'export',
+  ].filter(Boolean) as string[];
+
+  return (
+    <div style={{ flex: 1, minWidth: 260, fontSize: 12.5 }}>
+      <Row k="Control type" v={<code>{c.controlType}</code>} />
+      <Row
+        k="Sensitivity"
+        v={
+          <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+            {chip(tier, tierTone[tier])}
+            {chip(c.classification.securityLevel)}
+            {chip(`scope: ${c.classification.scope}`)}
+            {chip(`retain: ${c.classification.retention}`)}
+          </span>
+        }
+      />
+      <Row
+        k="Binding"
+        v={
+          <code>
+            {field.binding.source} · {field.binding.entity}.{field.binding.field}
+          </code>
+        }
+      />
+      <Row
+        k="Validation"
+        v={
+          c.validation.length
+            ? c.validation.map((r) => (
+                <div key={r.ruleId} style={{ marginBottom: 2 }}>
+                  {r.regex ? <code>{r.regex}</code> : null}
+                  {r.required ? chip('required') : null}
+                  {r.maxLength ? chip(`max ${r.maxLength}`) : null}
+                  {r.jurisdictionCode ? chip(r.jurisdictionCode) : null}
+                </div>
+              ))
+            : '—'
+        }
+      />
+      <Row
+        k="Format"
+        v={
+          c.formatting.dateFormat ??
+          (c.formatting.partialMask ? `partial mask '${c.formatting.maskChar ?? '*'}'` : '—')
+        }
+      />
+      <Row
+        k="Permissions"
+        v={
+          <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+            {grants.length ? grants.map((g) => chip(g, 'green')) : chip('no view', 'red')}
+            {p.requiresStepUp ? chip(`step-up: ${p.requiredRevealMethod}`, 'amber') : null}
+          </span>
+        }
+      />
+      <Row
+        k="Provenance"
+        v={
+          <span>
+            {c.provenance.sourceDocumentId ? <code>{c.provenance.sourceDocumentId}</code> : 'unsourced'} ·{' '}
+            {chip(c.verificationState, c.verificationState === 'verified' ? 'green' : 'grey')}
+            {c.assuranceLevel ? ` ${Math.round(c.assuranceLevel * 100)}%` : ''}
+          </span>
+        }
+      />
+      <Row k="Jurisdiction" v={`${c.jurisdiction.code} · ${c.jurisdiction.privacyRegime}`} />
+    </div>
   );
 }
 
 export default function LibraryPage() {
-  const [busy, setBusy] = useState(false);
-  const [revealed, setRevealed] = useState(false);
-
-  function fakeReveal() {
-    // Behaviour stub: simulates the server round-trip the real onRevealRequest performs.
-    setBusy(true);
-    setTimeout(() => {
-      setBusy(false);
-      setRevealed(true);
-    }, 700);
-  }
-
   return (
     <main>
       <h1 className="admin-h1">Control Library</h1>
       <p className="admin-lead">
-        The security-first, metadata-driven UI controls (<code>@anvaya/ui-web</code>). The
-        trust language — sensitivity tiers, masking, provenance, audit — is the
-        product&apos;s #1 differentiator. Rendering only; all policy/reveal/audit logic
-        lives in <code>@anvaya/ui-core</code>.
+        The <strong>armed, metadata-driven controls</strong> Anvaya uses — not plain inputs.
+        Every control carries its Control Contract: sensitivity tier, validation/regex, format,
+        a provenance <em>(i)</em> info icon, data-source binding, permissions and audit. The
+        control only ever renders the server&apos;s decision (logic lives in{' '}
+        <code>@anvaya/ui-core</code>).
       </p>
-      <p className="admin-note">Demonstration data only — not real records.</p>
+      <p className="admin-note">
+        Demonstration data only — not real records. Click <em>(i)</em> for provenance; reveal a
+        masked value (PAN asks for a PIN step-up).
+      </p>
 
-      <div
-        style={{
-          background: '#FFFFFF',
-          borderRadius: 16,
-          padding: '28px 28px 8px',
-          border: '1px solid rgba(255,255,255,0.12)',
-        }}
-      >
-        <ThemeProvider>
-          <Section
-            title="Sensitivity tiers (colour + icon + text — never colour alone)"
-            blurb="Security level maps to a visual tier: standard (green), sensitive (amber), restricted (red)."
-          >
-            <SensitivityBorder tier="standard">
-              <Text>Standard — public / personal data, shown normally.</Text>
-            </SensitivityBorder>
-            <SensitivityBorder tier="sensitive">
-              <Text>Sensitive — confidential; masked by default, one-tap reveal.</Text>
-            </SensitivityBorder>
-            <SensitivityBorder tier="restricted">
-              <Text>Restricted — secret/sensitive; redacted, PIN step-up to reveal.</Text>
-            </SensitivityBorder>
-            <Stack direction="row" gap={2}>
-              <SensitivityLabel tier="standard" />
-              <SensitivityLabel tier="sensitive" />
-              <SensitivityLabel tier="restricted" />
-            </Stack>
-          </Section>
+      <ThemeProvider>
+        <div style={{ display: 'grid', gap: 14 }}>
+          {DEMO_FIELDS.map((field) => (
+            <div
+              key={field.contract.fieldName}
+              style={{
+                background: '#FFFFFF',
+                borderRadius: 14,
+                padding: 18,
+                display: 'flex',
+                gap: 22,
+                flexWrap: 'wrap',
+                alignItems: 'flex-start',
+              }}
+            >
+              <div style={{ flex: '0 0 300px', maxWidth: 320 }}>
+                <SensitivityField
+                  contract={field.contract}
+                  circleId="demo_family"
+                  purpose="control library showcase"
+                  whoCanSee="Family owners and admins"
+                  auditHref="#"
+                />
+              </div>
+              <Inspector field={field} />
+            </div>
+          ))}
+        </div>
 
-          <Section title="Masking & reveal" blurb="Masked values reveal via a server round-trip; redacted values require permission.">
-            <MaskedField
-              masked={revealed ? '+91 98765 43210' : '+91 ••••• ••210'}
-              busy={busy}
-              onReveal={revealed ? undefined : fakeReveal}
-              revealLabel="Reveal"
-            />
-            <RedactedField note="Redacted — you don't have permission to view this field." />
-            <Stack direction="row" gap={3}>
-              <VerifiedField state="verified" assuranceLevel={0.95} />
-              <VerifiedField state="disputed" />
-              <VerifiedField state="expired" />
-            </Stack>
-          </Section>
-
-          <Section title="Permission & audit badges" blurb="The server's decision, surfaced honestly in the UI.">
-            <Stack direction="row" gap={2}>
-              <PermissionBadge permissions={demoPermissionFull} />
-              <PermissionBadge permissions={demoPermissionViewOnly} />
-              <PermissionBadge permissions={demoPermissionStepUp} />
-              <AuditBadge />
-            </Stack>
-          </Section>
-
-          <Section title="States (real loading / empty / error — no fake content)" blurb="Every screen handles these explicitly.">
-            <LoadingState label="Loading family records…" />
-            <EmptyState title="No documents yet" description="Connect a source to begin organising your family's records." />
-            <ErrorState message="Couldn't reach the catalogue service." />
-          </Section>
-
-          <Section title="Primitives & icons" blurb="The building blocks the controls compose from.">
-            <Stack direction="row" gap={2}>
-              <Icon name="shield-check" />
-              <Icon name="shield-alert" />
-              <Icon name="shield-lock" />
-            </Stack>
-            <Box>
-              <Text>Box / Stack / Text primitives, themed via design tokens.</Text>
-            </Box>
-          </Section>
-        </ThemeProvider>
-      </div>
+        <h2 className="admin-section-title">Permission &amp; audit badges</h2>
+        <div style={{ background: '#FFFFFF', borderRadius: 14, padding: 18, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <PermissionBadge permissions={demoPermissionFull} />
+          <PermissionBadge permissions={demoPermissionViewOnly} />
+          <PermissionBadge permissions={demoPermissionStepUp} />
+          <AuditBadge />
+        </div>
+      </ThemeProvider>
     </main>
   );
 }
