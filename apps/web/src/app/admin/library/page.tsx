@@ -6,14 +6,14 @@
 // full Control Contract: sensitivity, validation/regex, formatting, data-source
 // binding, permissions and provenance. Demonstration data only (see ./demo.ts).
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import {
   ThemeProvider,
-  SensitivityField,
   PermissionBadge,
   AuditBadge,
   DataGrid,
 } from '@anvaya/ui-web';
+import { MetadataField, createDefaultRegistry } from '@anvaya/metadata-renderer';
 import { securityLevelToTier } from '@anvaya/design-tokens';
 import {
   DEMO_FIELDS,
@@ -165,6 +165,7 @@ function Inspector({ field }: { field: DemoField }) {
 }
 
 export default function LibraryPage() {
+  const registry = useMemo(() => createDefaultRegistry(), []);
   return (
     <main>
       <h1 className="admin-h1">Control Library</h1>
@@ -195,14 +196,11 @@ export default function LibraryPage() {
                 alignItems: 'flex-start',
               }}
             >
-              <div style={{ flex: '0 0 300px', maxWidth: 320 }}>
-                <SensitivityField
-                  contract={field.contract}
-                  circleId="demo_family"
-                  purpose="control library showcase"
-                  whoCanSee="Family owners and admins"
-                  auditHref="#"
-                />
+              <div style={{ flex: '1 1 280px', minWidth: 240, maxWidth: 360 }}>
+                <label style={{ fontSize: 11, color: '#8893A7', display: 'block', marginBottom: 4 }}>
+                  {field.contract.label}
+                </label>
+                <MetadataField contract={field.contract} registry={registry} circleId="demo_family" />
               </div>
               <Inspector field={field} />
             </div>

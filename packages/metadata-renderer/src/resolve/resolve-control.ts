@@ -3,6 +3,7 @@ import type {
   FieldDataType,
   ControlType,
   ControlContract,
+  FieldFormatting,
   MaskingState,
   PermissionDecision,
   Provenance,
@@ -10,6 +11,7 @@ import type {
   Jurisdiction,
   LocaleContext,
   ValidationRule,
+  ValidationPattern,
   AuditEvent,
   RevealRequest,
   RevealOutcome,
@@ -52,11 +54,64 @@ export function deriveControlType(dataType: FieldDataType): ControlType {
   return dataTypeToControl[dataType] ?? 'text';
 }
 
+/** Catalog context for deriving control properties from Fabric field metadata. */
+export interface ResolveControlContext {
+  /** Shared validation-pattern registry — `field.validationPatternId` resolves here. */
+  validationPatterns?: ValidationPattern[];
+}
+
+/**
+ * Build the field's validation rules FROM the catalog metadata (not hand-authored):
+ * - `validationPatternId` → the shared `ValidationPattern.pattern` (regex)
+ * - `isRequired` → a required rule
+ * - `dataLength` → a maxLength rule
+ * Server-supplied per-record rules (`input.validation`) are appended after.
+ */
+function deriveValidation(
+  field: CatalogField,
+  ctx: ResolveControlContext | undefined,
+  serverRules: ValidationRule[] | undefined,
+): ValidationRule[] {
+  const rules: ValidationRule[] = [];
+  if (field.isRequired) {
+    rules.push({ ruleId: `${field.name}.required`, message: `${field.displayName} is required`, severity: 'error', required: true });
+  }
+  const pattern = field.validationPatternId
+    ? ctx?.validationPatterns?.find((p) => p.id === field.validationPatternId)
+    : undefined;
+  if (pattern) {
+    rules.push({
+      ruleId: pattern.id,
+      message: pattern.description ?? pattern.title ?? `${field.displayName} format is invalid`,
+      severity: 'error',
+      regex: pattern.pattern,
+      ...(pattern.jurisdictionCode ? { jurisdictionCode: pattern.jurisdictionCode } : {}),
+    });
+  }
+  if (field.dataLength && (field.dataType === 'string' || field.dataType === 'text')) {
+    rules.push({ ruleId: `${field.name}.maxLength`, message: `Max ${field.dataLength} characters`, severity: 'error', maxLength: field.dataLength });
+  }
+  return [...rules, ...(serverRules ?? [])];
+}
+
+/** Derive display formatting from field metadata (e.g. date format by jurisdiction). */
+function deriveFormatting(field: CatalogField, controlType: ControlType): FieldFormatting {
+  if (controlType === 'date' || controlType === 'secureDate') {
+    const j = field.jurisdiction;
+    return { dateFormat: j === 'US' ? 'MM/DD/YYYY' : 'DD/MM/YYYY' };
+  }
+  return {};
+}
+
 /**
  * Projects an OneFabric CatalogField + server-supplied per-record data into a
  * ControlContract the control library can render. Pure and deterministic.
  */
-export function resolveControl(field: CatalogField, input: ResolveControlInput): ControlContract {
+export function resolveControl(
+  field: CatalogField,
+  input: ResolveControlInput,
+  ctx?: ResolveControlContext,
+): ControlContract {
   const controlType = field.controlType ?? deriveControlType(field.dataType);
   const maskingState: MaskingState =
     input.maskingState ?? (input.permissions.canView ? 'none' : 'redacted');
@@ -76,10 +131,12 @@ export function resolveControl(field: CatalogField, input: ResolveControlInput):
     permissions: input.permissions,
     jurisdiction: input.jurisdiction,
     localeContext: input.localeContext,
-    validation: input.validation ?? [],
+    // Properties come from the Fabric field metadata: regex from the ValidationPattern,
+    // required/maxLength from the field, date format from the field's jurisdiction.
+    validation: deriveValidation(field, ctx, input.validation),
     visibilityRules: [],
     dependencies: [],
-    formatting: {},
+    formatting: deriveFormatting(field, controlType),
     onAudit: input.onAudit,
     onRevealRequest: input.onRevealRequest,
   };

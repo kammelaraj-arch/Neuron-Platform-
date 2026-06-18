@@ -4,6 +4,7 @@ import type {
   FormDefinition,
   FormFieldDefinition,
   ControlDefinition,
+  ValidationPattern,
 } from '@anvaya/contracts';
 import type { ResolveControlInput } from './resolve-control';
 import { resolveControl } from './resolve-control';
@@ -30,6 +31,8 @@ export interface BuildFormModelArgs {
   formFields: FormFieldDefinition[];
   controls: ControlDefinition[];
   fields: CatalogField[];
+  /** Shared validation-pattern registry — control regex/format derive from this. */
+  validationPatterns?: ValidationPattern[];
   /** Supplies the server's per-record decision/data for a field (injected). */
   resolveInput: (field: CatalogField) => ResolveControlInput;
 }
@@ -47,7 +50,9 @@ export function buildFormModel(args: BuildFormModelArgs): FormRenderModel {
     .map((ff): FieldRenderModel | null => {
       const field = fieldById.get(ff.entityFieldId);
       if (!field) return null;
-      const contract = resolveControl(field, args.resolveInput(field));
+      const contract = resolveControl(field, args.resolveInput(field), {
+        ...(args.validationPatterns ? { validationPatterns: args.validationPatterns } : {}),
+      });
       const control = controlByFormField.get(ff.id);
       return {
         formFieldId: ff.id,

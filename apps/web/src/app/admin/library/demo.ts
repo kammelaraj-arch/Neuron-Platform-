@@ -1,198 +1,99 @@
-// DEMONSTRATION DATA — control gallery only. NOT real records and NOT business data.
-// Full ControlContract instances (clearly-labelled showcase data, like a Storybook
-// story) used solely to render the armed, metadata-driven controls on the admin
-// Control Library page. Never imported by any product/data path.
+// DEMONSTRATION METADATA — control gallery only. NOT real records / business data.
 //
-// Each demo field pairs a ControlContract (the armed control's full metadata:
-// sensitivity, validation/regex, formatting, provenance, permissions) with its
-// catalog binding (which data source / entity.field it maps to) for the inspector.
+// This file defines OneFabric FIELD METADATA (CatalogField + ValidationPattern) and
+// runs it through the real `resolveControl` pipeline. The point: the controls' PROPERTIES
+// — control type, sensitivity, validation regex, max length, date format — are all set
+// FROM the catalog field metadata (exactly as Fabric would), not hand-authored. Per-record
+// VALUES are supplied here as a stand-in for the FabricApi (no backend yet).
 
 import type {
+  CatalogField,
+  ValidationPattern,
   ControlContract,
-  ControlType,
   PermissionDecision,
-  RevealMethod,
+  Provenance,
+  Jurisdiction,
+  LocaleContext,
   RevealOutcome,
 } from '@anvaya/contracts';
 import type { GridDataSource } from '@anvaya/ui-core';
+import { resolveControl } from '@anvaya/metadata-renderer';
 
 const T = 1_600_000_000_000;
+const rec = (id: string) => ({ id, isActive: true, status: 'active' as const, createdAt: T, updatedAt: T });
 
-const noopAudit = () => {};
+// --- Shared validation-pattern registry (Fabric `sys_regex`) — regex lives HERE ---
+export const VALIDATION_PATTERNS: ValidationPattern[] = [
+  { ...rec('vp_email'), pattern: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', title: 'Email', description: 'Enter a valid email address' },
+  { ...rec('vp_phone_in'), pattern: '^\\+91[0-9]{10}$', title: 'India mobile', description: 'Enter a valid +91 mobile number', jurisdictionCode: 'IN' },
+  { ...rec('vp_pan_in'), pattern: '^[A-Z]{5}[0-9]{4}[A-Z]$', title: 'India PAN', description: 'PAN must be AAAAA9999A', jurisdictionCode: 'IN' },
+];
 
-/** Behaviour stub: simulates the server reveal round-trip (returns the demo value). */
-function makeReveal(value: string): (req: unknown) => Promise<RevealOutcome> {
-  return () =>
-    new Promise((resolve) =>
-      setTimeout(() => resolve({ status: 'revealed', decryptedValue: value, expiresAt: Date.now() + 60_000 }), 600),
-    );
+const cls = (securityLevel: ControlContract['classification']['securityLevel']) =>
+  ({ securityLevel, scope: 'family' as const, category: 'primary' as const, retention: 'lifetime' as const, temporal: 'current' as const });
+
+// --- Fabric CatalogFields for the `person` entity (the field metadata) ---
+export const PERSON_FIELDS: CatalogField[] = [
+  { ...rec('f_full_name'), entityId: 'e_person', name: 'full_name', displayName: 'Full name', dataType: 'string', controlType: 'text', nullable: false, dataLength: 120, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: true, isReadOnly: false, criticality: 'medium', search: { quickSearchable: true, advancedSearchable: true, quickView: true } },
+  { ...rec('f_email'), entityId: 'e_person', name: 'email', displayName: 'Email', dataType: 'string', controlType: 'text', nullable: true, dataLength: 200, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_email', classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: true, advancedSearchable: true, quickView: false } },
+  { ...rec('f_mobile'), entityId: 'e_person', name: 'mobile', displayName: 'Mobile number', dataType: 'string', controlType: 'text', nullable: true, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_phone_in', classification: cls('confidential'), jurisdiction: 'IN', isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: true, quickView: false } },
+  { ...rec('f_dob'), entityId: 'e_person', name: 'date_of_birth', displayName: 'Date of birth', dataType: 'date', controlType: 'date', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('confidential'), jurisdiction: 'IN', isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  { ...rec('f_pan'), entityId: 'e_person', name: 'pan', displayName: 'PAN (India)', dataType: 'string', controlType: 'secureText', nullable: true, isPrimaryKey: false, isForeignKey: false, validationPatternId: 'vp_pan_in', classification: cls('secret'), jurisdiction: 'IN', isRequired: false, isReadOnly: true, criticality: 'critical', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  { ...rec('f_medical'), entityId: 'e_person', name: 'medical_note', displayName: 'Medical note', dataType: 'text', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('secret'), isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+];
+
+// Per-record server data (stand-in for FabricApi): permission + value + masking.
+const jurisdiction: Jurisdiction = { code: 'IN', privacyRegime: 'DPDP_2023', defaultRetention: 'lifetime' };
+const locale: LocaleContext = { locale: 'en-IN', direction: 'ltr' };
+const perm = (over: Partial<PermissionDecision> = {}): PermissionDecision => ({ canView: true, canEdit: true, canShare: false, canExport: false, requiresStepUp: false, requiredRevealMethod: 'none', ...over });
+const prov = (over: Partial<Provenance> = {}): Provenance => ({ setBy: 'system_import', setAt: T, verificationState: 'unverified', assuranceLevel: 0, ...over });
+const reveal = (value: string) => (): Promise<RevealOutcome> => new Promise((r) => setTimeout(() => r({ status: 'revealed', decryptedValue: value, expiresAt: Date.now() + 60_000 }), 600));
+
+interface PerRecord {
+  permissions: PermissionDecision;
+  value: unknown;
+  displayValue: string;
+  maskingState?: ControlContract['maskingState'];
+  provenance: Provenance;
+  revealValue?: string;
 }
 
-const perm = (over: Partial<PermissionDecision> = {}): PermissionDecision => ({
-  canView: true,
-  canEdit: true,
-  canShare: false,
-  canExport: false,
-  requiresStepUp: false,
-  requiredRevealMethod: 'none' as RevealMethod,
-  ...over,
-});
+const RECORD: Record<string, PerRecord> = {
+  full_name: { permissions: perm(), value: 'Asha Mehta', displayValue: 'Asha Mehta', provenance: prov({ sourceDocumentId: 'doc_passport', verificationState: 'verified', assuranceLevel: 0.98 }) },
+  email: { permissions: perm(), value: 'asha@example.in', displayValue: 'asha@example.in', provenance: prov() },
+  mobile: { permissions: perm({ requiredRevealMethod: 'tap' }), value: null, displayValue: '+91 ••••• ••210', maskingState: 'masked', provenance: prov(), revealValue: '+91 98765 43210' },
+  date_of_birth: { permissions: perm({ requiredRevealMethod: 'tap' }), value: null, displayValue: '••/••/1990', maskingState: 'masked', provenance: prov(), revealValue: '14/03/1990' },
+  pan: { permissions: perm({ requiresStepUp: true, requiredRevealMethod: 'pin', canEdit: false }), value: null, displayValue: 'Redacted', maskingState: 'masked', provenance: prov({ sourceDocumentId: 'doc_pan_card', verificationState: 'verified', assuranceLevel: 0.9 }), revealValue: 'ABCPM1234K' },
+  medical_note: { permissions: perm({ canView: false, canEdit: false }), value: null, displayValue: 'Redacted', provenance: prov() },
+};
 
 export interface DemoField {
   contract: ControlContract;
-  /** Catalog binding shown in the inspector — where this control maps to. */
-  binding: { source: string; entity: string; field: string };
-  /** The underlying value, for the reveal stub (demo only). */
-}
-
-interface MakeArgs {
-  fieldName: string;
-  label: string;
-  controlType: ControlType;
-  displayValue: string;
-  securityLevel: ControlContract['classification']['securityLevel'];
-  masking: ControlContract['maskingState'];
-  permissions?: Partial<PermissionDecision>;
-  validation?: ControlContract['validation'];
-  formatting?: ControlContract['formatting'];
-  verification?: ControlContract['verificationState'];
-  assurance?: number;
-  sourceDocumentId?: string;
-  jurisdiction?: { code: 'IN' | 'UK' | 'US'; privacyRegime: string };
-  revealValue?: string;
   binding: { source: string; entity: string; field: string };
 }
 
-function make(a: MakeArgs): DemoField {
-  const contract: ControlContract = {
-    fieldName: a.fieldName,
-    label: a.label,
-    controlType: a.controlType,
-    value: a.masking === 'none' ? a.displayValue : null,
-    displayValue: a.displayValue,
-    readOnly: false,
-    maskingState: a.masking,
-    classification: {
-      securityLevel: a.securityLevel,
-      scope: 'family',
-      category: 'primary',
-      retention: 'lifetime',
-      temporal: 'current',
-    },
-    verificationState: a.verification ?? 'unverified',
-    assuranceLevel: a.assurance ?? 0,
-    provenance: {
-      ...(a.sourceDocumentId ? { sourceDocumentId: a.sourceDocumentId } : {}),
-      setBy: 'system_import',
-      setAt: T,
-      verificationState: a.verification ?? 'unverified',
-      assuranceLevel: a.assurance ?? 0,
-    },
-    permissions: perm(a.permissions),
-    jurisdiction: {
-      code: a.jurisdiction?.code ?? 'IN',
-      privacyRegime: a.jurisdiction?.privacyRegime ?? 'DPDP_2023',
-      defaultRetention: 'lifetime',
-    },
-    localeContext: { locale: 'en-IN', direction: 'ltr' },
-    validation: a.validation ?? [],
-    visibilityRules: [],
-    dependencies: [],
-    formatting: a.formatting ?? {},
-    onAudit: noopAudit,
-    onRevealRequest: makeReveal(a.revealValue ?? a.displayValue),
-  };
-  return { contract, binding: a.binding };
-}
+const SOURCE_BY_FIELD: Record<string, string> = { email: 'Gmail connector' };
 
-// --- The showcase fields (one per behaviour) ---
-export const DEMO_FIELDS: DemoField[] = [
-  make({
-    fieldName: 'full_name',
-    label: 'Full name',
-    controlType: 'text',
-    displayValue: 'Asha Mehta',
-    securityLevel: 'personal',
-    masking: 'none',
-    verification: 'verified',
-    assurance: 0.98,
-    sourceDocumentId: 'doc_passport',
-    validation: [{ ruleId: 'req', message: 'Name is required', severity: 'error', required: true, maxLength: 120 }],
-    binding: { source: 'Anvaya (internal)', entity: 'person', field: 'full_name' },
-  }),
-  make({
-    fieldName: 'email',
-    label: 'Email',
-    controlType: 'text',
-    displayValue: 'asha@example.in',
-    securityLevel: 'personal',
-    masking: 'none',
-    validation: [
-      {
-        ruleId: 'email',
-        message: 'Enter a valid email address',
-        severity: 'error',
-        regex: '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$',
-      },
-    ],
-    binding: { source: 'Gmail connector', entity: 'person', field: 'email' },
-  }),
-  make({
-    fieldName: 'mobile',
-    label: 'Mobile number',
-    controlType: 'text',
-    displayValue: '+91 ••••• ••210',
-    revealValue: '+91 98765 43210',
-    securityLevel: 'confidential',
-    masking: 'masked',
-    permissions: { requiredRevealMethod: 'tap' },
-    formatting: { partialMask: true, maskChar: '•' },
-    validation: [
-      { ruleId: 'phone_in', message: 'Enter a valid Indian mobile', severity: 'error', regex: '^\\+91[0-9]{10}$', jurisdictionCode: 'IN' },
-    ],
-    binding: { source: 'Anvaya (internal)', entity: 'person', field: 'mobile' },
-  }),
-  make({
-    fieldName: 'dob',
-    label: 'Date of birth',
-    controlType: 'date',
-    displayValue: '••/••/1990',
-    revealValue: '14/03/1990',
-    securityLevel: 'confidential',
-    masking: 'masked',
-    permissions: { requiredRevealMethod: 'tap' },
-    formatting: { dateFormat: 'DD/MM/YYYY' },
-    binding: { source: 'Anvaya (internal)', entity: 'person', field: 'date_of_birth' },
-  }),
-  make({
-    fieldName: 'pan',
-    label: 'PAN (India)',
-    controlType: 'secureText',
-    displayValue: 'Redacted',
-    revealValue: 'ABCPM1234K',
-    securityLevel: 'secret',
-    masking: 'masked',
-    permissions: { requiresStepUp: true, requiredRevealMethod: 'pin', canEdit: false },
-    verification: 'verified',
-    assurance: 0.9,
-    sourceDocumentId: 'doc_pan_card',
-    jurisdiction: { code: 'IN', privacyRegime: 'DPDP_2023' },
-    validation: [
-      { ruleId: 'pan_in', message: 'PAN must be AAAAA9999A', severity: 'error', regex: '^[A-Z]{5}[0-9]{4}[A-Z]$', jurisdictionCode: 'IN' },
-    ],
-    binding: { source: 'Anvaya (internal)', entity: 'person', field: 'pan' },
-  }),
-  make({
-    fieldName: 'medical_note',
-    label: 'Medical note (no permission)',
-    controlType: 'text',
-    displayValue: 'Redacted',
-    securityLevel: 'secret',
-    masking: 'redacted',
-    permissions: { canView: false, canEdit: false },
-    binding: { source: 'Anvaya (internal)', entity: 'person', field: 'medical_note' },
-  }),
-];
+/** Resolve each Fabric field into a ControlContract — properties come from metadata. */
+export const DEMO_FIELDS: DemoField[] = PERSON_FIELDS.map((field) => {
+  const r = RECORD[field.name]!;
+  const contract = resolveControl(
+    field,
+    {
+      permissions: r.permissions,
+      value: r.value,
+      displayValue: r.displayValue,
+      ...(r.maskingState ? { maskingState: r.maskingState } : {}),
+      provenance: r.provenance,
+      jurisdiction,
+      localeContext: locale,
+      onAudit: () => {},
+      onRevealRequest: reveal(r.revealValue ?? r.displayValue),
+    },
+    { validationPatterns: VALIDATION_PATTERNS },
+  );
+  return { contract, binding: { source: SOURCE_BY_FIELD[field.name] ?? 'Anvaya (internal)', entity: 'person', field: field.name } };
+});
 
 // Permission badge demos
 export const demoPermissionFull = perm();
@@ -200,21 +101,8 @@ export const demoPermissionViewOnly = perm({ canEdit: false });
 export const demoPermissionStepUp = perm({ canEdit: false, requiresStepUp: true, requiredRevealMethod: 'pin' });
 
 // --- DataGrid demo sources (clearly-labelled demonstration data) ---------------
-// Two sources with different shapes — switching between them on the page proves the
-// grid's "just change the data source" behaviour (same paging/sort/search).
-
-export interface DemoPerson {
-  name: string;
-  relationship: string;
-  region: string;
-  verified: string;
-}
-export interface DemoDocument {
-  title: string;
-  type: string;
-  owner: string;
-  year: number;
-}
+export interface DemoPerson { name: string; relationship: string; region: string; verified: string }
+export interface DemoDocument { title: string; type: string; owner: string; year: number }
 
 export const demoPeopleSource: GridDataSource<DemoPerson> = {
   columns: [

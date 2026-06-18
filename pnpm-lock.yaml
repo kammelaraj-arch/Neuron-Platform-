@@ -41,6 +41,9 @@ importers:
       '@anvaya/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
+      '@anvaya/metadata-renderer':
+        specifier: workspace:*
+        version: link:../../packages/metadata-renderer
       '@anvaya/ui-core':
         specifier: workspace:*
         version: link:../../packages/ui-core

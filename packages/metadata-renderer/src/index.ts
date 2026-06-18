@@ -3,7 +3,7 @@
 
 // Resolution (pure)
 export { resolveControl, deriveControlType } from './resolve/resolve-control';
-export type { ResolveControlInput } from './resolve/resolve-control';
+export type { ResolveControlInput, ResolveControlContext } from './resolve/resolve-control';
 export { buildFormModel } from './resolve/build-form-model';
 export type { FormRenderModel, FieldRenderModel, BuildFormModelArgs } from './resolve/build-form-model';
 
