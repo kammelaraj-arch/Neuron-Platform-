@@ -265,6 +265,9 @@ CATALOG = [
     ("REN-003", "Renderer", "Flagship SensitivityField family",
      "—", "ui-web/src/sensitivity/*", "Tested", "5 tests + axe",
      "Tiered reveal (standard/sensitive/restricted); audit on every attempt."),
+    ("REN-004", "Renderer", "DataGrid (paging/sorting/search; swap data source)",
+     "—", "ui-core/src/grid/* + ui-web/src/data/DataGrid.tsx", "Tested", "11 unit",
+     "Headless queryGrid (search->sort->paginate) + useDataGrid; render skin with sortable headers, search, pager. 'Just change the data source'."),
 
     # ---- Anvaya domain entities to model (update as catalog is processed) ----
     ("ENT-001", "Domain entity", "Person (golden record / Digital DNA reference)",

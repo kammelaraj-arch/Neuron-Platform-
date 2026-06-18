@@ -19,6 +19,13 @@ export { formatFieldValue } from './formatting/format-field-value';
 // Audit (pure)
 export { createAuditEvent } from './audit/create-audit-event';
 
+// Data grid (headless: search → sort → paginate over any data source)
+export { searchRows, sortRows, totalPages, queryGrid, nextSort } from './grid/grid';
+export { useDataGrid } from './grid/use-data-grid';
+export { initialGridQuery, DEFAULT_PAGE_SIZE } from './grid/types';
+export type { ColumnDef, GridDataSource, GridQuery, GridResult, SortDirection } from './grid/types';
+export type { UseDataGridOptions, UseDataGridReturn } from './grid/use-data-grid';
+
 // React hooks
 export { useFieldPolicy } from './hooks/use-field-policy';
 export { useReveal } from './hooks/use-reveal';

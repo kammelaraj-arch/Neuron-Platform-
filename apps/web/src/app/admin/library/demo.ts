@@ -14,6 +14,7 @@ import type {
   RevealMethod,
   RevealOutcome,
 } from '@anvaya/contracts';
+import type { GridDataSource } from '@anvaya/ui-core';
 
 const T = 1_600_000_000_000;
 
@@ -197,3 +198,65 @@ export const DEMO_FIELDS: DemoField[] = [
 export const demoPermissionFull = perm();
 export const demoPermissionViewOnly = perm({ canEdit: false });
 export const demoPermissionStepUp = perm({ canEdit: false, requiresStepUp: true, requiredRevealMethod: 'pin' });
+
+// --- DataGrid demo sources (clearly-labelled demonstration data) ---------------
+// Two sources with different shapes — switching between them on the page proves the
+// grid's "just change the data source" behaviour (same paging/sort/search).
+
+export interface DemoPerson {
+  name: string;
+  relationship: string;
+  region: string;
+  verified: string;
+}
+export interface DemoDocument {
+  title: string;
+  type: string;
+  owner: string;
+  year: number;
+}
+
+export const demoPeopleSource: GridDataSource<DemoPerson> = {
+  columns: [
+    { key: 'name', header: 'Name' },
+    { key: 'relationship', header: 'Relationship' },
+    { key: 'region', header: 'Region' },
+    { key: 'verified', header: 'Verified', align: 'center' },
+  ],
+  rows: [
+    { name: 'Asha Mehta', relationship: 'self', region: 'IN', verified: 'yes' },
+    { name: 'Ravi Mehta', relationship: 'spouse', region: 'IN', verified: 'yes' },
+    { name: 'Meera Mehta', relationship: 'child', region: 'IN', verified: 'no' },
+    { name: 'Sunil Rao', relationship: 'parent', region: 'IN', verified: 'yes' },
+    { name: 'Leela Rao', relationship: 'parent', region: 'UK', verified: 'no' },
+    { name: 'Tom Carter', relationship: 'guardian', region: 'UK', verified: 'yes' },
+    { name: 'Nina Patel', relationship: 'sibling', region: 'US', verified: 'no' },
+    { name: 'Dev Patel', relationship: 'sibling', region: 'US', verified: 'yes' },
+    { name: 'Priya Shah', relationship: 'child', region: 'IN', verified: 'no' },
+    { name: 'Arjun Shah', relationship: 'child', region: 'IN', verified: 'yes' },
+    { name: 'Kiran Bose', relationship: 'cousin', region: 'IN', verified: 'no' },
+    { name: 'Maya Bose', relationship: 'cousin', region: 'UK', verified: 'yes' },
+  ],
+};
+
+export const demoDocumentsSource: GridDataSource<DemoDocument> = {
+  columns: [
+    { key: 'title', header: 'Document' },
+    { key: 'type', header: 'Type' },
+    { key: 'owner', header: 'Owner' },
+    { key: 'year', header: 'Year', align: 'right' },
+  ],
+  rows: [
+    { title: 'Passport', type: 'identity', owner: 'Asha Mehta', year: 2021 },
+    { title: 'PAN card', type: 'identity', owner: 'Asha Mehta', year: 2019 },
+    { title: 'Marriage certificate', type: 'legal', owner: 'Asha & Ravi', year: 2016 },
+    { title: 'House deed', type: 'property', owner: 'Ravi Mehta', year: 2018 },
+    { title: 'Birth certificate', type: 'identity', owner: 'Meera Mehta', year: 2020 },
+    { title: 'Life insurance', type: 'financial', owner: 'Ravi Mehta', year: 2022 },
+    { title: 'Will', type: 'legal', owner: 'Sunil Rao', year: 2023 },
+    { title: 'Bank statement', type: 'financial', owner: 'Asha Mehta', year: 2024 },
+    { title: 'School records', type: 'education', owner: 'Meera Mehta', year: 2024 },
+    { title: 'Vehicle registration', type: 'property', owner: 'Ravi Mehta', year: 2017 },
+    { title: 'Tax return', type: 'financial', owner: 'Asha Mehta', year: 2023 },
+  ],
+};

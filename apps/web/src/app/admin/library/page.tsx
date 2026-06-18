@@ -6,11 +6,13 @@
 // full Control Contract: sensitivity, validation/regex, formatting, data-source
 // binding, permissions and provenance. Demonstration data only (see ./demo.ts).
 
+import { useState } from 'react';
 import {
   ThemeProvider,
   SensitivityField,
   PermissionBadge,
   AuditBadge,
+  DataGrid,
 } from '@anvaya/ui-web';
 import { securityLevelToTier } from '@anvaya/design-tokens';
 import {
@@ -19,7 +21,43 @@ import {
   demoPermissionFull,
   demoPermissionViewOnly,
   demoPermissionStepUp,
+  demoPeopleSource,
+  demoDocumentsSource,
 } from './demo';
+
+function DataGridDemo() {
+  // The switcher literally swaps the data source — same grid, paging/sort/search intact.
+  const [src, setSrc] = useState<'people' | 'documents'>('people');
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+        {(['people', 'documents'] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setSrc(s)}
+            style={{
+              fontSize: 13,
+              padding: '6px 12px',
+              borderRadius: 8,
+              border: '1px solid var(--glass-border)',
+              background: src === s ? 'var(--accent)' : 'var(--glass)',
+              color: src === s ? '#fff' : 'var(--text-secondary)',
+              cursor: 'pointer',
+            }}
+          >
+            {s === 'people' ? 'People source' : 'Documents source'}
+          </button>
+        ))}
+      </div>
+      {src === 'people' ? (
+        <DataGrid source={demoPeopleSource} pageSize={5} searchPlaceholder="Search people…" />
+      ) : (
+        <DataGrid source={demoDocumentsSource} pageSize={5} searchPlaceholder="Search documents…" />
+      )}
+    </div>
+  );
+}
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   if (v === null || v === undefined || v === '') return null;
@@ -170,6 +208,13 @@ export default function LibraryPage() {
             </div>
           ))}
         </div>
+
+        <h2 className="admin-section-title">Data grid — paging, sorting &amp; search (just change the data source)</h2>
+        <p className="admin-note" style={{ marginTop: -6 }}>
+          The default table control. Click a column header to sort, type to search, page through
+          results. Use the switcher to point the same grid at a different data source.
+        </p>
+        <DataGridDemo />
 
         <h2 className="admin-section-title">Permission &amp; audit badges</h2>
         <div style={{ background: '#FFFFFF', borderRadius: 14, padding: 18, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
