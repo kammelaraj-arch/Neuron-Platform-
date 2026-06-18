@@ -33,7 +33,7 @@ export default function SignupPage() {
   const submit = () => {
     if (!valid) return;
     register({ displayName: displayName.trim(), email: email.trim(), mobile: mobile.trim() ? `${country.dial} ${mobile.trim()}` : undefined, preferredLanguage: language, region });
-    router.push('/onboarding');
+    router.push('/app');
   };
 
   return (
