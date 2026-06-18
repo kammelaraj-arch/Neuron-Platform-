@@ -16,6 +16,8 @@ export const ControlType = {
   richText: 'richText',
   tagEditor: 'tagEditor',
   fileUpload: 'fileUpload',
+  imageUpload: 'imageUpload',
+  address: 'address',
   sensitivityField: 'sensitivityField',
 } as const;
 export type ControlType = (typeof ControlType)[keyof typeof ControlType];

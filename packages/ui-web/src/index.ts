@@ -41,3 +41,5 @@ export type { DataGridProps } from './data/DataGrid';
 // Metadata-driven input controls (date with D/M/Y + year select, dropdown, checkbox, radio)
 export { DateFieldControl, DropdownControl, CheckboxControl, RadioGroupControl } from './controls/inputs';
 export type { ControlBodyProps } from './controls/inputs';
+// File / image upload + address (search + manual override + GPS)
+export { FileUploadControl, ImageUploadControl, AddressControl } from './controls/media';

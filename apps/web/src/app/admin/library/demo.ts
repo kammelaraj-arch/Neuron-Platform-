@@ -48,6 +48,9 @@ export const PERSON_FIELDS: CatalogField[] = [
   { ...rec('f_rel'), entityId: 'e_person', name: 'relationship', displayName: 'Relationship', dataType: 'string', controlType: 'dropdown', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: false, advancedSearchable: true, quickView: true } },
   { ...rec('f_title'), entityId: 'e_person', name: 'title', displayName: 'Title', dataType: 'string', controlType: 'radioGroup', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
   { ...rec('f_consent'), entityId: 'e_person', name: 'data_consent', displayName: 'Data-sharing consent', dataType: 'boolean', controlType: 'checkbox', nullable: false, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  { ...rec('f_photo'), entityId: 'e_person', name: 'photo', displayName: 'Photo', dataType: 'binary', controlType: 'imageUpload', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'low', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  { ...rec('f_doc'), entityId: 'e_person', name: 'id_document', displayName: 'ID document', dataType: 'binary', controlType: 'fileUpload', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'high', search: { quickSearchable: false, advancedSearchable: false, quickView: false } },
+  { ...rec('f_address'), entityId: 'e_person', name: 'address', displayName: 'Address', dataType: 'json', controlType: 'address', nullable: true, isPrimaryKey: false, isForeignKey: false, classification: cls('personal'), isRequired: false, isReadOnly: false, criticality: 'medium', search: { quickSearchable: false, advancedSearchable: true, quickView: false } },
 ];
 
 // Per-record server data (stand-in for FabricApi): permission + value + masking.
@@ -83,6 +86,9 @@ const RECORD: Record<string, PerRecord> = {
     { value: 'mr', label: 'Mr' }, { value: 'ms', label: 'Ms' }, { value: 'mrs', label: 'Mrs' }, { value: 'dr', label: 'Dr' },
   ] },
   data_consent: { permissions: perm(), value: true, displayValue: 'Consent given', provenance: prov() },
+  photo: { permissions: perm(), value: null, displayValue: '', provenance: prov() },
+  id_document: { permissions: perm(), value: null, displayValue: '', provenance: prov() },
+  address: { permissions: perm(), value: null, displayValue: '', provenance: prov() },
 };
 
 export interface DemoField {

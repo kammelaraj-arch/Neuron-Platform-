@@ -1,5 +1,13 @@
 import type { ControlType } from '@anvaya/contracts';
-import { DateFieldControl, DropdownControl, CheckboxControl, RadioGroupControl } from '@anvaya/ui-web';
+import {
+  DateFieldControl,
+  DropdownControl,
+  CheckboxControl,
+  RadioGroupControl,
+  FileUploadControl,
+  ImageUploadControl,
+  AddressControl,
+} from '@anvaya/ui-web';
 import type { ControlRegistry, ControlRenderer } from './control-registry';
 import { createRegistry } from './control-registry';
 import { BasicField } from '../components/BasicField';
@@ -19,6 +27,9 @@ const date: ControlRenderer = ({ contract }) => <DateFieldControl contract={cont
 const dropdown: ControlRenderer = ({ contract }) => <DropdownControl contract={contract} />;
 const checkbox: ControlRenderer = ({ contract }) => <CheckboxControl contract={contract} />;
 const radio: ControlRenderer = ({ contract }) => <RadioGroupControl contract={contract} />;
+const file: ControlRenderer = ({ contract }) => <FileUploadControl contract={contract} />;
+const image: ControlRenderer = ({ contract }) => <ImageUploadControl contract={contract} />;
+const address: ControlRenderer = ({ contract }) => <AddressControl contract={contract} />;
 
 export function createDefaultRegistry(): ControlRegistry {
   const basic: ControlRenderer = BasicField;
@@ -31,6 +42,8 @@ export function createDefaultRegistry(): ControlRegistry {
     ['toggle', checkbox],
     ['checkbox', checkbox],
     ['radioGroup', radio],
-    ['fileUpload', basic],
+    ['fileUpload', file],
+    ['imageUpload', image],
+    ['address', address],
   ]);
 }
