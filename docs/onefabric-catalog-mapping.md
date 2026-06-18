@@ -94,3 +94,30 @@ The catalog spine still leads with `DataSource`/`DataSourceKind`
 (`internal|database|api|file|iot|mailbox|drive`) + `homeRegion`. `org_platform20`
 folds everything under one platform source; OneFabric generalises that so a cooking
 DB, a TV app, a mailbox or an external API are all registered the same way.
+
+## CatalogField → ControlContract mapping (every control property has a metadata source)
+
+`resolveControl` (`packages/metadata-renderer/src/resolve/resolve-control.ts`) is the
+single place field metadata becomes a control. The mapping is verified by
+`resolve-control.test.ts` (11 assertions) so it cannot silently drift:
+
+| ControlContract property | Source in Fabric field metadata |
+| --- | --- |
+| `fieldName` | `CatalogField.name` |
+| `label` | `CatalogField.displayName` |
+| `controlType` | `CatalogField.controlType` ?? derived from `dataType` |
+| `classification` (sensitivity tier) | `CatalogField.classification` |
+| `readOnly` | `CatalogField.isReadOnly` (or server `!canEdit`) |
+| `validation` required | `CatalogField.isRequired` |
+| `validation` maxLength | `CatalogField.dataLength` (string/text) |
+| `validation` regex | `CatalogField.validationPatternId` → `ValidationPattern.pattern` |
+| `formatting.dateFormat` | `CatalogField.jurisdiction` (date controls) |
+| `formatting.decimalPlaces` | `CatalogField.dataType` (decimal=2, integer=0) |
+| `jurisdiction` | `CatalogField.jurisdiction` (else ambient) |
+| `reference` | `CatalogField.fkEntityId` (reference/lookup controls) |
+| `value` / `displayValue` / `maskingState` / `permissions` / `provenance` | per-record, from the server (FabricApi) — runtime data, not catalog shape |
+
+**Intentionally not single-control properties:** `criticality`, `dataQuality`, and
+`search` (FieldSearchBehavior) are governance/grid concerns, surfaced elsewhere (DQ
+pipeline, DataGrid), not on an individual control. `defaultValue` arrives as the
+per-record `value` for new records.

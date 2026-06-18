@@ -94,12 +94,14 @@ function deriveValidation(
   return [...rules, ...(serverRules ?? [])];
 }
 
-/** Derive display formatting from field metadata (e.g. date format by jurisdiction). */
+/** Derive display formatting from field metadata: date format + numeric precision. */
 function deriveFormatting(field: CatalogField, controlType: ControlType): FieldFormatting {
   if (controlType === 'date' || controlType === 'secureDate') {
     const j = field.jurisdiction;
     return { dateFormat: j === 'US' ? 'MM/DD/YYYY' : 'DD/MM/YYYY' };
   }
+  if (field.dataType === 'decimal') return { decimalPlaces: 2 };
+  if (field.dataType === 'integer') return { decimalPlaces: 0 };
   return {};
 }
 
@@ -116,6 +118,11 @@ export function resolveControl(
   const maskingState: MaskingState =
     input.maskingState ?? (input.permissions.canView ? 'none' : 'redacted');
 
+  // The field's own jurisdiction (metadata) takes precedence over the ambient one.
+  const jurisdiction: Jurisdiction = field.jurisdiction
+    ? { ...input.jurisdiction, code: field.jurisdiction }
+    : input.jurisdiction;
+
   return {
     fieldName: field.name,
     label: field.displayName, // server pre-localizes in production
@@ -129,14 +136,16 @@ export function resolveControl(
     assuranceLevel: input.assuranceLevel ?? input.provenance.assuranceLevel,
     provenance: input.provenance,
     permissions: input.permissions,
-    jurisdiction: input.jurisdiction,
+    jurisdiction,
     localeContext: input.localeContext,
     // Properties come from the Fabric field metadata: regex from the ValidationPattern,
-    // required/maxLength from the field, date format from the field's jurisdiction.
+    // required/maxLength from the field, date/number format derived, jurisdiction from
+    // the field, and the reference target from fkEntityId.
     validation: deriveValidation(field, ctx, input.validation),
     visibilityRules: [],
     dependencies: [],
     formatting: deriveFormatting(field, controlType),
+    ...(field.fkEntityId ? { reference: { entityId: field.fkEntityId } } : {}),
     onAudit: input.onAudit,
     onRevealRequest: input.onRevealRequest,
   };

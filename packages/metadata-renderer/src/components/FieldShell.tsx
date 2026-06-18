@@ -21,6 +21,8 @@ export interface FieldShellProps {
 function metaHint(contract: ControlContract): string {
   const parts: string[] = [contract.controlType];
   if (contract.formatting.dateFormat) parts.push(contract.formatting.dateFormat);
+  if (contract.formatting.decimalPlaces !== undefined) parts.push(`${contract.formatting.decimalPlaces} dp`);
+  if (contract.reference) parts.push(`→ ${contract.reference.entityId}`);
   const pattern = contract.validation.find((r) => r.regex);
   if (pattern) parts.push(pattern.message);
   return parts.join(' · ');

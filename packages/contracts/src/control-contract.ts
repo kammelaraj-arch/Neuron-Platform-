@@ -71,6 +71,13 @@ export interface ControlContract {
 
   formatting: FieldFormatting;
 
+  /**
+   * For reference/lookup controls (dropdown/typeahead): the catalog entity this field
+   * points at (from CatalogField.fkEntityId). Lets the control load its option source
+   * without hard-coding it. Absent for non-reference fields.
+   */
+  reference?: { entityId: string };
+
   // Hooks — provided by the host app, called by the control library
   onAudit: (event: AuditEvent) => void;
   onRevealRequest: (request: RevealRequest) => Promise<RevealOutcome>;

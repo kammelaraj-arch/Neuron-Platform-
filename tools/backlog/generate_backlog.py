@@ -258,7 +258,7 @@ CATALOG = [
     # ---- Rendering chain (catalog -> screen) ----
     ("REN-001", "Renderer", "resolveControl (CatalogField -> ControlContract)",
      "—", "metadata-renderer/src/resolve/resolve-control.ts", "Tested", "unit+integration",
-     "Projects field + injected server PermissionDecision; derives validation REGEX from ValidationPattern, required/maxLength + date format FROM field metadata; never decides permissions."),
+     "Field->Control mapping (11 tests): label/controlType/classification/readOnly + validation regex/required/maxLength + date&numeric format + jurisdiction + fkEntityId reference, all FROM field metadata; never decides permissions."),
     ("REN-002", "Renderer", "buildFormModel + MetadataForm/MetadataField",
      "—", "metadata-renderer/src/...", "Tested", "4 integration tests",
      "Ordered/grouped, permission-aware; routes sensitive fields to SensitivityField."),
