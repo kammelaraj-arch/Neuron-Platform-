@@ -45,22 +45,19 @@ export function FieldShell({ contract, children, whoCanSee, auditHref }: FieldSh
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-      {/* Header: tier pill · label · required — then verified badge + (i) pushed right. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span className={`anv-tier anv-tier-${tier}`} title={`${tier} sensitivity`}>
-          <Icon name={tierIcon[tier]} size={11} color={t.fg} /> {t.label}
-        </span>
-        <label style={{ fontSize: 13.5, fontWeight: 600, color: '#1F2A3D', letterSpacing: '-0.01em' }}>
+      {/* Header: tier ICON (no word — see the Glossary) · label · required — then the
+          verified icon + (i) provenance popover pushed to the right. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+        <Icon name={tierIcon[tier]} size={17} color={t.fg} title={`${t.label} — sensitivity tier (see Glossary)`} />
+        <label style={{ fontSize: 14, fontWeight: 600, color: '#1F2A3D', letterSpacing: '-0.01em' }}>
           {contract.label}
         </label>
         {required ? (
-          <span style={{ color: '#B11F1F', fontSize: 14, fontWeight: 700, lineHeight: 1 }} title="Required">*</span>
+          <span style={{ color: '#B11F1F', fontSize: 15, fontWeight: 700, lineHeight: 1 }} title="Required">*</span>
         ) : null}
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           {verified ? (
-            <span className="anv-verified" title={`Verified · ${assurance}% assurance`}>
-              <Icon name="shield-check" size={13} color="#1B7A3D" /> Verified{assurance ? ` ${assurance}%` : ''}
-            </span>
+            <Icon name="shield-check" size={15} color="#1B7A3D" title={`Verified${assurance ? ` · ${assurance}% assurance` : ''}`} />
           ) : null}
           <ProvenancePopover
             provenance={contract.provenance}

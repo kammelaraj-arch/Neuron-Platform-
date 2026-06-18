@@ -19,13 +19,19 @@ export function ProvenancePopover({ provenance, whoCanSee, auditHref }: Provenan
   const setAt = new Date(provenance.setAt).toISOString().slice(0, 10);
 
   return (
-    <span style={{ position: 'relative', display: 'inline-flex' }}>
+    <span
+      style={{ position: 'relative', display: 'inline-flex' }}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
       <button
         type="button"
         aria-expanded={open}
         aria-label="Show provenance details"
         onClick={() => setOpen((o) => !o)}
-        style={{ display: 'inline-flex', color: colors.neutral500 }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        style={{ display: 'inline-flex', color: colors.neutral500, cursor: 'help' }}
       >
         <Icon name="info" size={14} color={colors.neutral500} />
       </button>

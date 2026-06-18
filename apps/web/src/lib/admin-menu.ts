@@ -60,6 +60,15 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     icon: 'M9 12h6m-6 4h6m2 4H7a2 2 0 01-2-2V5a2 2 0 012-2h7l5 5v11a2 2 0 01-2 2z',
   },
   {
+    id: 'glossary',
+    label: 'Glossary',
+    href: '/admin/glossary',
+    section: 'platform',
+    status: 'live',
+    sequence: 5,
+    icon: 'M12 6.5A2.5 2.5 0 0114.5 4H20v14h-5.5a2.5 2.5 0 00-2.5 2.5M12 6.5A2.5 2.5 0 009.5 4H4v14h5.5a2.5 2.5 0 012.5 2.5M12 6.5v14',
+  },
+  {
     id: 'families',
     label: 'Tenants & Families',
     href: '/admin/families',
