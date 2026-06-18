@@ -1,0 +1,90 @@
+'use client';
+
+// Onboarding state — carries the new family's account + entered data across the wizard
+// steps with no backend (M1 demo convention). createAccount (from @anvaya/domain) builds
+// the canonical objects on register; the wizard fills family members + connections; the
+// Home summary reads it all back. In production this is persisted server-side per step.
+
+import { createContext, useContext, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { CreatedAccount } from '@anvaya/domain';
+import { createAccount } from '@anvaya/domain';
+import type { Membership, Connection, CircleRole, RegionCode } from '@anvaya/contracts';
+
+export interface PersonMeta { name: string; relationship: string }
+
+export interface OnboardingData {
+  account: CreatedAccount | null;
+  fullName: string;
+  email: string;
+  region: RegionCode;
+  /** personId → name + relationship (owner + added family). */
+  people: Record<string, PersonMeta>;
+  memberships: Membership[];
+  connections: Connection[];
+  step: number; // 0=About you, 1=Your family, 2=Connect accounts
+}
+
+export interface OnboardingApi extends OnboardingData {
+  register: (input: { fullName: string; email: string; username: string; orgName: string; region: RegionCode }) => void;
+  addMember: (name: string, relationship: string, role: CircleRole) => void;
+  removeMember: (personId: string) => void;
+  addConnection: (c: Connection) => void;
+  setStep: (n: number) => void;
+  next: () => void;
+  back: () => void;
+}
+
+const rid = () => Math.random().toString(36).slice(2, 9);
+const slug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'x';
+
+const Ctx = createContext<OnboardingApi | null>(null);
+
+export function OnboardingProvider({ children }: { children: ReactNode }) {
+  const [data, setData] = useState<OnboardingData>({
+    account: null, fullName: '', email: '', region: 'IN', people: {}, memberships: [], connections: [], step: 0,
+  });
+
+  const api = useMemo<OnboardingApi>(() => ({
+    ...data,
+    register: ({ fullName, email, username, orgName, region }) => {
+      const now = Date.now();
+      const ownerPersonId = `p_${slug(fullName)}_${rid()}`;
+      const account = createAccount({
+        organisationId: `org_${rid()}`, circleId: `c_${rid()}`, ownerPersonId, userId: `u_${rid()}`,
+        orgName, ownerDisplayName: fullName, username, region, now,
+      });
+      setData((d) => ({
+        ...d, account, fullName, email, region,
+        people: { [ownerPersonId]: { name: fullName, relationship: 'self' } },
+        memberships: [account.membership],
+        step: 0,
+      }));
+    },
+    addMember: (name, relationship, role) => setData((d) => {
+      if (!d.account) return d;
+      const pid = `p_${slug(name)}_${rid()}`;
+      return {
+        ...d,
+        people: { ...d.people, [pid]: { name, relationship } },
+        memberships: [...d.memberships, { personId: pid, circleId: d.account.circle.circleId, role, scope: ['identity'], since: Date.now() }],
+      };
+    }),
+    removeMember: (personId) => setData((d) => ({
+      ...d,
+      memberships: d.memberships.filter((m) => m.personId !== personId),
+    })),
+    addConnection: (c) => setData((d) => ({ ...d, connections: [c, ...d.connections] })),
+    setStep: (n) => setData((d) => ({ ...d, step: n })),
+    next: () => setData((d) => ({ ...d, step: Math.min(2, d.step + 1) })),
+    back: () => setData((d) => ({ ...d, step: Math.max(0, d.step - 1) })),
+  }), [data]);
+
+  return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
+}
+
+export function useOnboarding(): OnboardingApi {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useOnboarding must be used within OnboardingProvider');
+  return v;
+}

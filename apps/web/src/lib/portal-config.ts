@@ -14,6 +14,15 @@ export interface PortalBlock {
 export const PORTAL_BLOCKS: PortalBlock[] = [
   // Environments
   {
+    id: 'family-journey',
+    category: 'environments',
+    title: 'Family app — public preview',
+    description: 'End-user journey: register → onboard → add family → connect accounts',
+    href: '/signup',
+    status: 'dev',
+    icon: 'M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4 0M17 7a3 3 0 11-6 0 3 3 0 016 0z',
+  },
+  {
     id: 'anvaya-prod',
     category: 'environments',
     title: 'Anvaya Production',
