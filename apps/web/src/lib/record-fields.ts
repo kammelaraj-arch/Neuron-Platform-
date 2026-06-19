@@ -342,6 +342,54 @@ const INSPECTION_US: RecordField[] = [
   { key: 'result', label: 'Result', type: 'select', options: ['Pass', 'Fail'] },
 ];
 
+// --- Birth certificates (country-specific registers) ------------------------
+const BIRTH_IN: RecordField[] = [
+  { key: 'name', label: 'Name', wide: true },
+  { key: 'sex', label: 'Sex', type: 'select', options: SEX },
+  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+  { key: 'timeOfBirth', label: 'Time of birth' },
+  { key: 'placeOfBirth', label: 'Place of birth', wide: true },
+  { key: 'registrationNo', label: 'Registration No.' },
+  { key: 'dateOfRegistration', label: 'Date of registration', type: 'date' },
+  { key: 'fathersName', label: "Father's name", wide: true },
+  { key: 'mothersName', label: "Mother's name", wide: true },
+  { key: 'address', label: 'Address', type: 'textarea', wide: true },
+  { key: 'issuingAuthority', label: 'Issuing authority (Nagarpalika / Municipality)', wide: true },
+];
+const BIRTH_UK: RecordField[] = [
+  { key: 'entryNo', label: 'Entry number' },
+  { key: 'applicationNo', label: 'Application / certificate number' },
+  { key: 'registrationDistrict', label: 'Registration district' },
+  { key: 'subDistrict', label: 'Sub-district' },
+  { key: 'adminArea', label: 'Administrative area', wide: true },
+  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+  { key: 'placeOfBirth', label: 'Place of birth', wide: true },
+  { key: 'childName', label: 'Child — name & surname', wide: true },
+  { key: 'sex', label: 'Sex', type: 'select', options: SEX },
+  { key: 'fatherName', label: 'Father — name & surname', wide: true },
+  { key: 'fatherOccupation', label: "Father's occupation" },
+  { key: 'motherName', label: 'Mother — name & surname', wide: true },
+  { key: 'motherMaidenName', label: "Mother's maiden surname" },
+  { key: 'usualAddress', label: 'Usual address', type: 'textarea', wide: true },
+  { key: 'dateOfRegistration', label: 'Date of registration', type: 'date' },
+  { key: 'registrar', label: 'Registrar' },
+];
+const BIRTH_US: RecordField[] = [
+  { key: 'stateFileNumber', label: 'State file number' },
+  { key: 'localRegistrationNumber', label: 'Local registration number' },
+  { key: 'childName', label: 'Child — full name', wide: true },
+  { key: 'sex', label: 'Sex', type: 'select', options: SEX },
+  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+  { key: 'timeOfBirth', label: 'Time of birth' },
+  { key: 'placeOfBirth', label: 'Place of birth (hospital / facility)', wide: true },
+  { key: 'city', label: 'City' },
+  { key: 'county', label: 'County' },
+  { key: 'state', label: 'State' },
+  { key: 'parent1', label: 'Parent 1 — name', wide: true },
+  { key: 'parent2', label: 'Parent 2 — name', wide: true },
+  { key: 'dateRegistered', label: 'Date registered', type: 'date' },
+];
+
 // --- Educational certificates (country-specific systems) --------------------
 const CERT_IN: RecordField[] = [
   { key: 'qualification', label: 'Qualification (SSC / HSC / B.Tech / …)' },
@@ -402,6 +450,7 @@ const BY_TYPE_REGION: Record<string, Partial<Record<RegionCode, RecordField[]>>>
   bank_accounts: { UK: BANK_UK, IN: BANK_IN, US: BANK_US },
   certificates: { IN: CERT_IN, UK: CERT_UK, US: CERT_US },
   mot_service: { UK: MOT_UK, IN: PUC_IN, US: INSPECTION_US },
+  birth_certificate: { IN: BIRTH_IN, UK: BIRTH_UK, US: BIRTH_US },
 };
 
 // Sensible non-jurisdictional defaults for the other library types.
