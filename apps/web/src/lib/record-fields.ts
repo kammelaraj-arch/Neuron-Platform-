@@ -199,16 +199,18 @@ const VISA_GENERIC: RecordField[] = [
 
 // --- Vehicle registration (RC) ---------------------------------------------
 const RC_IN: RecordField[] = [
-  { key: 'registrationNo', label: 'Registration number' },
-  { key: 'dateOfRegistration', label: 'Date of registration', type: 'date' },
+  { key: 'registrationNo', label: 'Regn. number' },
+  { key: 'dateOfRegistration', label: 'Date of regn.', type: 'date' },
+  { key: 'regnValidity', label: 'Regn. validity', type: 'date' },
   { key: 'ownerName', label: 'Owner name', wide: true },
-  { key: 'sonWifeDaughterOf', label: 'S/W/D of', wide: true },
+  { key: 'sonWifeDaughterOf', label: 'Son / Wife / Daughter of', wide: true },
+  { key: 'ownerSerial', label: 'Owner serial' },
   { key: 'chassisNo', label: 'Chassis number' },
-  { key: 'engineNo', label: 'Engine number' },
+  { key: 'engineNo', label: 'Engine / motor number' },
   { key: 'makersName', label: "Maker's name" },
   { key: 'modelName', label: 'Model name' },
   { key: 'vehicleClass', label: 'Vehicle class' },
-  { key: 'fuelUsed', label: 'Fuel used' },
+  { key: 'fuelUsed', label: 'Fuel' },
   { key: 'emissionNorms', label: 'Emission norms' },
   { key: 'mfgDate', label: 'Month/Year of mfg' },
   { key: 'colour', label: 'Colour' },
@@ -216,16 +218,42 @@ const RC_IN: RecordField[] = [
   { key: 'seatingCapacity', label: 'Seating capacity' },
   { key: 'unladenWeight', label: 'Unladen weight (ULW)' },
   { key: 'taxUpto', label: 'Tax up to', type: 'date' },
-  { key: 'registeringAuthority', label: 'Registering authority' },
+  { key: 'cardIssueDate', label: 'Card issue date', type: 'date' },
+  { key: 'registeringAuthority', label: 'Registering authority', wide: true },
   { key: 'address', label: 'Address', type: 'textarea', wide: true },
 ];
-const RC_GENERIC: RecordField[] = [
-  { key: 'registrationNo', label: 'Registration / plate' },
-  { key: 'make', label: 'Make & model' },
-  { key: 'vin', label: 'VIN / chassis' },
+// UK V5C registration certificate ("logbook").
+const RC_UK: RecordField[] = [
+  { key: 'registrationNo', label: 'Registration mark' },
+  { key: 'documentRefNo', label: 'Document reference number' },
+  { key: 'registeredKeeper', label: 'Registered keeper', wide: true },
+  { key: 'address', label: 'Keeper address', type: 'textarea', wide: true },
+  { key: 'make', label: 'Make' },
+  { key: 'model', label: 'Model' },
   { key: 'colour', label: 'Colour' },
-  { key: 'fuel', label: 'Fuel' },
-  { key: 'firstRegistered', label: 'First registered', type: 'date' },
+  { key: 'vin', label: 'VIN / chassis number' },
+  { key: 'engineNo', label: 'Engine number' },
+  { key: 'cylinderCapacity', label: 'Cylinder capacity (cc)' },
+  { key: 'fuelType', label: 'Fuel type' },
+  { key: 'co2', label: 'CO₂ emissions' },
+  { key: 'dateFirstRegistered', label: 'Date first registered', type: 'date' },
+  { key: 'dateOfAcquisition', label: 'Date acquired', type: 'date' },
+  { key: 'formerKeepers', label: 'No. of former keepers' },
+];
+// US state vehicle registration card.
+const RC_US: RecordField[] = [
+  { key: 'plateNumber', label: 'Plate number' },
+  { key: 'state', label: 'State' },
+  { key: 'class', label: 'Class' },
+  { key: 'vin', label: 'VIN' },
+  { key: 'make', label: 'Make / body' },
+  { key: 'modelYear', label: 'Model year' },
+  { key: 'weightLength', label: 'Weight / length' },
+  { key: 'titleNumber', label: 'Title number' },
+  { key: 'titleDate', label: 'Title date', type: 'date' },
+  { key: 'expirationDate', label: 'Expiration date', type: 'date' },
+  { key: 'ownerName', label: 'Owner(s)', wide: true },
+  { key: 'address', label: 'Address', type: 'textarea', wide: true },
 ];
 
 // --- Bank accounts (country-specific routing) -------------------------------
@@ -369,7 +397,7 @@ const BY_TYPE_REGION: Record<string, Partial<Record<RegionCode, RecordField[]>>>
   passport: { UK: PASSPORT_UK, IN: PASSPORT_IN, US: PASSPORT_US },
   driving_licence: { UK: DL_UK, IN: DL_IN, US: DL_US },
   national_id: NATIONAL_ID,
-  registration: { IN: RC_IN, UK: RC_GENERIC, US: RC_GENERIC },
+  registration: { IN: RC_IN, UK: RC_UK, US: RC_US },
   visa_immigration: { UK: BRP_UK, IN: VISA_GENERIC, US: VISA_GENERIC },
   bank_accounts: { UK: BANK_UK, IN: BANK_IN, US: BANK_US },
   certificates: { IN: CERT_IN, UK: CERT_UK, US: CERT_US },
