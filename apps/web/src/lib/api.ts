@@ -20,6 +20,16 @@ export interface AuthedPrincipal {
   displayName?: string;
 }
 
+/** Shape returned by GET /auth/me (the signed-in user + their circle). */
+export interface MeResponse {
+  id: string;
+  email: string;
+  displayName: string | null;
+  region: RegionCode;
+  circleId: string | null;
+  personId: string | null;
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
@@ -62,5 +72,5 @@ export const api = {
   signup: (input: SignupInput) => call<AuthedPrincipal>('/auth/signup', { method: 'POST', body: JSON.stringify(input) }),
   login: (email: string, password: string) => call<AuthedPrincipal>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => call<{ ok: true }>('/auth/logout', { method: 'POST' }),
-  me: () => call<AuthedPrincipal>('/auth/me'),
+  me: () => call<MeResponse>('/auth/me'),
 };

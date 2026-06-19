@@ -77,13 +77,13 @@ export class AuthService {
     throw new UnauthorizedException('Invalid email or password');
   }
 
-  async me(p: Principal): Promise<{ id: string; email: string; displayName: string | null; region: RegionCode; circleId: string | null }> {
+  async me(p: Principal): Promise<{ id: string; email: string; displayName: string | null; region: RegionCode; circleId: string | null; personId: string | null }> {
     const rows = await this.router.db(p.region).select().from(s.users).where(eq(s.users.id, p.userId));
     const user = rows[0];
     if (!user) throw new UnauthorizedException();
     const circle = user.personId
       ? (await this.router.db(p.region).select({ circleId: s.memberships.circleId }).from(s.memberships).where(eq(s.memberships.personId, user.personId)))[0]
       : undefined;
-    return { id: user.id, email: user.email, displayName: user.displayName, region: p.region, circleId: circle?.circleId ?? null };
+    return { id: user.id, email: user.email, displayName: user.displayName, region: p.region, circleId: circle?.circleId ?? null, personId: user.personId ?? null };
   }
 }

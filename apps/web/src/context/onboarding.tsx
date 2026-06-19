@@ -5,11 +5,12 @@
 // the canonical objects on register; the wizard fills family members + connections; the
 // Home summary reads it all back. In production this is persisted server-side per step.
 
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CreatedAccount } from '@anvaya/domain';
 import { createAccount } from '@anvaya/domain';
 import type { Membership, Connection, CircleRole, RegionCode, PersonName, NameKind, AudienceScope } from '@anvaya/contracts';
+import { api as backend, apiEnabled, type MeResponse } from '@/lib/api';
 
 export interface PersonMeta { name: string; relationship: string; dateOfBirth?: string }
 
@@ -108,6 +109,47 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     next: () => setData((d) => ({ ...d, step: Math.min(2, d.step + 1) })),
     back: () => setData((d) => ({ ...d, step: Math.max(0, d.step - 1) })),
   }), [data]);
+
+  // Hydrate from the backend on load: if a session cookie is valid, /auth/me returns the
+  // signed-in user so the app shows their account instead of "create account". Runs only
+  // when the real API is configured and we don't already have an account in state.
+  useEffect(() => {
+    if (!apiEnabled() || data.account) return;
+    let cancelled = false;
+    backend
+      .me()
+      .then((me: MeResponse) => {
+        if (cancelled) return;
+        const now = Date.now();
+        const personId = me.personId ?? `p_${rid()}`;
+        const account: CreatedAccount = createAccount({
+          organisationId: `org_${rid()}`,
+          circleId: me.circleId ?? `c_${rid()}`,
+          ownerPersonId: personId,
+          userId: me.id,
+          orgName: `${me.displayName ?? 'My'}'s family`,
+          ownerDisplayName: me.displayName ?? me.email,
+          username: me.email,
+          region: me.region,
+          now,
+        });
+        setData((d) => ({
+          ...d,
+          account,
+          fullName: me.displayName ?? me.email,
+          email: me.email,
+          region: me.region,
+          people: { [personId]: { name: me.displayName ?? me.email, relationship: 'self' } },
+          memberships: [account.membership],
+        }));
+      })
+      .catch(() => {
+        /* not signed in — stay on the create-account state */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [data.account]);
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
