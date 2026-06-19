@@ -8,10 +8,15 @@
 
 import { useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
+import type { RegionCode } from '@anvaya/contracts';
 import { api, apiEnabled, ApiError } from '@/lib/api';
 import { recordFields } from '@/lib/record-fields';
 import { useOnboarding } from '@/context/onboarding';
 import { CameraCapture } from './CameraCapture';
+
+const COUNTRIES: { code: RegionCode; label: string }[] = [
+  { code: 'IN', label: '🇮🇳 India' }, { code: 'UK', label: '🇬🇧 UK' }, { code: 'US', label: '🇺🇸 US' },
+];
 
 interface PendingFile { name: string; mime: string; size: number; dataBase64: string }
 
@@ -36,7 +41,10 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
   onClose: () => void; onSaved: (category: string, type: string) => void;
 }) {
   const { region } = useOnboarding();
-  const fields = recordFields(type, region);
+  // A record can pertain to ANY country (you live in the UK but own a property in India).
+  // `country` defaults to your residency region and drives the jurisdiction-specific fields.
+  const [country, setCountry] = useState<RegionCode>(region);
+  const fields = recordFields(type, country);
   const [title, setTitle] = useState(label);
   const [values, setValues] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState('');
@@ -66,7 +74,7 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
     if (notes.trim()) data.notes = notes.trim();
     try {
       if (apiEnabled()) {
-        const rec = await api.records.create({ category, type, title: title.trim(), data, ...(supersedesId ? { supersedesId } : {}) });
+        const rec = await api.records.create({ category, type, title: title.trim(), data, country, ...(supersedesId ? { supersedesId } : {}) });
         for (const f of files) await api.records.addFile(rec.id, f);
       }
       onSaved(category, type);
@@ -81,15 +89,22 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
       <div className="anv-modal" onClick={(e) => e.stopPropagation()}>
         <div className="anv-modal-head">
           <div>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--fam-accent)', textTransform: 'uppercase', letterSpacing: '.05em' }}>{category.replace(/_/g, ' ')} · {region}</div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--fam-accent)', textTransform: 'uppercase', letterSpacing: '.05em' }}>{category.replace(/_/g, ' ')}</div>
             <h3 style={{ margin: '2px 0 0', fontSize: 17, fontWeight: 760, color: '#101828' }}>{supersedesId ? `Renew ${label}` : `Add ${label}`}</h3>
           </div>
           <button type="button" className="anv-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={16} /></button>
         </div>
         <div className="anv-modal-body">
-          <Field label="Title" wide>
-            <input className="anv-input" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
-          </Field>
+          <div className="anv-field-grid">
+            <Field label="Title">
+              <input className="anv-input" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+            </Field>
+            <Field label="Country this document belongs to">
+              <select className="anv-select" value={country} onChange={(e) => setCountry(e.target.value as RegionCode)}>
+                {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+              </select>
+            </Field>
+          </div>
           <div className="anv-field-grid">
             {fields.map((f) => (
               <Field key={f.key} label={f.label} wide={f.wide}>

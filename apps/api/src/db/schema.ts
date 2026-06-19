@@ -92,6 +92,12 @@ export const records = pgTable('records', {
   personId: varchar('person_id', { length: 64 }),
   category: varchar('category', { length: 48 }).notNull(),
   type: varchar('type', { length: 48 }).notNull(),
+  /** Jurisdiction the record PERTAINS to (e.g. an India property for a UK resident).
+   *  Distinct from `region` (residency / where the bytes are stored). */
+  country: varchar('country', { length: 4 }),
+  /** Security zone derived from sensitivity (standard | sensitive | restricted) — drives
+   *  which encryption key + access policy applies; the most sensitive can be isolated. */
+  zone: varchar('zone', { length: 16 }),
   title: text('title').notNull(),
   data: jsonb('data').notNull().default({}),
   /** current = in force; historic = superseded by a newer version (kept for history). */
