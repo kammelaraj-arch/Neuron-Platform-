@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Post, Query, UseGuards, BadRequestException } from '@nestjs/common';
+import { Body, Controller, Get, Post, Param, Query, Res, UseGuards, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import type { Response } from 'express';
 import { and, eq } from 'drizzle-orm';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
@@ -6,25 +7,31 @@ import { CircleAccess } from '../access/circle-access';
 import type { Principal } from '../auth/auth.service';
 import * as s from '../db/schema';
 
-// Information Library records — the family's life information filed by category/type.
-// Region-routed + circle-scoped: a caller only ever reads/writes their own circle's
-// records (the home-region cell), enforced server-side.
+// Information Library records — the family's life information filed by category/type, with
+// version history (renewing a document keeps the old version) and document scans/photos
+// attached. Region-routed + circle-scoped: a caller only ever reads/writes their own
+// circle's records (their home-region cell), enforced server-side.
 interface CreateRecordBody {
   category: string;
   type: string;
   title: string;
   data?: Record<string, unknown>;
   personId?: string;
+  /** When set, this is a NEW VERSION replacing that record (the old one becomes historic). */
+  supersedesId?: string;
 }
+interface AddFileBody { name: string; mime: string; size: number; dataBase64: string }
 
 const rid = () => Math.random().toString(36).slice(2, 10);
+const MAX_FILE = 8 * 1024 * 1024; // 8 MB per attachment
+// Block executables / archives / scripts at the API (defence in depth).
+const BLOCKED_MIME = /(application\/(x-msdownload|x-msdos-program|x-sh|x-executable|zip|x-zip|x-rar|x-7z|x-tar|java-archive|x-bsh)|text\/x-sh)/i;
 
 @Controller('records')
 @UseGuards(AuthGuard)
 export class RecordsController {
   constructor(private readonly router: RegionRouter, private readonly access: CircleAccess) {}
 
-  /** The caller's circle (owner's family circle), derived from their membership. */
   private async callerCircle(p: Principal): Promise<string> {
     const personId = await this.access.callerPersonId(p);
     const ms = (await this.router.db(p.region).select({ circleId: s.memberships.circleId }).from(s.memberships).where(eq(s.memberships.personId, personId)))[0];
@@ -33,21 +40,29 @@ export class RecordsController {
   }
 
   @Get()
-  async list(@CurrentUser() p: Principal, @Query('category') category?: string, @Query('type') type?: string) {
+  async list(@CurrentUser() p: Principal, @Query('category') category?: string, @Query('type') type?: string, @Query('history') history?: string) {
     const circleId = await this.callerCircle(p);
     const db = this.router.db(p.region);
     const where = [eq(s.records.circleId, circleId)];
     if (category) where.push(eq(s.records.category, category));
     if (type) where.push(eq(s.records.type, type));
+    // Default to current versions only; ?history=1 includes superseded versions.
+    if (history !== '1') where.push(eq(s.records.status, 'current'));
     const rows = await db.select().from(s.records).where(and(...where));
-    return rows.sort((a, b) => b.createdAt - a.createdAt);
+    // attach file metadata counts
+    const result = [] as Array<typeof rows[number] & { files: { id: string; name: string; mime: string; size: number }[] }>;
+    for (const r of rows) {
+      const files = await db.select({ id: s.recordFiles.id, name: s.recordFiles.name, mime: s.recordFiles.mime, size: s.recordFiles.size }).from(s.recordFiles).where(eq(s.recordFiles.recordId, r.id));
+      result.push({ ...r, files });
+    }
+    return result.sort((a, b) => b.createdAt - a.createdAt);
   }
 
-  /** Per-category/type counts for the circle — powers the library tree badges. */
+  /** Per-category/type counts of CURRENT records — powers the library tree badges. */
   @Get('counts')
   async counts(@CurrentUser() p: Principal) {
     const circleId = await this.callerCircle(p);
-    const rows = await this.router.db(p.region).select().from(s.records).where(eq(s.records.circleId, circleId));
+    const rows = await this.router.db(p.region).select().from(s.records).where(and(eq(s.records.circleId, circleId), eq(s.records.status, 'current')));
     const counts: Record<string, number> = {};
     for (const r of rows) counts[`${r.category}.${r.type}`] = (counts[`${r.category}.${r.type}`] ?? 0) + 1;
     return counts;
@@ -60,13 +75,67 @@ export class RecordsController {
     }
     const circleId = await this.callerCircle(p);
     await this.access.assertMember(p, circleId);
+    const db = this.router.db(p.region);
     const now = Date.now();
+    let version = 1;
+    // New version of an existing record: retire the old one (kept as history).
+    if (body.supersedesId) {
+      const old = (await db.select().from(s.records).where(eq(s.records.id, body.supersedesId)))[0];
+      if (!old) throw new NotFoundException('Record to supersede not found');
+      if (old.circleId !== circleId) throw new ForbiddenException('Not your record');
+      version = (old.version ?? 1) + 1;
+      await db.update(s.records).set({ status: 'historic', validTo: now, updatedAt: now }).where(eq(s.records.id, old.id));
+    }
     const id = `rec_${rid()}`;
-    await this.router.db(p.region).insert(s.records).values({
+    await db.insert(s.records).values({
       id, circleId, region: p.region, personId: body.personId ?? null,
       category: body.category, type: body.type, title: body.title.trim(),
-      data: body.data ?? {}, createdBy: p.userId, createdAt: now, updatedAt: now,
+      data: body.data ?? {}, status: 'current', version, supersedesId: body.supersedesId ?? null,
+      validFrom: now, validTo: null, createdBy: p.userId, createdAt: now, updatedAt: now,
     });
-    return { id, circleId, category: body.category, type: body.type, title: body.title.trim(), data: body.data ?? {}, personId: body.personId ?? null, createdAt: now, updatedAt: now };
+    return { id, circleId, category: body.category, type: body.type, title: body.title.trim(), data: body.data ?? {}, status: 'current', version, supersedesId: body.supersedesId ?? null, files: [], createdAt: now, updatedAt: now };
+  }
+
+  private async assertRecord(p: Principal, recordId: string, circleId: string) {
+    const rec = (await this.router.db(p.region).select().from(s.records).where(eq(s.records.id, recordId)))[0];
+    if (!rec) throw new NotFoundException('Record not found');
+    if (rec.circleId !== circleId) throw new ForbiddenException('Not your record');
+    return rec;
+  }
+
+  @Post(':id/files')
+  async addFile(@CurrentUser() p: Principal, @Param('id') recordId: string, @Body() body: AddFileBody) {
+    if (!body?.dataBase64 || !body.name || !body.mime) throw new BadRequestException('name, mime and dataBase64 are required');
+    if (BLOCKED_MIME.test(body.mime)) throw new BadRequestException('That file type is not allowed');
+    if ((body.size ?? 0) > MAX_FILE) throw new BadRequestException('File too large (max 8 MB)');
+    const circleId = await this.callerCircle(p);
+    await this.access.assertMember(p, circleId);
+    await this.assertRecord(p, recordId, circleId);
+    const now = Date.now();
+    const id = `file_${rid()}`;
+    await this.router.db(p.region).insert(s.recordFiles).values({
+      id, recordId, circleId, region: p.region, name: body.name, mime: body.mime, size: body.size ?? 0,
+      dataBase64: body.dataBase64, createdBy: p.userId, createdAt: now,
+    });
+    return { id, recordId, name: body.name, mime: body.mime, size: body.size ?? 0, createdAt: now };
+  }
+
+  @Get(':id/files')
+  async listFiles(@CurrentUser() p: Principal, @Param('id') recordId: string) {
+    const circleId = await this.callerCircle(p);
+    await this.assertRecord(p, recordId, circleId);
+    return this.router.db(p.region).select({ id: s.recordFiles.id, name: s.recordFiles.name, mime: s.recordFiles.mime, size: s.recordFiles.size, createdAt: s.recordFiles.createdAt }).from(s.recordFiles).where(eq(s.recordFiles.recordId, recordId));
+  }
+
+  @Get('file/:fileId')
+  async serveFile(@CurrentUser() p: Principal, @Param('fileId') fileId: string, @Res() res: Response) {
+    const circleId = await this.callerCircle(p);
+    const f = (await this.router.db(p.region).select().from(s.recordFiles).where(eq(s.recordFiles.id, fileId)))[0];
+    if (!f) throw new NotFoundException('File not found');
+    if (f.circleId !== circleId) throw new ForbiddenException('Not your file');
+    const buf = Buffer.from(f.dataBase64, 'base64');
+    res.setHeader('Content-Type', f.mime);
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(f.name)}"`);
+    res.send(buf);
   }
 }

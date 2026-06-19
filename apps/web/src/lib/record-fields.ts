@@ -172,6 +172,31 @@ const SSN_US: RecordField[] = [
   { key: 'nameOnCard', label: 'Name as on card', wide: true },
 ];
 
+// --- Visa / residence permit -----------------------------------------------
+const BRP_UK: RecordField[] = [
+  { key: 'permitNumber', label: 'Permit number' },
+  { key: 'name', label: 'Name', wide: true },
+  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+  { key: 'placeOfBirth', label: 'Place of birth' },
+  { key: 'sex', label: 'Sex', type: 'select', options: SEX },
+  { key: 'nationality', label: 'Nationality' },
+  { key: 'validUntil', label: 'Valid until', type: 'date' },
+  { key: 'placeDateOfIssue', label: 'Place & date of issue' },
+  { key: 'typeOfPermit', label: 'Type of permit / leave', wide: true }, // e.g. T4 General Student
+  { key: 'remarks', label: 'Remarks / conditions', type: 'textarea', wide: true }, // e.g. WORK 20 HRS MAX
+  { key: 'mrz', label: 'Machine-readable zone (MRZ)', type: 'textarea', wide: true },
+];
+const VISA_GENERIC: RecordField[] = [
+  { key: 'documentType', label: 'Document type' },
+  { key: 'number', label: 'Number' },
+  { key: 'holderName', label: 'Holder name', wide: true },
+  { key: 'nationality', label: 'Nationality' },
+  { key: 'issuingCountry', label: 'Issuing country' },
+  { key: 'validFrom', label: 'Valid from', type: 'date' },
+  { key: 'validUntil', label: 'Valid until', type: 'date' },
+  { key: 'conditions', label: 'Conditions', type: 'textarea', wide: true },
+];
+
 // --- Vehicle registration (RC) ---------------------------------------------
 const RC_IN: RecordField[] = [
   { key: 'registrationNo', label: 'Registration number' },
@@ -226,6 +251,7 @@ const BY_TYPE_REGION: Record<string, Partial<Record<RegionCode, RecordField[]>>>
   driving_licence: { UK: DL_UK, IN: DL_IN, US: DL_US },
   national_id: NATIONAL_ID,
   registration: { IN: RC_IN, UK: RC_GENERIC, US: RC_GENERIC },
+  visa_immigration: { UK: BRP_UK, IN: VISA_GENERIC, US: VISA_GENERIC },
 };
 
 // Sensible non-jurisdictional defaults for the other library types.

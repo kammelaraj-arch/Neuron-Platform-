@@ -68,6 +68,8 @@ export interface SignupInput {
   preferredLanguage?: string;
 }
 
+export interface RecordFileMeta { id: string; name: string; mime: string; size: number; createdAt?: number }
+
 export interface RecordItem {
   id: string;
   circleId: string;
@@ -76,6 +78,10 @@ export interface RecordItem {
   title: string;
   data: Record<string, unknown>;
   personId: string | null;
+  status?: 'current' | 'historic';
+  version?: number;
+  supersedesId?: string | null;
+  files?: RecordFileMeta[];
   createdAt: number;
   updatedAt: number;
 }
@@ -86,6 +92,12 @@ export interface CreateRecordInput {
   title: string;
   data?: Record<string, unknown>;
   personId?: string;
+  supersedesId?: string;
+}
+
+/** Absolute URL to view/download a record attachment (auth cookie sent automatically). */
+export function recordFileUrl(fileId: string): string {
+  return `${BASE ?? ''}/records/file/${fileId}`;
 }
 
 export const api = {
@@ -94,14 +106,17 @@ export const api = {
   logout: () => call<{ ok: true }>('/auth/logout', { method: 'POST' }),
   me: () => call<MeResponse>('/auth/me'),
   records: {
-    list: (category?: string, type?: string) => {
+    list: (category?: string, type?: string, history?: boolean) => {
       const q = new URLSearchParams();
       if (category) q.set('category', category);
       if (type) q.set('type', type);
+      if (history) q.set('history', '1');
       const qs = q.toString();
       return call<RecordItem[]>(`/records${qs ? `?${qs}` : ''}`);
     },
     counts: () => call<Record<string, number>>('/records/counts'),
     create: (input: CreateRecordInput) => call<RecordItem>('/records', { method: 'POST', body: JSON.stringify(input) }),
+    addFile: (recordId: string, file: { name: string; mime: string; size: number; dataBase64: string }) =>
+      call<RecordFileMeta>(`/records/${recordId}/files`, { method: 'POST', body: JSON.stringify(file) }),
   },
 };

@@ -12,8 +12,26 @@ import { api, apiEnabled, ApiError } from '@/lib/api';
 import { recordFields } from '@/lib/record-fields';
 import { useOnboarding } from '@/context/onboarding';
 
-export function AddRecordModal({ category, type, label, onClose, onSaved }: {
-  category: string; type: string; label: string;
+interface PendingFile { name: string; mime: string; size: number; dataBase64: string }
+
+const BLOCKED = /\.(exe|msi|sh|bat|cmd|com|zip|rar|7z|tar|gz|jar|apk|dll|scr)$/i;
+const MAX = 8 * 1024 * 1024;
+
+function readFile(file: File): Promise<PendingFile> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const result = String(r.result);
+      const dataBase64 = result.slice(result.indexOf(',') + 1);
+      resolve({ name: file.name, mime: file.type || 'application/octet-stream', size: file.size, dataBase64 });
+    };
+    r.onerror = () => reject(new Error('Could not read file'));
+    r.readAsDataURL(file);
+  });
+}
+
+export function AddRecordModal({ category, type, label, supersedesId, onClose, onSaved }: {
+  category: string; type: string; label: string; supersedesId?: string;
   onClose: () => void; onSaved: (category: string, type: string) => void;
 }) {
   const { region } = useOnboarding();
@@ -21,10 +39,22 @@ export function AddRecordModal({ category, type, label, onClose, onSaved }: {
   const [title, setTitle] = useState(label);
   const [values, setValues] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState('');
+  const [files, setFiles] = useState<PendingFile[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const set = (k: string, v: string) => setValues((s) => ({ ...s, [k]: v }));
+
+  const onPick = async (list: FileList | null) => {
+    if (!list) return;
+    const next: PendingFile[] = [];
+    for (const f of Array.from(list)) {
+      if (BLOCKED.test(f.name)) { setError(`${f.name}: that file type is not allowed`); continue; }
+      if (f.size > MAX) { setError(`${f.name}: too large (max 8 MB)`); continue; }
+      try { next.push(await readFile(f)); } catch { setError(`Could not read ${f.name}`); }
+    }
+    setFiles((s) => [...s, ...next]);
+  };
 
   const save = async () => {
     if (!title.trim() || busy) return;
@@ -33,7 +63,10 @@ export function AddRecordModal({ category, type, label, onClose, onSaved }: {
     for (const [k, v] of Object.entries(values)) if (v.trim()) data[k] = v.trim();
     if (notes.trim()) data.notes = notes.trim();
     try {
-      if (apiEnabled()) await api.records.create({ category, type, title: title.trim(), data });
+      if (apiEnabled()) {
+        const rec = await api.records.create({ category, type, title: title.trim(), data, ...(supersedesId ? { supersedesId } : {}) });
+        for (const f of files) await api.records.addFile(rec.id, f);
+      }
       onSaved(category, type);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save. Please try again.');
@@ -47,7 +80,7 @@ export function AddRecordModal({ category, type, label, onClose, onSaved }: {
         <div className="anv-modal-head">
           <div>
             <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--fam-accent)', textTransform: 'uppercase', letterSpacing: '.05em' }}>{category.replace(/_/g, ' ')} · {region}</div>
-            <h3 style={{ margin: '2px 0 0', fontSize: 17, fontWeight: 760, color: '#101828' }}>Add {label}</h3>
+            <h3 style={{ margin: '2px 0 0', fontSize: 17, fontWeight: 760, color: '#101828' }}>{supersedesId ? `Renew ${label}` : `Add ${label}`}</h3>
           </div>
           <button type="button" className="anv-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={16} /></button>
         </div>
@@ -74,6 +107,35 @@ export function AddRecordModal({ category, type, label, onClose, onSaved }: {
           <Field label="Notes" wide>
             <textarea className="anv-input" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} style={{ resize: 'vertical' }} />
           </Field>
+
+          {/* Document scan / photo upload */}
+          <div>
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#344054' }}>Document scan or photo</span>
+            <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+              <label className="anv-btn" style={{ cursor: 'pointer' }}>
+                <Icon name="upload" size={15} /> Upload file
+                <input type="file" accept="image/*,application/pdf" multiple style={{ display: 'none' }} onChange={(e) => onPick(e.target.files)} />
+              </label>
+              <label className="anv-btn" style={{ cursor: 'pointer' }}>
+                <Icon name="camera" size={15} /> Take photo
+                <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => onPick(e.target.files)} />
+              </label>
+            </div>
+            {files.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                {files.map((f, i) => (
+                  <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#475467', background: '#F4F7FF', borderRadius: 9, padding: '6px 10px' }}>
+                    <Icon name="image" size={14} color="#3538CD" />
+                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                    <span style={{ color: '#98A2B3' }}>{Math.round(f.size / 1024)} KB</span>
+                    <button type="button" className="anv-btn" onClick={() => setFiles((s) => s.filter((_, j) => j !== i))} aria-label="Remove"><Icon name="close" size={12} /></button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p style={{ margin: '6px 0 0', fontSize: 11, color: '#98A2B3' }}>Images or PDF, up to 8 MB each. Executables and archives are blocked.</p>
+          </div>
+
           {!apiEnabled() && <p style={{ margin: 0, fontSize: 11.5, color: '#8A94A6' }}>Saved in this session (sign-in storage connects automatically when the backend is configured).</p>}
           {error && <p style={{ margin: 0, fontSize: 12.5, color: '#B42318', fontWeight: 600 }}>{error}</p>}
         </div>
