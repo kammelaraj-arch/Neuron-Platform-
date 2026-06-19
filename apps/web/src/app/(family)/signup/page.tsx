@@ -1,20 +1,20 @@
 'use client';
 
-// Register — modern, minimal: display name, email, country, mobile, preferred language.
+// Register — modern, minimal: display name, email, country, mobile, password.
 // Everything else (legal name, documents, family, accounts) is enriched after sign-in.
-// Provisions the account (domain createAccount) into onboarding state; persists to the
+// Preferred language is defaulted from the chosen country (selector parked for later);
+// provisions the account (domain createAccount) into onboarding state and persists to the
 // real API once it's deployed.
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { RegionCode } from '@anvaya/contracts';
 import { useOnboarding } from '@/context/onboarding';
-import { LOCALES } from '@/lib/locales';
 
-const COUNTRIES: { code: RegionCode; flag: string; label: string; dial: string }[] = [
-  { code: 'IN', flag: '🇮🇳', label: 'India', dial: '+91' },
-  { code: 'UK', flag: '🇬🇧', label: 'United Kingdom', dial: '+44' },
-  { code: 'US', flag: '🇺🇸', label: 'United States', dial: '+1' },
+const COUNTRIES: { code: RegionCode; flag: string; label: string; dial: string; locale: string }[] = [
+  { code: 'IN', flag: '🇮🇳', label: 'India', dial: '+91', locale: 'en-IN' },
+  { code: 'UK', flag: '🇬🇧', label: 'United Kingdom', dial: '+44', locale: 'en-GB' },
+  { code: 'US', flag: '🇺🇸', label: 'United States', dial: '+1', locale: 'en-US' },
 ];
 
 export default function SignupPage() {
@@ -24,15 +24,18 @@ export default function SignupPage() {
   const [email, setEmail] = useState('');
   const [region, setRegion] = useState<RegionCode>('IN');
   const [mobile, setMobile] = useState('');
-  const [language, setLanguage] = useState('en-IN');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [consent, setConsent] = useState(false);
 
   const country = COUNTRIES.find((c) => c.code === region)!;
-  const valid = displayName.trim().length >= 2 && /.+@.+\..+/.test(email) && consent;
+  const passwordOk = password.length >= 8;
+  const passwordsMatch = password === confirm;
+  const valid = displayName.trim().length >= 2 && /.+@.+\..+/.test(email) && passwordOk && passwordsMatch && consent;
 
   const submit = () => {
     if (!valid) return;
-    register({ displayName: displayName.trim(), email: email.trim(), mobile: mobile.trim() ? `${country.dial} ${mobile.trim()}` : undefined, preferredLanguage: language, region });
+    register({ displayName: displayName.trim(), email: email.trim(), password, mobile: mobile.trim() ? `${country.dial} ${mobile.trim()}` : undefined, preferredLanguage: country.locale, region });
     router.push('/app');
   };
 
@@ -69,10 +72,13 @@ export default function SignupPage() {
               <input className="anv-input" inputMode="tel" placeholder="mobile number" value={mobile} onChange={(e) => setMobile(e.target.value)} style={{ flex: 1 }} />
             </div>
           </Field>
-          <Field label="Preferred language">
-            <select className="anv-select" value={language} onChange={(e) => setLanguage(e.target.value)}>
-              {LOCALES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-            </select>
+          <Field label="Password">
+            <input className="anv-input" type="password" placeholder="At least 8 characters" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+            {password.length > 0 && !passwordOk && <span style={{ fontSize: 11.5, color: '#B11F1F' }}>Use at least 8 characters.</span>}
+          </Field>
+          <Field label="Confirm password">
+            <input className="anv-input" type="password" placeholder="Re-enter your password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+            {confirm.length > 0 && !passwordsMatch && <span style={{ fontSize: 11.5, color: '#B11F1F' }}>Passwords don’t match.</span>}
           </Field>
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, fontSize: 12.5, color: '#475467', lineHeight: 1.45 }}>
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 2 }} />

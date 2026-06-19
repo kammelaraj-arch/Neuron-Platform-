@@ -31,7 +31,7 @@ export interface OnboardingData {
 }
 
 export interface OnboardingApi extends OnboardingData {
-  register: (input: { displayName: string; email: string; mobile?: string; preferredLanguage?: string; region: RegionCode }) => void;
+  register: (input: { displayName: string; email: string; password: string; mobile?: string; preferredLanguage?: string; region: RegionCode }) => void;
   addMember: (name: string, relationship: string, role: CircleRole, dateOfBirth?: string) => void;
   removeMember: (personId: string) => void;
   addConnection: (c: Connection) => void;
@@ -54,7 +54,10 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo<OnboardingApi>(() => ({
     ...data,
-    register: ({ displayName, email, mobile, preferredLanguage, region }) => {
+    register: ({ displayName, email, password, mobile, preferredLanguage, region }) => {
+      // password is captured for sign-in; it is sent to the API (POST /auth/signup,
+      // hashed server-side) when the backend is wired — never persisted in client state.
+      void password;
       const now = Date.now();
       const ownerPersonId = `p_${slug(displayName)}_${rid()}`;
       const account = createAccount({
