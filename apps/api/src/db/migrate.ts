@@ -58,6 +58,13 @@ ALTER TABLE records ADD COLUMN IF NOT EXISTS valid_from bigint;
 ALTER TABLE records ADD COLUMN IF NOT EXISTS valid_to bigint;
 ALTER TABLE records ADD COLUMN IF NOT EXISTS country varchar(4);
 ALTER TABLE records ADD COLUMN IF NOT EXISTS zone varchar(16);
+CREATE TABLE IF NOT EXISTS user_accounts (
+  user_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL, organisation_id varchar(64) NOT NULL,
+  person_id varchar(64) NOT NULL, region varchar(4) NOT NULL, label text NOT NULL,
+  is_default boolean NOT NULL DEFAULT false, created_at bigint NOT NULL,
+  PRIMARY KEY (user_id, circle_id)
+);
+CREATE INDEX IF NOT EXISTS user_accounts_user_idx ON user_accounts (user_id);
 CREATE TABLE IF NOT EXISTS record_files (
   id varchar(64) PRIMARY KEY, record_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL,
   region varchar(4) NOT NULL, name text NOT NULL, mime varchar(120) NOT NULL, size bigint NOT NULL,

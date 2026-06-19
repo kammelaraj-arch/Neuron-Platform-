@@ -2,7 +2,7 @@ import { Body, Controller, Get, Inject, Post, Req, Res, UnauthorizedException } 
 import type { Request, Response } from 'express';
 import type { RegionCode } from '@anvaya/contracts';
 import { AuthService, type Principal } from './auth.service';
-import { signSession, verifySession } from './session';
+import { signSession, verifySession, parseSessionPayload } from './session';
 import { APP_CONFIG } from '../core.module';
 import type { AppConfig } from '../config';
 
@@ -58,17 +58,47 @@ export class AuthController {
     return this.auth.me(p);
   }
 
+  /** All accounts this login can switch between (e.g. an India account + a UK account). */
+  @Get('accounts')
+  async accounts(@Req() req: Request) {
+    const p = this.principal(req);
+    if (!p) throw new UnauthorizedException();
+    return this.auth.accounts(p);
+  }
+
+  /** Create an additional account in another country, owned by the same login. */
+  @Post('accounts')
+  async addAccount(@Req() req: Request, @Body() b: { region: RegionCode; label?: string }, @Res({ passthrough: true }) res: Response) {
+    const p = this.principal(req);
+    if (!p) throw new UnauthorizedException();
+    const next = await this.auth.addAccount(p, b.region, b.label?.trim() || `My ${b.region} family`);
+    this.setCookie(res, next); // switch to the newly created account
+    return this.auth.me(next);
+  }
+
+  /** Switch the active account; re-issues the session cookie bound to the new circle. */
+  @Post('switch')
+  async switch(@Req() req: Request, @Body() b: { circleId: string }, @Res({ passthrough: true }) res: Response) {
+    const p = this.principal(req);
+    if (!p) throw new UnauthorizedException();
+    const next = await this.auth.switchAccount(p, b.circleId);
+    this.setCookie(res, next);
+    return this.auth.me(next);
+  }
+
   private principal(req: Request): Principal | null {
     const cookies = (req as Request & { cookies?: Record<string, string> }).cookies;
     const payload = verifySession(cookies?.[COOKIE], this.cfg.sessionSecret);
-    if (!payload) return null;
-    const idx = payload.lastIndexOf(':');
-    if (idx <= 0) return null;
-    return { userId: payload.slice(0, idx), region: payload.slice(idx + 1) as RegionCode };
+    const parts = parseSessionPayload(payload);
+    if (!parts) return null;
+    return { userId: parts.userId, region: parts.region as RegionCode, circleId: parts.circleId };
   }
 
   private setCookie(res: Response, p: Principal) {
-    res.cookie(COOKIE, signSession(`${p.userId}:${p.region}`, this.cfg.sessionSecret), {
+    // Encode the active account (circleId) in the session so multi-account logins resume
+    // the same account on the next request; legacy single-account cookies omit it.
+    const payload = p.circleId ? `${p.userId}:${p.region}:${p.circleId}` : `${p.userId}:${p.region}`;
+    res.cookie(COOKIE, signSession(payload, this.cfg.sessionSecret), {
       httpOnly: true, sameSite: 'lax', secure: true, maxAge: 7 * 24 * 3600 * 1000, path: '/',
     });
   }

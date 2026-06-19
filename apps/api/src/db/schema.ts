@@ -63,6 +63,20 @@ export const users = pgTable('users', {
   lastLogin: bigint('last_login', { mode: 'number' }),
 });
 
+// One login (user) can own several region-ACCOUNTS — e.g. a UK account (data in the UK
+// cell) and an India account (data in the India cell) — and switch between them. Each
+// account is its own organisation + circle + person, all reachable by the same user.
+export const userAccounts = pgTable('user_accounts', {
+  userId: varchar('user_id', { length: 64 }).notNull(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  organisationId: varchar('organisation_id', { length: 64 }).notNull(),
+  personId: varchar('person_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  label: text('label').notNull(),
+  isDefault: boolean('is_default').notNull().default(false),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+});
+
 export const connections = pgTable('connections', {
   id: varchar('id', { length: 64 }).primaryKey(),
   circleId: varchar('circle_id', { length: 64 }).notNull(),

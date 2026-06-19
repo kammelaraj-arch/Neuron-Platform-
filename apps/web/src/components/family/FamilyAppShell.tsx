@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 import { ThemeProvider } from '@anvaya/ui-web';
 import { FAMILY_MENU, FAMILY_SECTIONS, type FamilySection } from '@/lib/family-menu';
 import { Breadcrumbs } from '@/components/family/Breadcrumbs';
+import { AccountSwitcher } from '@/components/family/AccountSwitcher';
 import { useOnboarding } from '@/context/onboarding';
 import { api, apiEnabled } from '@/lib/api';
 
@@ -77,15 +78,20 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
             <span><strong>Anvaya</strong><span className="fam-brand-sub">your family, organised</span></span>
           </Link>
           <NavLinks pathname={pathname} onNavigate={() => setOpen(false)} />
-          {account && (
-            <div className="fam-account">
-              <span className="fam-account-av">{(fullName || 'A').slice(0, 1).toUpperCase()}</span>
-              <span className="fam-account-name">{fullName || 'Your account'}</span>
-              <button type="button" className="fam-signout" onClick={handleSignOut} aria-label="Sign out" title="Sign out">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" /></svg>
-              </button>
+          <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--fam-ink)' }}>
+            <div style={{ padding: '0 4px' }}>
+              <AccountSwitcher activeCircleId={account?.circle.circleId} />
             </div>
-          )}
+            {account && (
+              <div className="fam-account" style={{ marginTop: 0 }}>
+                <span className="fam-account-av">{(fullName || 'A').slice(0, 1).toUpperCase()}</span>
+                <span className="fam-account-name">{fullName || 'Your account'}</span>
+                <button type="button" className="fam-signout" onClick={handleSignOut} aria-label="Sign out" title="Sign out">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" /></svg>
+                </button>
+              </div>
+            )}
+          </div>
         </aside>
         {open ? <div className="fam-drawer-backdrop" onClick={() => setOpen(false)} /> : null}
 

@@ -23,3 +23,21 @@ export function verifySession(token: string | undefined, secret: string): string
     return null;
   }
 }
+
+export interface SessionParts { userId: string; region: string; circleId?: string }
+
+/**
+ * Parse a session payload `userId:region[:circleId]`. The circleId (the ACTIVE account
+ * a multi-account login is currently using) is optional so legacy two-part cookies still
+ * verify. Ids don't contain ':', so region/circleId are taken from the right.
+ */
+export function parseSessionPayload(payload: string | null): SessionParts | null {
+  if (!payload) return null;
+  const parts = payload.split(':');
+  if (parts.length < 2) return null;
+  if (parts.length === 2) return { userId: parts[0]!, region: parts[1]! };
+  const circleId = parts[parts.length - 1]!;
+  const region = parts[parts.length - 2]!;
+  const userId = parts.slice(0, parts.length - 2).join(':');
+  return { userId, region, circleId };
+}

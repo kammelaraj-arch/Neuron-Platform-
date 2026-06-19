@@ -20,7 +20,7 @@ export interface AuthedPrincipal {
   displayName?: string;
 }
 
-/** Shape returned by GET /auth/me (the signed-in user + their circle). */
+/** Shape returned by GET /auth/me (the signed-in user + their ACTIVE account). */
 export interface MeResponse {
   id: string;
   email: string;
@@ -28,6 +28,14 @@ export interface MeResponse {
   region: RegionCode;
   circleId: string | null;
   personId: string | null;
+}
+
+/** One of the accounts a login can switch between (e.g. an India account + a UK account). */
+export interface AccountSummary {
+  circleId: string;
+  region: RegionCode;
+  label: string;
+  isDefault: boolean;
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -110,6 +118,12 @@ export const api = {
   logout: () => call<{ ok: true }>('/auth/logout', { method: 'POST' }),
   me: () => call<MeResponse>('/auth/me'),
   setRegion: (region: RegionCode) => call<{ region: RegionCode }>('/auth/region', { method: 'POST', body: JSON.stringify({ region }) }),
+  // Multi-account: one login can own several region-accounts and switch between them.
+  accounts: () => call<AccountSummary[]>('/auth/accounts'),
+  addAccount: (region: RegionCode, label?: string) =>
+    call<MeResponse>('/auth/accounts', { method: 'POST', body: JSON.stringify({ region, label }) }),
+  switchAccount: (circleId: string) =>
+    call<MeResponse>('/auth/switch', { method: 'POST', body: JSON.stringify({ circleId }) }),
   records: {
     list: (category?: string, type?: string, history?: boolean) => {
       const q = new URLSearchParams();

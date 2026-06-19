@@ -61,10 +61,8 @@ export class RecordsController {
   }
 
   private async callerCircle(p: Principal): Promise<string> {
-    const personId = await this.access.callerPersonId(p);
-    const ms = (await this.router.db(p.region).select({ circleId: s.memberships.circleId }).from(s.memberships).where(eq(s.memberships.personId, personId)))[0];
-    if (!ms) throw new BadRequestException('No circle for this account');
-    return ms.circleId;
+    // The active account (from the session) decides which circle this request operates on.
+    return this.access.callerCircle(p);
   }
 
   @Get()

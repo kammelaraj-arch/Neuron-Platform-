@@ -22,7 +22,9 @@ export interface SignupInput {
   orgName?: string;
 }
 
-export interface Principal { userId: string; region: RegionCode }
+export interface Principal { userId: string; region: RegionCode; circleId?: string }
+
+export interface AccountSummary { circleId: string; region: RegionCode; label: string; isDefault: boolean }
 
 const rid = () => Math.random().toString(36).slice(2, 10);
 const REGIONS: RegionCode[] = ['IN', 'UK', 'US'];
@@ -53,6 +55,8 @@ export class AuthService {
     await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, displayName: input.displayName, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, createdAt: now, updatedAt: now });
     await db.insert(s.memberships).values({ id: `m_${rid()}`, personId: acct.ownerPersonId, circleId: acct.circle.circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now });
     await db.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, username: input.email, email: input.email, passwordHash, displayName: input.displayName, region, mustChangePassword: input.password === undefined, createdAt: now });
+    // Register this as the login's default account (the switcher lists user_accounts).
+    await db.insert(s.userAccounts).values({ userId: acct.user.id, circleId: acct.circle.circleId, organisationId: acct.organisation.id, personId: acct.ownerPersonId, region, label: orgName, isDefault: true, createdAt: now });
 
     // Mirror to the knowledge graph — best-effort. Postgres is the source of truth, so a
     // Neo4j hiccup (e.g. still starting up) must never fail a registration.
@@ -79,14 +83,74 @@ export class AuthService {
     throw new UnauthorizedException('Invalid email or password');
   }
 
-  async me(p: Principal): Promise<{ id: string; email: string; displayName: string | null; region: RegionCode; circleId: string | null; personId: string | null }> {
-    const rows = await this.router.db(p.region).select().from(s.users).where(eq(s.users.id, p.userId));
-    const user = rows[0];
+  /** Shared-DB handle for control-plane lookups (user_accounts span regions in one cell). */
+  private anyDb() {
+    return this.router.db(this.router.defaultRegion);
+  }
+
+  /** Backfill a default account row for logins created before multi-account existed. */
+  private async ensureDefaultAccount(userId: string): Promise<void> {
+    const db = this.anyDb();
+    const existing = await db.select().from(s.userAccounts).where(eq(s.userAccounts.userId, userId));
+    if (existing.length) return;
+    const user = (await db.select().from(s.users).where(eq(s.users.id, userId)))[0];
+    if (!user?.personId) return;
+    const ms = (await db.select({ circleId: s.memberships.circleId }).from(s.memberships).where(eq(s.memberships.personId, user.personId)))[0];
+    if (!ms) return;
+    await db.insert(s.userAccounts).values({
+      userId, circleId: ms.circleId, organisationId: user.organisationId, personId: user.personId,
+      region: user.region as RegionCode, label: user.displayName ?? 'My family', isDefault: true, createdAt: Date.now(),
+    }).onConflictDoNothing();
+  }
+
+  /** Resolve the caller's ACTIVE account (by session circleId, else their default). */
+  async activeAccount(p: Principal): Promise<{ circleId: string; personId: string; region: RegionCode; organisationId: string }> {
+    await this.ensureDefaultAccount(p.userId);
+    const db = this.anyDb();
+    const rows = await db.select().from(s.userAccounts).where(eq(s.userAccounts.userId, p.userId));
+    if (!rows.length) throw new UnauthorizedException();
+    const row = (p.circleId && rows.find((r) => r.circleId === p.circleId)) || rows.find((r) => r.isDefault) || rows[0]!;
+    return { circleId: row.circleId, personId: row.personId, region: row.region as RegionCode, organisationId: row.organisationId };
+  }
+
+  /** All accounts this login can switch between. */
+  async accounts(p: Principal): Promise<AccountSummary[]> {
+    await this.ensureDefaultAccount(p.userId);
+    const rows = await this.anyDb().select().from(s.userAccounts).where(eq(s.userAccounts.userId, p.userId));
+    return rows.map((r) => ({ circleId: r.circleId, region: r.region as RegionCode, label: r.label, isDefault: r.isDefault }));
+  }
+
+  /** Create an additional account in another country, owned by the same login. */
+  async addAccount(p: Principal, region: RegionCode, label: string): Promise<Principal> {
+    if (!REGIONS.includes(region)) throw new BadRequestException('Unknown region');
+    const db = this.anyDb();
+    const user = (await db.select().from(s.users).where(eq(s.users.id, p.userId)))[0];
     if (!user) throw new UnauthorizedException();
-    const circle = user.personId
-      ? (await this.router.db(p.region).select({ circleId: s.memberships.circleId }).from(s.memberships).where(eq(s.memberships.personId, user.personId)))[0]
-      : undefined;
-    return { id: user.id, email: user.email, displayName: user.displayName, region: p.region, circleId: circle?.circleId ?? null, personId: user.personId ?? null };
+    const now = Date.now();
+    const orgId = `org_${rid()}`;
+    const circleId = `c_${rid()}`;
+    const personId = `p_${rid()}`;
+    await db.insert(s.organisations).values({ id: orgId, name: label, homeRegion: region, status: 'active', createdAt: now, updatedAt: now });
+    await db.insert(s.circles).values({ circleId, organisationId: orgId, circleType: 'family', region, createdAt: now });
+    await db.insert(s.persons).values({ id: personId, circleId, region, displayName: user.displayName, attributes: { email: user.email }, createdAt: now, updatedAt: now });
+    await db.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now });
+    await db.insert(s.userAccounts).values({ userId: p.userId, circleId, organisationId: orgId, personId, region, label, isDefault: false, createdAt: now });
+    return { userId: p.userId, region, circleId };
+  }
+
+  /** Switch the active account; returns the principal to re-issue the session cookie. */
+  async switchAccount(p: Principal, circleId: string): Promise<Principal> {
+    const rows = await this.anyDb().select().from(s.userAccounts).where(eq(s.userAccounts.userId, p.userId));
+    const row = rows.find((r) => r.circleId === circleId);
+    if (!row) throw new BadRequestException('Not one of your accounts');
+    return { userId: p.userId, region: row.region as RegionCode, circleId: row.circleId };
+  }
+
+  async me(p: Principal): Promise<{ id: string; email: string; displayName: string | null; region: RegionCode; circleId: string | null; personId: string | null }> {
+    const user = (await this.anyDb().select().from(s.users).where(eq(s.users.id, p.userId)))[0];
+    if (!user) throw new UnauthorizedException();
+    const acct = await this.activeAccount(p);
+    return { id: user.id, email: user.email, displayName: user.displayName, region: acct.region, circleId: acct.circleId, personId: acct.personId };
   }
 
   /**
