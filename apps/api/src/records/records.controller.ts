@@ -4,8 +4,16 @@ import { and, eq } from 'drizzle-orm';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { CircleAccess } from '../access/circle-access';
+import { EncryptionService } from '../crypto/encryption.service';
 import type { Principal } from '../auth/auth.service';
+import type { EnvelopeEnvelope } from '@anvaya/contracts';
 import * as s from '../db/schema';
+
+// A record's `data` column holds either plaintext (legacy) or a sealed envelope:
+//   { __sealed: EnvelopeEnvelope }   ← encrypted at rest
+type SealedData = { __sealed: EnvelopeEnvelope };
+const isSealed = (d: unknown): d is SealedData =>
+  typeof d === 'object' && d !== null && '__sealed' in (d as Record<string, unknown>);
 
 // Information Library records — the family's life information filed by category/type, with
 // version history (renewing a document keeps the old version) and document scans/photos
@@ -30,7 +38,23 @@ const BLOCKED_MIME = /(application\/(x-msdownload|x-msdos-program|x-sh|x-executa
 @Controller('records')
 @UseGuards(AuthGuard)
 export class RecordsController {
-  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess) {}
+  constructor(
+    private readonly router: RegionRouter,
+    private readonly access: CircleAccess,
+    private readonly crypto: EncryptionService,
+  ) {}
+
+  /** Decrypt a record's data for the response (handles legacy plaintext). */
+  private revealData(rec: { id: string; region: string; data: unknown }): Record<string, unknown> {
+    if (isSealed(rec.data)) {
+      try {
+        return this.crypto.openJson<Record<string, unknown>>(rec.data.__sealed, `record:${rec.id}:${rec.region}`);
+      } catch {
+        return {};
+      }
+    }
+    return (rec.data as Record<string, unknown>) ?? {};
+  }
 
   private async callerCircle(p: Principal): Promise<string> {
     const personId = await this.access.callerPersonId(p);
@@ -49,11 +73,11 @@ export class RecordsController {
     // Default to current versions only; ?history=1 includes superseded versions.
     if (history !== '1') where.push(eq(s.records.status, 'current'));
     const rows = await db.select().from(s.records).where(and(...where));
-    // attach file metadata counts
-    const result = [] as Array<typeof rows[number] & { files: { id: string; name: string; mime: string; size: number }[] }>;
+    // attach file metadata + decrypt data for the response (over TLS to the authed owner)
+    const result = [] as Array<Omit<typeof rows[number], 'data'> & { data: Record<string, unknown>; files: { id: string; name: string; mime: string; size: number }[] }>;
     for (const r of rows) {
       const files = await db.select({ id: s.recordFiles.id, name: s.recordFiles.name, mime: s.recordFiles.mime, size: s.recordFiles.size }).from(s.recordFiles).where(eq(s.recordFiles.recordId, r.id));
-      result.push({ ...r, files });
+      result.push({ ...r, data: this.revealData(r), files });
     }
     return result.sort((a, b) => b.createdAt - a.createdAt);
   }
@@ -87,10 +111,12 @@ export class RecordsController {
       await db.update(s.records).set({ status: 'historic', validTo: now, updatedAt: now }).where(eq(s.records.id, old.id));
     }
     const id = `rec_${rid()}`;
+    // Seal the field values at rest (envelope: per-record DEK wrapped by the master KEK).
+    const sealed: SealedData = { __sealed: this.crypto.sealJson(body.data ?? {}, p.region, `record:${id}:${p.region}`) };
     await db.insert(s.records).values({
       id, circleId, region: p.region, personId: body.personId ?? null,
       category: body.category, type: body.type, title: body.title.trim(),
-      data: body.data ?? {}, status: 'current', version, supersedesId: body.supersedesId ?? null,
+      data: sealed, status: 'current', version, supersedesId: body.supersedesId ?? null,
       validFrom: now, validTo: null, createdBy: p.userId, createdAt: now, updatedAt: now,
     });
     return { id, circleId, category: body.category, type: body.type, title: body.title.trim(), data: body.data ?? {}, status: 'current', version, supersedesId: body.supersedesId ?? null, files: [], createdAt: now, updatedAt: now };
@@ -113,9 +139,11 @@ export class RecordsController {
     await this.assertRecord(p, recordId, circleId);
     const now = Date.now();
     const id = `file_${rid()}`;
+    // Seal the file bytes at rest; the column then holds the envelope JSON, not the scan.
+    const sealed = JSON.stringify(this.crypto.sealText(body.dataBase64, p.region, `file:${id}:${p.region}`));
     await this.router.db(p.region).insert(s.recordFiles).values({
       id, recordId, circleId, region: p.region, name: body.name, mime: body.mime, size: body.size ?? 0,
-      dataBase64: body.dataBase64, createdBy: p.userId, createdAt: now,
+      dataBase64: sealed, createdBy: p.userId, createdAt: now,
     });
     return { id, recordId, name: body.name, mime: body.mime, size: body.size ?? 0, createdAt: now };
   }
@@ -133,7 +161,15 @@ export class RecordsController {
     const f = (await this.router.db(p.region).select().from(s.recordFiles).where(eq(s.recordFiles.id, fileId)))[0];
     if (!f) throw new NotFoundException('File not found');
     if (f.circleId !== circleId) throw new ForbiddenException('Not your file');
-    const buf = Buffer.from(f.dataBase64, 'base64');
+    // Stored value is the sealed envelope JSON (or legacy raw base64); recover the bytes.
+    let base64 = f.dataBase64;
+    try {
+      const env = JSON.parse(f.dataBase64) as EnvelopeEnvelope;
+      if (env && (env as { key?: unknown }).key) base64 = this.crypto.openText(env, `file:${f.id}:${f.region}`);
+    } catch {
+      /* legacy plaintext base64 — serve as-is */
+    }
+    const buf = Buffer.from(base64, 'base64');
     res.setHeader('Content-Type', f.mime);
     res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(f.name)}"`);
     res.send(buf);

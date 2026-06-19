@@ -48,13 +48,18 @@ if [ -f "$ENVFILE" ]; then
   source "$ENVFILE"
 fi
 gen() { openssl rand -hex 24 2>/dev/null || head -c48 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+genkek() { openssl rand -base64 32 2>/dev/null | tr -d '\n' || head -c32 /dev/urandom | base64 | tr -d '\n'; }
 SESSION_SECRET="${SESSION_SECRET:-${ANVAYA_SESSION_SECRET:-$(gen)}}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-${ANVAYA_PG_PASSWORD:-$(gen)}}"
 NEO4J_PASSWORD="${NEO4J_PASSWORD:-${ANVAYA_NEO4J_PASSWORD:-$(gen)}}"
+# Master Key Encryption Key (KEK) for envelope encryption at rest — 32 bytes, base64.
+# Generated once and persisted; lives in this env file (chmod 600), NOT in the database.
+DATA_KEK="${DATA_KEK:-${ANVAYA_DATA_KEK:-$(genkek)}}"
 cat > "$ENVFILE" <<ENV
 ANVAYA_SESSION_SECRET=$SESSION_SECRET
 ANVAYA_PG_PASSWORD=$POSTGRES_PASSWORD
 ANVAYA_NEO4J_PASSWORD=$NEO4J_PASSWORD
+ANVAYA_DATA_KEK=$DATA_KEK
 ENV
 chmod 600 "$ENVFILE"
 
@@ -101,7 +106,7 @@ docker run -d --name "$API_CTR" --restart unless-stopped --network "$NET" \
   -e NODE_ENV=production -e PORT="$PORT" \
   -e DATABASE_URL="$PG_URL" -e DEFAULT_REGION=IN \
   -e NEO4J_URI="$NEO_URI" -e NEO4J_USER=neo4j -e NEO4J_PASSWORD="$NEO4J_PASSWORD" \
-  -e SESSION_SECRET="$SESSION_SECRET" \
+  -e SESSION_SECRET="$SESSION_SECRET" -e DATA_KEK="$DATA_KEK" \
   "$NODE_IMAGE" node dist/main.js
 
 echo "==> Wait for $API_CTR health (from inside Shital's nginx, by name)"
