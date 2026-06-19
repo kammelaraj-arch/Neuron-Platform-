@@ -52,6 +52,14 @@ export interface JurisdictionRuleSet {
    * lookup coverage is partial), false for UK/US where postal lookup is authoritative.
    */
   addressManualEntry: boolean;
+  /**
+   * Age of legal majority (years). Below this age a person is a MINOR, so a
+   * parent/guardian holds full delegated access to their records by default; at/above
+   * it, access steps down to explicit, revocable consent. Configurable per jurisdiction
+   * (18 in IN/UK/US today) — never hard-coded in the access engine. In production this
+   * is served by the OneFabric Jurisdiction/RuleSet catalogue.
+   */
+  ageOfMajority: number;
 }
 
 const r = (kind: FieldKind, label: string, regex: string, example: string, message: string): JurisdictionFieldRule => ({ kind, label, regex, example, message });
@@ -63,6 +71,7 @@ export const JURISDICTION_RULESETS: Record<JurisdictionCode, JurisdictionRuleSet
     currencyCode: 'INR',
     dateFormat: 'DD/MM/YYYY',
     addressManualEntry: true,
+    ageOfMajority: 18,
     rules: {
       postal_code: r('postal_code', 'PIN code', '^[1-9][0-9]{5}$', '560001', 'Enter a 6-digit PIN code'),
       phone: r('phone', 'Mobile number', '^\\+91[0-9]{10}$', '+91 98765 43210', 'Enter a valid +91 mobile number'),
@@ -75,6 +84,7 @@ export const JURISDICTION_RULESETS: Record<JurisdictionCode, JurisdictionRuleSet
     currencyCode: 'GBP',
     dateFormat: 'DD/MM/YYYY',
     addressManualEntry: false,
+    ageOfMajority: 18,
     rules: {
       postal_code: r('postal_code', 'Postcode', '^[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}$', 'SW1A 1AA', 'Enter a valid UK postcode'),
       phone: r('phone', 'Mobile number', '^\\+44[0-9]{10}$', '+44 7700 900123', 'Enter a valid +44 mobile number'),
@@ -87,6 +97,7 @@ export const JURISDICTION_RULESETS: Record<JurisdictionCode, JurisdictionRuleSet
     currencyCode: 'USD',
     dateFormat: 'MM/DD/YYYY',
     addressManualEntry: false,
+    ageOfMajority: 18,
     rules: {
       postal_code: r('postal_code', 'ZIP code', '^[0-9]{5}(-[0-9]{4})?$', '94105', 'Enter a valid ZIP code'),
       phone: r('phone', 'Phone number', '^\\+1[0-9]{10}$', '+1 415 555 0100', 'Enter a valid US phone number'),
@@ -107,4 +118,9 @@ export function jurisdictionRuleSet(code: JurisdictionCode): JurisdictionRuleSet
 /** Whether the address control offers a manual-entry fallback in this jurisdiction. */
 export function addressManualEntryAllowed(code: JurisdictionCode): boolean {
   return JURISDICTION_RULESETS[code]?.addressManualEntry ?? false;
+}
+
+/** Configurable age of legal majority for a jurisdiction (default 18 if unknown). */
+export function ageOfMajority(code: JurisdictionCode): number {
+  return JURISDICTION_RULESETS[code]?.ageOfMajority ?? 18;
 }
