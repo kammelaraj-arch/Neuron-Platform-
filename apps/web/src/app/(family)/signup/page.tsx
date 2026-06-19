@@ -6,7 +6,7 @@
 // provisions the account (domain createAccount) into onboarding state and persists to the
 // real API once it's deployed.
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { RegionCode } from '@anvaya/contracts';
@@ -19,16 +19,42 @@ const COUNTRIES: { code: RegionCode; flag: string; label: string; dial: string; 
   { code: 'US', flag: '🇺🇸', label: 'United States', dial: '+1', locale: 'en-US' },
 ];
 
+// Best-guess home region from the browser locale/timezone — so a UK visitor sees UK,
+// not a hard-coded default. The user can still change it.
+function detectRegion(): RegionCode {
+  if (typeof navigator !== 'undefined') {
+    const langs = [navigator.language, ...(navigator.languages ?? [])].map((l) => l.toLowerCase());
+    if (langs.some((l) => l.includes('-gb') || l === 'en-uk')) return 'UK';
+    if (langs.some((l) => l.includes('-us'))) return 'US';
+    if (langs.some((l) => l.includes('-in'))) return 'IN';
+  }
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+    if (tz.startsWith('Europe/London')) return 'UK';
+    if (tz.startsWith('America/')) return 'US';
+    if (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') return 'IN';
+  } catch {
+    /* ignore */
+  }
+  return 'IN';
+}
+
 export default function SignupPage() {
   const router = useRouter();
   const { register } = useOnboarding();
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [region, setRegion] = useState<RegionCode>('IN');
+  const [regionTouched, setRegionTouched] = useState(false);
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [consent, setConsent] = useState(false);
+
+  // On first load, default the country from the browser unless the user picked one.
+  useEffect(() => {
+    if (!regionTouched) setRegion(detectRegion());
+  }, [regionTouched]);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -75,7 +101,7 @@ export default function SignupPage() {
           <Field label="Country">
             <div style={{ display: 'flex', gap: 8 }}>
               {COUNTRIES.map((c) => (
-                <button key={c.code} type="button" onClick={() => setRegion(c.code)}
+                <button key={c.code} type="button" onClick={() => { setRegionTouched(true); setRegion(c.code); }}
                   style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13.5, fontWeight: 600, padding: '10px 8px', borderRadius: 12, cursor: 'pointer',
                     border: `1.5px solid ${region === c.code ? '#0A84FF' : '#E3E6EB'}`, background: region === c.code ? 'rgba(10,132,255,0.08)' : '#fff', color: region === c.code ? '#0A6CE0' : '#475467' }}>
                   <span style={{ fontSize: 16 }}>{c.flag}</span> {c.code}
