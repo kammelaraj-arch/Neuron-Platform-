@@ -2,7 +2,7 @@
 // `soon` are part of the surface but not built yet. Icons are 24x24 stroke SVG paths.
 
 export type FamilyMenuStatus = 'live' | 'soon';
-export type FamilySection = 'main' | 'finances' | 'connections';
+export type FamilySection = 'main' | 'finances' | 'connections' | 'settings';
 
 export interface FamilyMenuItem {
   id: string;
@@ -18,6 +18,7 @@ export const FAMILY_SECTIONS: Record<FamilySection, string> = {
   main: 'Your account',
   finances: 'Finances & assets',
   connections: 'Sources',
+  settings: 'Settings',
 };
 
 export const FAMILY_MENU: FamilyMenuItem[] = [
@@ -31,4 +32,7 @@ export const FAMILY_MENU: FamilyMenuItem[] = [
   { id: 'bank', label: 'Bank accounts', href: '/app/bank', section: 'finances', status: 'soon', sequence: 8, icon: 'M3 10l9-6 9 6M4 10v9h16v-9M9 14v3M15 14v3' },
   { id: 'assets', label: 'Assets', href: '/app/assets', section: 'finances', status: 'soon', sequence: 9, icon: 'M3 7h18v12H3zM3 7l3-3h12l3 3M9 12h6' },
   { id: 'connections', label: 'Connected accounts', href: '/app/connections', section: 'connections', status: 'live', sequence: 10, icon: 'M13 7l5 5-5 5M3 12h13' },
+  { id: 'settings', label: 'Members & settings', href: '/app/settings', section: 'settings', status: 'live', sequence: 11, icon: 'M10.3 4.3a2 2 0 013.4 0l.6 1a2 2 0 002 .9l1.1-.2a2 2 0 012.3 2.3l-.2 1.1a2 2 0 00.9 2l1 .6a2 2 0 010 3.4l-1 .6a2 2 0 00-.9 2l.2 1.1a2 2 0 01-2.3 2.3l-1.1-.2a2 2 0 00-2 .9l-.6 1a2 2 0 01-3.4 0l-.6-1a2 2 0 00-2-.9l-1.1.2a2 2 0 01-2.3-2.3l.2-1.1a2 2 0 00-.9-2l-1-.6a2 2 0 010-3.4l1-.6a2 2 0 00.9-2l-.2-1.1a2 2 0 012.3-2.3l1.1.2a2 2 0 002-.9zM12 12a2.5 2.5 0 100-.01' },
 ];
+
+export const SETTINGS_SECTION_ORDER: FamilySection[] = ['main', 'finances', 'connections', 'settings'];

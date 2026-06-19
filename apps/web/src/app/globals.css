@@ -431,3 +431,11 @@ button {
 .fam-account-name { font-size: 13px; font-weight: 650; color: var(--fam-ink); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fam-signout { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--fam-line); background: #fff; color: var(--fam-ink-2); cursor: pointer; flex-shrink: 0; transition: color .15s ease, border-color .15s ease; }
 .fam-signout:hover { color: #B42318; border-color: #FECDCA; }
+
+/* Members & settings */
+.set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.set-member { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 13px; border: 1px solid var(--fam-line); background: #FCFDFF; }
+.set-av { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 999px; color: #fff; font-weight: 800; font-size: 15px; flex-shrink: 0; }
+.set-role { font-size: 12px; font-weight: 800; border-radius: 999px; padding: 5px 12px; white-space: nowrap; }
+.set-invite { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 16px 4px; }
+@media (max-width: 760px) { .set-grid { grid-template-columns: 1fr; } }

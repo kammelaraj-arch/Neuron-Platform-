@@ -14,7 +14,7 @@ import { Breadcrumbs } from '@/components/family/Breadcrumbs';
 import { useOnboarding } from '@/context/onboarding';
 import { api, apiEnabled } from '@/lib/api';
 
-const SECTION_ORDER: FamilySection[] = ['main', 'finances', 'connections'];
+const SECTION_ORDER: FamilySection[] = ['main', 'finances', 'connections', 'settings'];
 
 function Ico({ d }: { d: string }) {
   return (

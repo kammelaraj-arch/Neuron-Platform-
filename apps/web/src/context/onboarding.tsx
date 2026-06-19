@@ -35,6 +35,7 @@ export interface OnboardingApi extends OnboardingData {
   register: (input: { displayName: string; email: string; password: string; mobile?: string; preferredLanguage?: string; region: RegionCode }) => void;
   addMember: (name: string, relationship: string, role: CircleRole, dateOfBirth?: string) => void;
   removeMember: (personId: string) => void;
+  setMemberRole: (personId: string, role: CircleRole) => void;
   addConnection: (c: Connection) => void;
   addName: (input: { kind: NameKind; value: string; audienceScope: AudienceScope }) => void;
   removeName: (id: string) => void;
@@ -128,6 +129,10 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     removeMember: (personId) => setData((d) => ({
       ...d,
       memberships: d.memberships.filter((m) => m.personId !== personId),
+    })),
+    setMemberRole: (personId, role) => setData((d) => ({
+      ...d,
+      memberships: d.memberships.map((m) => (m.personId === personId && m.role !== 'owner' ? { ...m, role } : m)),
     })),
     addConnection: (c) => setData((d) => ({ ...d, connections: [c, ...d.connections] })),
     addName: ({ kind, value, audienceScope }) => setData((d) => {
