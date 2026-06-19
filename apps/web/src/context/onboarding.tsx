@@ -9,7 +9,7 @@ import { createContext, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CreatedAccount } from '@anvaya/domain';
 import { createAccount } from '@anvaya/domain';
-import type { Membership, Connection, CircleRole, RegionCode } from '@anvaya/contracts';
+import type { Membership, Connection, CircleRole, RegionCode, PersonName, NameKind, AudienceScope } from '@anvaya/contracts';
 
 export interface PersonMeta { name: string; relationship: string; dateOfBirth?: string }
 
@@ -25,6 +25,8 @@ export interface OnboardingData {
   people: Record<string, PersonMeta>;
   memberships: Membership[];
   connections: Connection[];
+  /** The owner's many names (legal / preferred / nicknames per audience). */
+  names: PersonName[];
   step: number; // 0=About you, 1=Your family, 2=Connect accounts
 }
 
@@ -33,6 +35,8 @@ export interface OnboardingApi extends OnboardingData {
   addMember: (name: string, relationship: string, role: CircleRole, dateOfBirth?: string) => void;
   removeMember: (personId: string) => void;
   addConnection: (c: Connection) => void;
+  addName: (input: { kind: NameKind; value: string; audienceScope: AudienceScope }) => void;
+  removeName: (id: string) => void;
   setStep: (n: number) => void;
   next: () => void;
   back: () => void;
@@ -45,7 +49,7 @@ const Ctx = createContext<OnboardingApi | null>(null);
 
 export function OnboardingProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<OnboardingData>({
-    account: null, fullName: '', email: '', mobile: '', preferredLanguage: 'en-IN', region: 'IN', people: {}, memberships: [], connections: [], step: 0,
+    account: null, fullName: '', email: '', mobile: '', preferredLanguage: 'en-IN', region: 'IN', people: {}, memberships: [], connections: [], names: [], step: 0,
   });
 
   const api = useMemo<OnboardingApi>(() => ({
@@ -57,10 +61,16 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         organisationId: `org_${rid()}`, circleId: `c_${rid()}`, ownerPersonId, userId: `u_${rid()}`,
         orgName: `${displayName}'s family`, ownerDisplayName: displayName, username: email, region, now,
       });
+      const preferred: PersonName = {
+        id: `nm_${rid()}`, personId: ownerPersonId, kind: 'preferred', value: displayName, audienceScope: 'everyone',
+        temporal: 'current', securityLevel: 'personal', isPrimary: true,
+        isActive: true, status: 'active', createdAt: now, updatedAt: now,
+      };
       setData((d) => ({
         ...d, account, fullName: displayName, email, mobile: mobile ?? '', preferredLanguage: preferredLanguage ?? 'en-IN', region,
         people: { [ownerPersonId]: { name: displayName, relationship: 'self' } },
         memberships: [account.membership],
+        names: [preferred],
         step: 0,
       }));
     },
@@ -78,6 +88,17 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       memberships: d.memberships.filter((m) => m.personId !== personId),
     })),
     addConnection: (c) => setData((d) => ({ ...d, connections: [c, ...d.connections] })),
+    addName: ({ kind, value, audienceScope }) => setData((d) => {
+      const ownerId = d.account ? Object.keys(d.people)[0] : 'p_self';
+      const now = Date.now();
+      const n: PersonName = {
+        id: `nm_${rid()}`, personId: ownerId, kind, value: value.trim(), audienceScope,
+        temporal: 'current', securityLevel: kind === 'legal' ? 'sensitive' : 'personal', isPrimary: false,
+        isActive: true, status: 'active', createdAt: now, updatedAt: now,
+      };
+      return { ...d, names: [...d.names, n] };
+    }),
+    removeName: (id) => setData((d) => ({ ...d, names: d.names.filter((n) => n.id !== id || n.isPrimary) })),
     setStep: (n) => setData((d) => ({ ...d, step: n })),
     next: () => setData((d) => ({ ...d, step: Math.min(2, d.step + 1) })),
     back: () => setData((d) => ({ ...d, step: Math.max(0, d.step - 1) })),
