@@ -39,22 +39,28 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build web (standalone)
-        # Use turbo so the web app's workspace deps (@anvaya/contracts, design-tokens,
-        # ui-core, ui-web) are built first in topological order — `next build` resolves
-        # them from their dist. (Plain `pnpm --filter @anvaya/web build` skips deps.)
-        run: NEXT_PUBLIC_GIT_SHA="${{ github.sha }}" pnpm turbo run build --filter=@anvaya/web
+      - name: Build web (standalone) + API
+        # Use turbo so workspace deps (@anvaya/contracts, design-tokens, ui-core, ui-web,
+        # domain) build first in topological order. The web is built with the API base URL
+        # so the typed client (lib/api.ts) talks to the real backend.
+        run: |
+          NEXT_PUBLIC_GIT_SHA="${{ github.sha }}" \
+          NEXT_PUBLIC_API_URL="https://api.anvaya.one" \
+          pnpm turbo run build --filter=@anvaya/web --filter=@anvaya/api
 
-      - name: Assemble deploy package
+      - name: Assemble deploy package (web + API bundle + infra)
         run: |
           set -euo pipefail
           rm -rf deploy-pkg && mkdir -p deploy-pkg
-          # standalone server tree (monorepo: server at apps/web/server.js, node_modules at root)
+          # standalone web server tree (monorepo: server at apps/web/server.js, node_modules at root)
           cp -r apps/web/.next/standalone/. deploy-pkg/
           # static assets + public, where both nginx and the standalone server expect them
           mkdir -p deploy-pkg/apps/web/.next
           cp -r apps/web/.next/static deploy-pkg/apps/web/.next/static
           [ -d apps/web/public ] && cp -r apps/web/public deploy-pkg/apps/web/public || true
+          # self-contained API bundle: dist + production node_modules (workspace deps injected)
+          pnpm --filter=@anvaya/api deploy --prod deploy-pkg/anvaya-api
+          test -f deploy-pkg/anvaya-api/dist/main.js && echo "api bundle ok"
           # infra: nginx vhosts + scripts for provisioning on the server
           cp -r infra deploy-pkg/infra
           tar -czf deploy-pkg.tgz -C deploy-pkg .
@@ -86,6 +92,10 @@ jobs:
             $SUDO tar -xzf /tmp/deploy-pkg.tgz -C /var/www/anvaya
             $SUDO rm -f /tmp/deploy-pkg.tgz
             $SUDO test -f /var/www/anvaya/apps/web/server.js && echo "server.js present"
+            # Move the API bundle into its own dir for the API deploy step.
+            $SUDO rm -rf /var/www/anvaya-api
+            $SUDO mv /var/www/anvaya/anvaya-api /var/www/anvaya-api
+            $SUDO test -f /var/www/anvaya-api/dist/main.js && echo "api bundle present"
 
       # Single add-only deploy: runs the app on the host (PM2 -> 172.17.0.1:3000)
       # and adds ONE anvaya.one vhost into ShitalEco's nginx conf.d, reloading the
@@ -107,3 +117,31 @@ jobs:
             $SUDO env CERTBOT_EMAIL="${CERTBOT_EMAIL:-}" bash /var/www/anvaya/infra/scripts/deploy-anvaya.sh
         env:
           CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
+
+      # Add-only API + databases: Postgres (system of record), Neo4j (knowledge graph)
+      # and the NestJS API as OUR containers on Shital's Docker network, plus ONE
+      # api.anvaya.one vhost into Shital's nginx conf.d (gated by `nginx -t`). Runs DB
+      # migrations. Secrets are optional — generated once and persisted on the server if
+      # not supplied. Never edits any Shital config or container.
+      - name: 3) Deploy API + databases (add-only) + TLS
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          command_timeout: "20m"
+          envs: CERTBOT_EMAIL,SESSION_SECRET,POSTGRES_PASSWORD,NEO4J_PASSWORD
+          script: |
+            set -euo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+            $SUDO env CERTBOT_EMAIL="${CERTBOT_EMAIL:-}" \
+              SESSION_SECRET="${SESSION_SECRET:-}" \
+              POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}" \
+              NEO4J_PASSWORD="${NEO4J_PASSWORD:-}" \
+              bash /var/www/anvaya/infra/scripts/deploy-api.sh
+        env:
+          CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          NEO4J_PASSWORD: ${{ secrets.NEO4J_PASSWORD }}

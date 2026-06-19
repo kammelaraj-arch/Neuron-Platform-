@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# Deploy the Anvaya API + its databases ALONGSIDE ShitalEco — pure ADD, never editing
+# any Shital config or container. Mirrors deploy-anvaya.sh's strategy:
+#   * Run anvaya-postgres (system of record), anvaya-neo4j (family knowledge graph) and
+#     anvaya-api as OUR OWN containers on the SAME Docker network Shital's nginx uses, so
+#     nginx can proxy api.anvaya.one -> anvaya-api by name (container-to-container).
+#   * Run DB migrations once Postgres is healthy.
+#   * Add ONE file /opt/shitaleco/nginx/conf.d/anvaya-api.conf and reload nginx GATED by
+#     `nginx -t` (a bad file is removed; Shital keeps serving).
+#   * Mint/keep a Let's Encrypt cert for api.anvaya.one via the certbot container.
+#
+# Secrets are read from env (SESSION_SECRET, POSTGRES_PASSWORD, NEO4J_PASSWORD); any not
+# supplied are generated once and PERSISTED in /opt/anvaya/api.env so sessions/DB creds
+# stay stable across deploys. Tuned for a 4 GB shared box (Neo4j heap capped).
+set -euo pipefail
+
+API_DIR=/var/www/anvaya-api          # runner-built API bundle (dist + prod node_modules)
+DOMAIN=api.anvaya.one
+CONFD=/opt/shitaleco/nginx/conf.d
+NGINX_CTR=shitaleco-nginx-1
+CERTBOT_CTR=shitaleco-certbot-1
+NODE_IMAGE=node:20-bookworm-slim
+PG_IMAGE=postgres:16-alpine
+NEO4J_IMAGE=neo4j:5-community
+WEBROOT=/var/www/certbot
+ENVFILE=/opt/anvaya/api.env
+PORT=4000
+EMAIL="${CERTBOT_EMAIL:-rajk@shirdisai.org.uk}"
+VHOST="$CONFD/anvaya-api.conf"
+
+PG_CTR=anvaya-postgres
+NEO_CTR=anvaya-neo4j
+API_CTR=anvaya-api
+
+echo "==> Pre-flight: Shital nginx + host-mounted conf.d present"
+docker ps --format '{{.Names}}' | grep -qx "$NGINX_CTR" || { echo "ERROR: $NGINX_CTR not running; aborting"; exit 1; }
+[ -d "$CONFD" ] || { echo "ERROR: $CONFD not found; aborting"; exit 1; }
+[ -f "$API_DIR/dist/main.js" ] || { echo "ERROR: API bundle missing at $API_DIR/dist/main.js; aborting"; exit 1; }
+
+NET=$(docker inspect "$NGINX_CTR" --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' 2>/dev/null | awk '{print $1}')
+[ -n "$NET" ] || { echo "ERROR: could not determine $NGINX_CTR network; aborting"; exit 1; }
+echo "    Shital nginx network: $NET"
+
+# --- Persisted secrets (generate once, reuse thereafter) ---
+mkdir -p /opt/anvaya
+if [ -f "$ENVFILE" ]; then
+  # shellcheck disable=SC1090
+  source "$ENVFILE"
+fi
+gen() { openssl rand -hex 24 2>/dev/null || head -c48 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+SESSION_SECRET="${SESSION_SECRET:-${ANVAYA_SESSION_SECRET:-$(gen)}}"
+POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-${ANVAYA_PG_PASSWORD:-$(gen)}}"
+NEO4J_PASSWORD="${NEO4J_PASSWORD:-${ANVAYA_NEO4J_PASSWORD:-$(gen)}}"
+cat > "$ENVFILE" <<ENV
+ANVAYA_SESSION_SECRET=$SESSION_SECRET
+ANVAYA_PG_PASSWORD=$POSTGRES_PASSWORD
+ANVAYA_NEO4J_PASSWORD=$NEO4J_PASSWORD
+ENV
+chmod 600 "$ENVFILE"
+
+PG_URL="postgres://anvaya:${POSTGRES_PASSWORD}@${PG_CTR}:5432/anvaya"
+NEO_URI="bolt://${NEO_CTR}:7687"
+
+echo "==> Postgres ($PG_CTR)"
+if ! docker ps --format '{{.Names}}' | grep -qx "$PG_CTR"; then
+  docker rm -f "$PG_CTR" >/dev/null 2>&1 || true
+  docker volume create anvaya-pgdata >/dev/null
+  docker run -d --name "$PG_CTR" --restart unless-stopped --network "$NET" \
+    -e POSTGRES_USER=anvaya -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" -e POSTGRES_DB=anvaya \
+    -v anvaya-pgdata:/var/lib/postgresql/data \
+    "$PG_IMAGE"
+fi
+echo "    waiting for Postgres…"
+for i in $(seq 1 30); do
+  if docker exec "$PG_CTR" pg_isready -U anvaya >/dev/null 2>&1; then echo "    Postgres ready"; break; fi
+  sleep 2
+done
+
+echo "==> Neo4j ($NEO_CTR) — heap capped for the shared box"
+if ! docker ps --format '{{.Names}}' | grep -qx "$NEO_CTR"; then
+  docker rm -f "$NEO_CTR" >/dev/null 2>&1 || true
+  docker volume create anvaya-neo4jdata >/dev/null
+  docker run -d --name "$NEO_CTR" --restart unless-stopped --network "$NET" \
+    -e NEO4J_AUTH="neo4j/${NEO4J_PASSWORD}" \
+    -e NEO4J_server_memory_heap_initial__size=256m \
+    -e NEO4J_server_memory_heap_max__size=512m \
+    -e NEO4J_server_memory_pagecache_size=256m \
+    -v anvaya-neo4jdata:/data \
+    "$NEO4J_IMAGE"
+fi
+
+echo "==> Run DB migrations (one-shot)"
+docker run --rm --network "$NET" -v "$API_DIR":/app -w /app \
+  -e DATABASE_URL="$PG_URL" -e DEFAULT_REGION=IN \
+  "$NODE_IMAGE" node dist/db/migrate.js || { echo "ERROR: migration failed"; exit 1; }
+
+echo "==> API ($API_CTR)"
+docker rm -f "$API_CTR" >/dev/null 2>&1 || true
+docker run -d --name "$API_CTR" --restart unless-stopped --network "$NET" \
+  -v "$API_DIR":/app -w /app \
+  -e NODE_ENV=production -e PORT="$PORT" \
+  -e DATABASE_URL="$PG_URL" -e DEFAULT_REGION=IN \
+  -e NEO4J_URI="$NEO_URI" -e NEO4J_USER=neo4j -e NEO4J_PASSWORD="$NEO4J_PASSWORD" \
+  -e SESSION_SECRET="$SESSION_SECRET" \
+  "$NODE_IMAGE" node dist/main.js
+
+echo "==> Wait for $API_CTR health (from inside Shital's nginx, by name)"
+healthy=0
+for i in $(seq 1 30); do
+  if docker exec "$NGINX_CTR" sh -c "wget -qO- -T 5 http://${API_CTR}:${PORT}/health" 2>/dev/null | grep -q '"status"'; then
+    healthy=1; echo "    $API_CTR reachable"; break
+  fi
+  sleep 2
+done
+[ "$healthy" = "1" ] || { echo "ERROR: $API_CTR not healthy — aborting before touching nginx"; docker logs --tail 50 "$API_CTR" 2>&1 || true; exit 1; }
+
+reload_or_rollback() {
+  if docker exec "$NGINX_CTR" nginx -t; then docker exec "$NGINX_CTR" nginx -s reload; echo "    reloaded $NGINX_CTR";
+  else echo "ERROR: nginx -t failed — removing our vhost (Shital untouched)"; rm -f "$VHOST"; return 1; fi
+}
+
+echo "==> Phase 1: HTTP vhost for $DOMAIN (ACME webroot + proxy to $API_CTR)"
+cat > "$VHOST" <<NGINX
+# Anvaya API — ADDED alongside ShitalEco (never edits Shital vhosts).
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${DOMAIN};
+    location /.well-known/acme-challenge/ { root ${WEBROOT}; }
+    location / {
+        proxy_pass http://${API_CTR}:${PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+NGINX
+reload_or_rollback || exit 1
+
+echo "==> Phase 2: Let's Encrypt cert for ${DOMAIN}"
+CERT_OK=0
+if [ -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" ]; then CERT_OK=1; echo "    cert present";
+elif [ -n "$EMAIL" ] && docker ps --format '{{.Names}}' | grep -qx "$CERTBOT_CTR"; then
+  if docker exec "$CERTBOT_CTR" certbot certonly --webroot -w "$WEBROOT" -d "$DOMAIN" \
+       --non-interactive --agree-tos -m "$EMAIL" --no-eff-email --keep-until-expiring; then CERT_OK=1;
+  else echo "    WARN: certbot failed — API serves HTTP until DNS for ${DOMAIN} points here"; fi
+fi
+
+if [ "$CERT_OK" = "1" ]; then
+  echo "==> Phase 3: HTTPS vhost (80->443 + TLS)"
+  cat > "$VHOST" <<NGINX
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${DOMAIN};
+    location /.well-known/acme-challenge/ { root ${WEBROOT}; }
+    location / { return 301 https://\$host\$request_uri; }
+}
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name ${DOMAIN};
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+    add_header Strict-Transport-Security "max-age=86400" always;
+    add_header X-Content-Type-Options nosniff always;
+    location / {
+        proxy_pass http://${API_CTR}:${PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 60s;
+    }
+}
+NGINX
+  reload_or_rollback || exit 1
+fi
+
+echo "==> Verify ${DOMAIN} routed to ${API_CTR}:${PORT} in running nginx"
+docker exec "$NGINX_CTR" nginx -T 2>/dev/null | grep -A20 "server_name ${DOMAIN}" | grep -q "${API_CTR}:${PORT}" \
+  || { echo "ERROR: ${DOMAIN} not routed to ${API_CTR}:${PORT}"; exit 1; }
+echo "==> Done. Added ${PG_CTR}, ${NEO_CTR}, ${API_CTR} on ${NET} and ${VHOST}. Shital untouched."
