@@ -15,6 +15,7 @@ export * from './rbac/resolve';
 export * from './circle/membership';
 export * from './access/guardianship';
 export * from './identity/names';
+export * from './graph/entity-link';
 export * from './fabric/connector';
 export * from './fabric/account';
 export * from './fabric/catalog';

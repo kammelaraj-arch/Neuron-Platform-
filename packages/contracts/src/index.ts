@@ -17,6 +17,7 @@ export * from './types/access-control';
 export * from './types/fabric-api';
 export * from './types/relationship';
 export * from './types/person-name';
+export * from './types/graph-link';
 export * from './types/delegation';
 export * from './types/secrets';
 export * from './types/encryption';
