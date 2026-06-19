@@ -93,6 +93,20 @@ export default function Dashboard() {
         <Stat label="Connected accounts" value={String(connections.length)} icon="M13 7l5 5-5 5M3 12h13" grad="linear-gradient(135deg,#6366F1,#0A84FF)" />
       </div>
 
+      <h2 className="fam-section-title">Recent &amp; notifications</h2>
+      {hasConn ? (
+        <div className="fam-alert" style={{ cursor: 'default' }}>
+          <span className="fam-alert-ico" style={{ background: '#EEF4FF', color: '#3538CD' }}><Ico d="M4 4h16v12H7l-3 3z" size={18} /></span>
+          <span><b>Organising your connected accounts</b><span>Your relevant emails, bills and reminders — filed against the right person or organisation — will appear here.</span></span>
+        </div>
+      ) : (
+        <Link href="/app/connections" className="fam-alert">
+          <span className="fam-alert-ico" style={{ background: '#EEF4FF', color: '#3538CD' }}><Ico d="M4 4h16v12H7l-3 3z" size={18} /></span>
+          <span><b>No messages yet</b><span>Connect your email and phone to see your family’s mail, bills and reminders here — every day.</span></span>
+          <span className="fam-alert-cta">Connect →</span>
+        </Link>
+      )}
+
       <h2 className="fam-section-title">Needs your attention</h2>
       <div className="fam-attention">
         {attention.map((a) => (

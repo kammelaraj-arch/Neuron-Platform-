@@ -10,6 +10,7 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { ThemeProvider } from '@anvaya/ui-web';
 import { FAMILY_MENU, FAMILY_SECTIONS, type FamilySection } from '@/lib/family-menu';
+import { Breadcrumbs } from '@/components/family/Breadcrumbs';
 
 const SECTION_ORDER: FamilySection[] = ['main', 'finances', 'connections'];
 
@@ -53,7 +54,9 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
 export function FamilyAppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const bottom = FAMILY_MENU.filter((m) => m.status === 'live').slice(0, 4);
+  // Explicit daily-use set for the mobile bottom bar (not just the first four).
+  const BOTTOM_IDS = ['overview', 'library', 'family', 'connections'];
+  const bottom = BOTTOM_IDS.map((id) => FAMILY_MENU.find((m) => m.id === id)).filter((m): m is (typeof FAMILY_MENU)[number] => Boolean(m));
 
   return (
     <ThemeProvider>
@@ -77,7 +80,10 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
               <strong style={{ fontSize: 15, color: '#101828' }}>Anvaya</strong>
             </span>
           </div>
-          <main className="fam-content">{children}</main>
+          <main className="fam-content">
+            <Breadcrumbs />
+            {children}
+          </main>
         </div>
 
         <nav className="fam-bottom-nav">
