@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
 import type { CircleRole } from '@anvaya/contracts';
 import { CircleRole as Roles } from '@anvaya/contracts';
-import { membersOf } from '@anvaya/domain';
+import { membersOf, isMinor } from '@anvaya/domain';
 import { useOnboarding } from '@/context/onboarding';
 
 const RELATIONSHIPS = [
@@ -20,18 +20,30 @@ const ROLE_LIST = Object.values(Roles);
 const ROLE_COLOR: Record<CircleRole, string> = { owner: '#1B7A3D', admin: '#0A6CE0', guardian: '#9A6700', member: '#5B6472', viewer: '#5B6472' };
 
 export function FamilyStep() {
-  const { account, people, memberships, addMember, removeMember } = useOnboarding();
+  const { account, region, people, memberships, addMember, removeMember } = useOnboarding();
   const [name, setName] = useState('');
   const [relationship, setRelationship] = useState('spouse');
   const [role, setRole] = useState<CircleRole>('member');
+  const [dob, setDob] = useState('');
 
   const circleId = account?.circle.circleId ?? '';
   const rows = membersOf(memberships, circleId);
 
   const add = () => {
     if (!name.trim()) return;
-    addMember(name.trim(), relationship, role);
-    setName(''); setRelationship('spouse'); setRole('member');
+    addMember(name.trim(), relationship, role, dob || undefined);
+    setName(''); setRelationship('spouse'); setRole('member'); setDob('');
+  };
+
+  // The configurable guardianship rule, computed live: a member born before the
+  // jurisdiction's age of majority is a minor → parent/guardian holds full access.
+  const accessNote = (dateOfBirth?: string): { text: string; color: string } | null => {
+    if (!dateOfBirth) return null;
+    const ms = Date.parse(dateOfBirth);
+    if (Number.isNaN(ms)) return null;
+    return isMinor(ms, Date.now(), region)
+      ? { text: 'Minor · guardian full access', color: '#9A6700' }
+      : { text: 'Adult · consent only', color: '#5B6472' };
   };
 
   return (
@@ -48,17 +60,22 @@ export function FamilyStep() {
             <th style={{ textAlign: 'left', padding: '10px 12px' }}>Member</th>
             <th style={{ textAlign: 'left', padding: '10px 12px' }}>Relationship</th>
             <th style={{ textAlign: 'left', padding: '10px 12px' }}>Role</th>
+            <th style={{ textAlign: 'left', padding: '10px 12px' }}>Access</th>
             <th style={{ padding: '10px 12px' }} />
           </tr></thead>
           <tbody>
             {rows.map((m) => {
               const meta = people[m.personId];
+              const note = accessNote(meta?.dateOfBirth);
               return (
                 <tr key={m.personId}>
                   <td style={{ padding: '10px 12px', fontWeight: 600 }}>{meta?.name ?? m.personId}</td>
                   <td style={{ padding: '10px 12px', color: '#475467', textTransform: 'capitalize' }}>{(meta?.relationship ?? '').replace(/_/g, ' ')}</td>
                   <td style={{ padding: '10px 12px' }}>
                     <span style={{ fontSize: 12, fontWeight: 700, color: ROLE_COLOR[m.role], textTransform: 'capitalize' }}>{m.role}</span>
+                  </td>
+                  <td style={{ padding: '10px 12px' }}>
+                    {note ? <span style={{ fontSize: 11.5, fontWeight: 600, color: note.color }}>{note.text}</span> : <span style={{ fontSize: 11.5, color: '#98A2B3' }}>—</span>}
                   </td>
                   <td style={{ padding: '8px 12px', textAlign: 'right' }}>
                     {m.role !== 'owner' ? (
@@ -84,6 +101,10 @@ export function FamilyStep() {
           <select className="anv-select" style={{ width: 160, textTransform: 'capitalize' }} value={relationship} onChange={(e) => setRelationship(e.target.value)}>
             {RELATIONSHIPS.map((r) => <option key={r} value={r} style={{ textTransform: 'capitalize' }}>{r.replace(/_/g, ' ')}</option>)}
           </select>
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#475467' }}>
+          Date of birth
+          <input type="date" className="anv-input" style={{ width: 150 }} value={dob} onChange={(e) => setDob(e.target.value)} max={new Date().toISOString().slice(0, 10)} />
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#475467' }}>
           Role

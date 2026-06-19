@@ -11,7 +11,7 @@ import type { CreatedAccount } from '@anvaya/domain';
 import { createAccount } from '@anvaya/domain';
 import type { Membership, Connection, CircleRole, RegionCode } from '@anvaya/contracts';
 
-export interface PersonMeta { name: string; relationship: string }
+export interface PersonMeta { name: string; relationship: string; dateOfBirth?: string }
 
 export interface OnboardingData {
   account: CreatedAccount | null;
@@ -30,7 +30,7 @@ export interface OnboardingData {
 
 export interface OnboardingApi extends OnboardingData {
   register: (input: { displayName: string; email: string; mobile?: string; preferredLanguage?: string; region: RegionCode }) => void;
-  addMember: (name: string, relationship: string, role: CircleRole) => void;
+  addMember: (name: string, relationship: string, role: CircleRole, dateOfBirth?: string) => void;
   removeMember: (personId: string) => void;
   addConnection: (c: Connection) => void;
   setStep: (n: number) => void;
@@ -64,12 +64,12 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         step: 0,
       }));
     },
-    addMember: (name, relationship, role) => setData((d) => {
+    addMember: (name, relationship, role, dateOfBirth) => setData((d) => {
       if (!d.account) return d;
       const pid = `p_${slug(name)}_${rid()}`;
       return {
         ...d,
-        people: { ...d.people, [pid]: { name, relationship } },
+        people: { ...d.people, [pid]: { name, relationship, ...(dateOfBirth ? { dateOfBirth } : {}) } },
         memberships: [...d.memberships, { personId: pid, circleId: d.account.circle.circleId, role, scope: ['identity'], since: Date.now() }],
       };
     }),
