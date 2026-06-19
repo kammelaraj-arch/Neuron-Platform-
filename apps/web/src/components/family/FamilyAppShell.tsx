@@ -55,7 +55,7 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   // Explicit daily-use set for the mobile bottom bar (not just the first four).
-  const BOTTOM_IDS = ['overview', 'library', 'family', 'connections'];
+  const BOTTOM_IDS = ['overview', 'inbox', 'library', 'family'];
   const bottom = BOTTOM_IDS.map((id) => FAMILY_MENU.find((m) => m.id === id)).filter((m): m is (typeof FAMILY_MENU)[number] => Boolean(m));
 
   return (

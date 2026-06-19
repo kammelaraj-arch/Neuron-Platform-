@@ -95,10 +95,11 @@ export default function Dashboard() {
 
       <h2 className="fam-section-title">Recent &amp; notifications</h2>
       {hasConn ? (
-        <div className="fam-alert" style={{ cursor: 'default' }}>
+        <Link href="/app/inbox" className="fam-alert">
           <span className="fam-alert-ico" style={{ background: '#EEF4FF', color: '#3538CD' }}><Ico d="M4 4h16v12H7l-3 3z" size={18} /></span>
-          <span><b>Organising your connected accounts</b><span>Your relevant emails, bills and reminders — filed against the right person or organisation — will appear here.</span></span>
-        </div>
+          <span><b>Organising your connected accounts</b><span>Your relevant emails, bills and reminders — filed against the right person or organisation.</span></span>
+          <span className="fam-alert-cta">Open inbox →</span>
+        </Link>
       ) : (
         <Link href="/app/connections" className="fam-alert">
           <span className="fam-alert-ico" style={{ background: '#EEF4FF', color: '#3538CD' }}><Ico d="M4 4h16v12H7l-3 3z" size={18} /></span>

@@ -358,3 +358,22 @@ button {
 .lib-count { font-size: 12px; font-weight: 800; color: var(--fam-accent); min-width: 22px; text-align: center; }
 .lib-count.is-empty { font-size: 11px; font-weight: 700; color: var(--fam-accent); background: rgba(79,70,229,0.1); border-radius: 999px; padding: 3px 10px; }
 @media (max-width: 520px) { .lib-types { grid-template-columns: 1fr; } }
+
+/* Inbox — CRM-style entity rail + message stream */
+.inbox-layout { display: grid; grid-template-columns: 268px 1fr; gap: 16px; align-items: start; }
+.inbox-rail { display: flex; flex-direction: column; gap: 4px; background: #fff; border: 1px solid rgba(255,255,255,0.9); border-radius: 18px; box-shadow: var(--fam-card-shadow); padding: 10px; position: sticky; top: 16px; }
+.inbox-rail-head { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--fam-ink-3); font-weight: 700; padding: 12px 10px 4px; }
+.inbox-ent { display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px 10px; border-radius: 12px; border: none; background: transparent; cursor: pointer; text-align: left; transition: background .15s ease; }
+.inbox-ent:hover { background: rgba(79,70,229,0.06); }
+.inbox-ent.is-active { background: linear-gradient(135deg, rgba(79,70,229,0.12), rgba(10,132,255,0.10)); box-shadow: inset 0 0 0 1px rgba(79,70,229,0.14); }
+.inbox-ent-ico { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #fff; flex-shrink: 0; }
+.inbox-ent-avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; flex-shrink: 0; background: linear-gradient(135deg,#6366F1,#0A84FF); color: #fff; font-weight: 800; font-size: 14px; }
+.inbox-ent-main { min-width: 0; }
+.inbox-ent-main b { display: block; font-size: 13.5px; font-weight: 650; color: var(--fam-ink); }
+.inbox-ent-main span { font-size: 11.5px; color: var(--fam-ink-3); }
+.inbox-stream { min-height: 320px; }
+.inbox-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 56px 28px; background: #fff; border: 1px solid var(--fam-line); border-radius: 20px; box-shadow: var(--fam-card-shadow); }
+.inbox-empty-ico { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; color: var(--fam-accent); background: rgba(79,70,229,0.08); }
+.inbox-empty h3 { margin: 4px 0 0; font-size: 16px; font-weight: 750; color: var(--fam-ink); }
+.inbox-empty p { margin: 0 0 6px; font-size: 13.5px; color: var(--fam-ink-2); line-height: 1.55; max-width: 420px; }
+@media (max-width: 760px) { .inbox-layout { grid-template-columns: 1fr; } .inbox-rail { position: static; flex-direction: row; flex-wrap: wrap; } .inbox-ent { width: auto; } .inbox-ent-main span { display: none; } }
