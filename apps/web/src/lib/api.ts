@@ -68,9 +68,40 @@ export interface SignupInput {
   preferredLanguage?: string;
 }
 
+export interface RecordItem {
+  id: string;
+  circleId: string;
+  category: string;
+  type: string;
+  title: string;
+  data: Record<string, unknown>;
+  personId: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CreateRecordInput {
+  category: string;
+  type: string;
+  title: string;
+  data?: Record<string, unknown>;
+  personId?: string;
+}
+
 export const api = {
   signup: (input: SignupInput) => call<AuthedPrincipal>('/auth/signup', { method: 'POST', body: JSON.stringify(input) }),
   login: (email: string, password: string) => call<AuthedPrincipal>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => call<{ ok: true }>('/auth/logout', { method: 'POST' }),
   me: () => call<MeResponse>('/auth/me'),
+  records: {
+    list: (category?: string, type?: string) => {
+      const q = new URLSearchParams();
+      if (category) q.set('category', category);
+      if (type) q.set('type', type);
+      const qs = q.toString();
+      return call<RecordItem[]>(`/records${qs ? `?${qs}` : ''}`);
+    },
+    counts: () => call<Record<string, number>>('/records/counts'),
+    create: (input: CreateRecordInput) => call<RecordItem>('/records', { method: 'POST', body: JSON.stringify(input) }),
+  },
 };

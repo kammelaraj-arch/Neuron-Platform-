@@ -81,6 +81,24 @@ export const connections = pgTable('connections', {
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
 });
 
+// Information Library records — the family's life information filed by category/type
+// (passport, mortgage, home insurance, …). Structured fields live in `data` (jsonb);
+// large files are referenced, not stored inline. Pinned to a circle + home region.
+export const records = pgTable('records', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  /** Whose record (a family member), or null for a circle-level record. */
+  personId: varchar('person_id', { length: 64 }),
+  category: varchar('category', { length: 48 }).notNull(),
+  type: varchar('type', { length: 48 }).notNull(),
+  title: text('title').notNull(),
+  data: jsonb('data').notNull().default({}),
+  createdBy: varchar('created_by', { length: 64 }).notNull(),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
 export const auditLog = pgTable('audit_log', {
   id: varchar('id', { length: 64 }).primaryKey(),
   region: varchar('region', { length: 4 }).notNull(),

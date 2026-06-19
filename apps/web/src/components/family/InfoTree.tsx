@@ -15,7 +15,7 @@ function Ico({ d, size = 18 }: { d: string; size?: number }) {
 const CHEVRON = 'M9 6l6 6-6 6';
 const LOCK = 'M6 10V8a6 6 0 1112 0v2M5 10h14v10H5z';
 
-export function InfoTree({ counts = {} }: { counts?: Record<string, number> }) {
+export function InfoTree({ counts = {}, onAdd }: { counts?: Record<string, number>; onAdd?: (categoryId: string, typeId: string, typeLabel: string) => void }) {
   const [open, setOpen] = useState<Record<string, boolean>>({ identity: true });
   const [q, setQ] = useState('');
 
@@ -59,12 +59,12 @@ export function InfoTree({ counts = {} }: { counts?: Record<string, number> }) {
                   {cat.types.map((t) => {
                     const c = counts[`${cat.id}.${t.id}`] ?? 0;
                     return (
-                      <button key={t.id} type="button" className="lib-type" role="listitem">
+                      <button key={t.id} type="button" className="lib-type" role="listitem" onClick={() => onAdd?.(cat.id, t.id, t.label)}>
                         <span className="lib-type-main">
                           <b>{t.label}{t.sensitive && <span className="lib-lock" title="Sensitive — protected"><Ico d={LOCK} size={12} /></span>}</b>
                           {t.hint && <span className="lib-type-hint">{t.hint}</span>}
                         </span>
-                        <span className={c > 0 ? 'lib-count' : 'lib-count is-empty'}>{c > 0 ? `${c}` : 'Add'}</span>
+                        <span className={c > 0 ? 'lib-count' : 'lib-count is-empty'}>{c > 0 ? `${c} ›` : '+ Add'}</span>
                       </button>
                     );
                   })}

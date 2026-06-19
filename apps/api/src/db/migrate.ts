@@ -43,6 +43,14 @@ CREATE TABLE IF NOT EXISTS audit_log (
   operation varchar(16) NOT NULL, row_id varchar(80) NOT NULL, before_hash text, after_hash text,
   prev_entry_hash text, entry_hash text NOT NULL, changed_by varchar(64) NOT NULL, changed_at bigint NOT NULL
 );
+CREATE TABLE IF NOT EXISTS records (
+  id varchar(64) PRIMARY KEY, circle_id varchar(64) NOT NULL, region varchar(4) NOT NULL,
+  person_id varchar(64), category varchar(48) NOT NULL, type varchar(48) NOT NULL,
+  title text NOT NULL, data jsonb NOT NULL DEFAULT '{}', created_by varchar(64) NOT NULL,
+  created_at bigint NOT NULL, updated_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS records_circle_idx ON records (circle_id);
+CREATE INDEX IF NOT EXISTS records_circle_type_idx ON records (circle_id, category, type);
 `;
 
 export async function migrate(connectionString: string): Promise<void> {
