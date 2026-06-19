@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Anvaya — Database structure (normalised)</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({ startOnLoad: true, theme: 'neutral', er: { layoutDirection: 'TB' } });</script>
+<style>
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif;background:#F3F5FB;color:#0B1220;padding:24px 28px 60px}
+  h1{font-size:22px;font-weight:820;letter-spacing:-.02em;margin:0 0 4px}
+  .sub{color:#475467;font-size:13.5px;margin:0 0 18px;max-width:820px;line-height:1.5}
+  .card{background:#fff;border:1px solid #E9EDF5;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);padding:18px 20px;margin-bottom:18px;overflow:auto}
+  h2{font-size:15px;font-weight:750;margin:0 0 10px}
+  table{border-collapse:collapse;width:100%;font-size:12.5px}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #EEF1F6;vertical-align:top}
+  th{color:#667085;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+  code{background:#F1F3F9;border-radius:5px;padding:1px 5px;font-size:11.5px}
+  .pk{color:#067647;font-weight:700}.fk{color:#3538CD;font-weight:700}
+  .note{font-size:12.5px;color:#475467;line-height:1.6}
+  .mermaid{font-size:13px}
+</style></head><body>
+  <h1>Anvaya — Database structure (normalised)</h1>
+  <p class="sub">PostgreSQL system of record. Third-normal-form relational core (one subject per table, no repeating groups, foreign-key references) with a controlled <code>jsonb</code> extension column on the entity tables (<code>attributes</code> / <code>data</code> / <code>config</code>) for metadata-driven fields that evolve without a migration each time. Every personal table carries a <code>region</code> column for data-residency routing. Sensitive values inside <code>data</code> and the file bytes are envelope-encrypted at rest.</p>
+
+  <div class="card">
+    <h2>Entity-relationship diagram</h2>
+    <pre class="mermaid">
+erDiagram
+  ORGANISATIONS  ||--o{ CIRCLES        : "owns"
+  ORGANISATIONS  ||--o{ USERS          : "has"
+  CIRCLES        ||--o{ PERSONS        : "contains"
+  CIRCLES        ||--o{ MEMBERSHIPS    : "has"
+  PERSONS        ||--o{ MEMBERSHIPS    : "via"
+  PERSONS        |o--o| USERS          : "login for"
+  CIRCLES        ||--o{ CONNECTIONS    : "owns"
+  CIRCLES        ||--o{ RECORDS        : "files"
+  PERSONS        |o--o{ RECORDS        : "about"
+  RECORDS        ||--o{ RECORD_FILES   : "scans"
+  RECORDS        |o--o| RECORDS        : "supersedes"
+
+  ORGANISATIONS { varchar id PK
+    text name
+    varchar home_region
+    varchar status }
+  CIRCLES { varchar circle_id PK
+    varchar organisation_id FK
+    varchar circle_type
+    varchar region }
+  PERSONS { varchar id PK
+    varchar circle_id FK
+    varchar region
+    text display_name
+    text legal_first_name
+    text surname
+    jsonb attributes }
+  MEMBERSHIPS { varchar id PK
+    varchar person_id FK
+    varchar circle_id FK
+    varchar role
+    text_array scope
+    varchar relationship }
+  USERS { varchar id PK
+    varchar organisation_id FK
+    varchar person_id FK
+    varchar username UK
+    text password_hash
+    varchar region }
+  CONNECTIONS { varchar id PK
+    varchar circle_id FK
+    varchar provider_id
+    varchar kind
+    text credentials_ref
+    varchar sync_status }
+  RECORDS { varchar id PK
+    varchar circle_id FK
+    varchar person_id FK
+    varchar category
+    varchar type
+    text title
+    jsonb data
+    varchar status
+    bigint version
+    varchar supersedes_id FK }
+  RECORD_FILES { varchar id PK
+    varchar record_id FK
+    varchar mime
+    bigint size
+    text data_base64 }
+  AUDIT_LOG { varchar id PK
+    varchar entity
+    varchar row_id
+    text entry_hash
+    text prev_entry_hash }
+    </pre>
+  </div>
+
+  <div class="card">
+    <h2>Tables &amp; keys</h2>
+    <table>
+      <tr><th>Table</th><th>Primary key</th><th>Foreign keys → parent</th><th>Holds</th></tr>
+      <tr><td><b>organisations</b></td><td class="pk">id</td><td>—</td><td>Tenant root (one per family account); home region.</td></tr>
+      <tr><td><b>circles</b></td><td class="pk">circle_id</td><td class="fk">organisation_id → organisations.id</td><td>The family/trusted group (circleType=family); region-pinned.</td></tr>
+      <tr><td><b>persons</b></td><td class="pk">id</td><td class="fk">circle_id → circles.circle_id</td><td>Golden person record; names + <code>attributes</code> jsonb.</td></tr>
+      <tr><td><b>memberships</b></td><td class="pk">id</td><td class="fk">person_id → persons.id · circle_id → circles.circle_id</td><td>Person↔circle edge: role + scope + relationship (M:N resolver).</td></tr>
+      <tr><td><b>users</b></td><td class="pk">id</td><td class="fk">organisation_id → organisations.id · person_id → persons.id</td><td>Login identity; bcrypt hash; unique username; region.</td></tr>
+      <tr><td><b>connections</b></td><td class="pk">id</td><td class="fk">circle_id → circles.circle_id</td><td>Connected account (Gmail/OneDrive…); credentials by vault handle only.</td></tr>
+      <tr><td><b>records</b></td><td class="pk">id</td><td class="fk">circle_id → circles.circle_id · person_id → persons.id · supersedes_id → records.id</td><td>Information-library item; category/type + <code>data</code> jsonb; version history (status/version/supersedes/valid_from/to).</td></tr>
+      <tr><td><b>record_files</b></td><td class="pk">id</td><td class="fk">record_id → records.id</td><td>Document scan/photo (encrypted bytes) + metadata.</td></tr>
+      <tr><td><b>audit_log</b></td><td class="pk">id</td><td>polymorphic (entity + row_id)</td><td>Append-only, hash-chained tamper-evident trail.</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Normalisation notes</h2>
+    <p class="note">
+      • <b>1NF</b> — atomic columns; the only repeating group (a person's many memberships) is a separate <code>memberships</code> table.<br/>
+      • <b>2NF</b> — every non-key column depends on the whole key; join/edge data (role, scope, relationship) lives on <code>memberships</code>, not duplicated on persons.<br/>
+      • <b>3NF</b> — no transitive dependencies; e.g. region is stored where it is owned (circle/person/record), not derived through joins at write time.<br/>
+      • <b>Many-to-many</b> person↔circle is resolved by <code>memberships</code> (a person can belong to several circles; a circle has many people).<br/>
+      • <b>Self-referencing</b> <code>records.supersedes_id → records.id</code> models version history (a renewed passport points at the prior version; the old row is marked <code>status=historic</code>).<br/>
+      • <b>Controlled denormalisation</b> — <code>attributes</code>/<code>data</code>/<code>config</code> are <code>jsonb</code> so metadata-driven fields evolve without per-field migrations; core identity/searchable fields are promoted to real columns and indexed.<br/>
+      • <b>Residency</b> — <code>region</code> on every personal table lets the RegionRouter pin a tenant's data to its home cell (IN/UK/US); today one physical DB backs all regions, split later by config.
+    </p>
+  </div>
+</body></html>
