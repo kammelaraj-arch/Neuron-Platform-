@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
 import type { Connection, ConnectorProvider } from '@anvaya/contracts';
+import { ageOfMajority } from '@anvaya/contracts';
 import { connectorLabel, draftConnection, isSyncable } from '@anvaya/domain';
 import { SEED_PROVIDERS } from '@/app/admin/fabric/fabric-demo';
 import { useOnboarding } from '@/context/onboarding';
@@ -86,6 +87,20 @@ export function ConnectStep() {
           </table>
         </div>
       )}
+
+      <div className="anv-card" style={{ padding: 16, marginTop: 18, background: 'linear-gradient(135deg,rgba(10,132,255,0.05),rgba(94,92,230,0.05))', border: '1px solid rgba(94,92,230,0.2)' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+          <Icon name="security" size={18} color="#5B3FBF" />
+          <div style={{ fontSize: 12.5, color: '#475467', lineHeight: 1.55 }}>
+            <b style={{ color: '#101828' }}>You only connect your own accounts.</b> You get access to a
+            family member’s accounts in just two ways, and never silently:
+            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+              <li><b>An adult grants you consent</b> — e.g. your father delegates his inbox. It’s scoped, audited, and he can revoke it any time.</li>
+              <li><b>A minor child (under {ageOfMajority(region)} in {region})</b> — as parent/guardian you have full access by default, which steps down to consent-based when they come of age.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
