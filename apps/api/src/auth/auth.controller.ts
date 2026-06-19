@@ -42,6 +42,15 @@ export class AuthController {
     return { ok: true };
   }
 
+  @Post('region')
+  async changeRegion(@Req() req: Request, @Body() b: { region: RegionCode }, @Res({ passthrough: true }) res: Response) {
+    const p = this.principal(req);
+    if (!p) throw new UnauthorizedException();
+    const next = await this.auth.changeRegion(p, b.region);
+    this.setCookie(res, next); // re-issue session with the new region
+    return { region: next.region };
+  }
+
   @Get('me')
   async me(@Req() req: Request) {
     const p = this.principal(req);

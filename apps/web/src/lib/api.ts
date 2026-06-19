@@ -105,6 +105,7 @@ export const api = {
   login: (email: string, password: string) => call<AuthedPrincipal>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => call<{ ok: true }>('/auth/logout', { method: 'POST' }),
   me: () => call<MeResponse>('/auth/me'),
+  setRegion: (region: RegionCode) => call<{ region: RegionCode }>('/auth/region', { method: 'POST', body: JSON.stringify({ region }) }),
   records: {
     list: (category?: string, type?: string, history?: boolean) => {
       const q = new URLSearchParams();

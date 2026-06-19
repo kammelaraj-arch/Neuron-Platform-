@@ -8,11 +8,35 @@
 
 import { useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
-import type { CircleRole } from '@anvaya/contracts';
+import type { CircleRole, RegionCode } from '@anvaya/contracts';
 import { CircleRole as Roles } from '@anvaya/contracts';
 import { membersOf } from '@anvaya/domain';
 import { useOnboarding } from '@/context/onboarding';
-import { apiEnabled } from '@/lib/api';
+import { api, apiEnabled } from '@/lib/api';
+
+const COUNTRIES: { code: RegionCode; label: string }[] = [
+  { code: 'IN', label: '🇮🇳 India' }, { code: 'UK', label: '🇬🇧 United Kingdom' }, { code: 'US', label: '🇺🇸 United States' },
+];
+
+function CountryRow({ region }: { region: RegionCode }) {
+  const [busy, setBusy] = useState(false);
+  const change = async (next: RegionCode) => {
+    if (next === region || busy) return;
+    setBusy(true);
+    try { await api.setRegion(next); window.location.reload(); }
+    catch { setBusy(false); }
+  };
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 13.5 }}>
+      <span style={{ color: '#8A94A6' }}>Country &amp; region</span>
+      {apiEnabled() ? (
+        <select className="anv-select" style={{ width: 190 }} value={region} disabled={busy} onChange={(e) => change(e.target.value as RegionCode)}>
+          {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+        </select>
+      ) : <b style={{ color: '#101828' }}>{region}</b>}
+    </div>
+  );
+}
 
 const ROLE_LABEL: Record<CircleRole, string> = { owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer', guardian: 'Guardian' };
 const ROLE_DESC: Record<CircleRole, string> = {
@@ -104,7 +128,7 @@ export default function SettingsPage() {
           <div style={{ padding: '0 18px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
             <Row label="Name" value={fullName || '—'} />
             <Row label="Email" value={email || '—'} />
-            <Row label="Home region" value={region} />
+            <CountryRow region={region} />
             <Row label="Storage" value={apiEnabled() ? 'Live — saved to your region database' : 'This session only'} />
           </div>
         </section>
