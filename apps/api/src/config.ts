@@ -21,7 +21,11 @@ export interface AppConfig {
 }
 
 function regionFromEnv(region: RegionCode): RegionDbConfig | null {
-  const url = process.env[`DATABASE_URL_${region}`] ?? (region === (process.env.DEFAULT_REGION ?? 'IN') ? process.env.DATABASE_URL : undefined);
+  // Single-box deployment: one Postgres + Neo4j back ALL regions, rows tagged by the
+  // `region` column. A region uses its own DATABASE_URL_<REGION> if supplied (a real
+  // physical cell), else falls back to the shared DATABASE_URL — so IN/UK/US all work on
+  // one DB until cells are physically split (then just set the per-region URLs).
+  const url = process.env[`DATABASE_URL_${region}`] ?? process.env.DATABASE_URL;
   if (!url) return null;
   const uri = process.env[`NEO4J_URI_${region}`] ?? process.env.NEO4J_URI;
   const user = process.env[`NEO4J_USER_${region}`] ?? process.env.NEO4J_USER;

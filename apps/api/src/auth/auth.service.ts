@@ -52,7 +52,14 @@ export class AuthService {
     await db.insert(s.memberships).values({ id: `m_${rid()}`, personId: acct.ownerPersonId, circleId: acct.circle.circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now });
     await db.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, username: input.email, email: input.email, passwordHash, displayName: input.displayName, region, mustChangePassword: input.password === undefined, createdAt: now });
 
-    await new GraphRepo(this.router.graph(region)).upsertPerson({ id: acct.ownerPersonId, circleId: acct.circle.circleId, name: input.displayName });
+    // Mirror to the knowledge graph — best-effort. Postgres is the source of truth, so a
+    // Neo4j hiccup (e.g. still starting up) must never fail a registration.
+    try {
+      await new GraphRepo(this.router.graph(region)).upsertPerson({ id: acct.ownerPersonId, circleId: acct.circle.circleId, name: input.displayName });
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn(`graph mirror skipped for ${acct.ownerPersonId}:`, err instanceof Error ? err.message : err);
+    }
 
     return { userId: acct.user.id, region };
   }
