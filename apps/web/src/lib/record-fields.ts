@@ -35,10 +35,12 @@ const PASSPORT_UK: RecordField[] = [
 ];
 
 const PASSPORT_IN: RecordField[] = [
+  { key: 'type', label: 'Type' }, // P
+  { key: 'countryCode', label: 'Code' }, // IND
   { key: 'passportNo', label: 'Passport No.' },
   { key: 'surname', label: 'Surname' },
   { key: 'givenNames', label: 'Given name(s)', wide: true },
-  { key: 'nationality', label: 'Nationality' },
+  { key: 'nationality', label: 'Nationality' }, // INDIAN
   { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
   { key: 'sex', label: 'Sex', type: 'select', options: SEX },
   { key: 'placeOfBirth', label: 'Place of birth' },
@@ -50,19 +52,41 @@ const PASSPORT_IN: RecordField[] = [
   { key: 'mothersName', label: "Mother's name", wide: true },
   { key: 'spouseName', label: "Spouse's name", wide: true },
   { key: 'address', label: 'Address', type: 'textarea', wide: true },
+  { key: 'mrz', label: 'Machine-readable zone (MRZ)', type: 'textarea', wide: true },
+];
+
+// Overseas Citizen of India (OCI) — lifelong visa/registration for people of Indian
+// origin holding foreign passports. Captured for any region (an Indian-origin UK/US
+// resident holds one), so it lives in the non-jurisdictional set below.
+const OCI: RecordField[] = [
+  { key: 'ociNumber', label: 'OCI registration / card no.' },
+  { key: 'surname', label: 'Surname' },
+  { key: 'givenNames', label: 'Given name(s)', wide: true },
+  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+  { key: 'sex', label: 'Sex', type: 'select', options: SEX },
+  { key: 'placeOfBirth', label: 'Place of birth' },
+  { key: 'nationality', label: 'Present nationality' },
+  { key: 'occupation', label: 'Occupation' },
+  { key: 'dateOfIssue', label: 'Date of issue', type: 'date' },
+  { key: 'linkedPassportNo', label: 'Linked passport no.' },
+  { key: 'mrz', label: 'Machine-readable zone (MRZ)', type: 'textarea', wide: true },
 ];
 
 const PASSPORT_US: RecordField[] = [
+  { key: 'type', label: 'Type' }, // P
+  { key: 'countryCode', label: 'Code' }, // USA
   { key: 'passportNo', label: 'Passport No.' },
   { key: 'surname', label: 'Surname' },
   { key: 'givenNames', label: 'Given names', wide: true },
-  { key: 'nationality', label: 'Nationality' },
+  { key: 'nationality', label: 'Nationality' }, // United States of America
   { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
   { key: 'sex', label: 'Sex', type: 'select', options: SEX },
   { key: 'placeOfBirth', label: 'Place of birth' },
   { key: 'dateOfIssue', label: 'Date of issue', type: 'date' },
   { key: 'dateOfExpiry', label: 'Date of expiry', type: 'date' },
-  { key: 'issuingAuthority', label: 'Authority' },
+  { key: 'issuingAuthority', label: 'Authority' }, // Department of State
+  { key: 'endorsements', label: 'Endorsements', wide: true },
+  { key: 'mrz', label: 'Machine-readable zone (MRZ)', type: 'textarea', wide: true },
 ];
 
 // --- Driving licence --------------------------------------------------------
@@ -84,25 +108,99 @@ const DL_UK: RecordField[] = [
 const DL_IN: RecordField[] = [
   { key: 'licenceNo', label: 'Licence number' },
   { key: 'name', label: 'Name', wide: true },
+  { key: 'fathersName', label: "Father's / Husband's name", wide: true },
   { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
-  { key: 'dateOfIssue', label: 'Date of issue', type: 'date' },
-  { key: 'validTill', label: 'Valid till', type: 'date' },
-  { key: 'issuingAuthority', label: 'Issuing authority (RTO)' },
-  { key: 'vehicleClasses', label: 'Vehicle class(es)', wide: true },
   { key: 'bloodGroup', label: 'Blood group' },
-  { key: 'address', label: 'Address', type: 'textarea', wide: true },
+  { key: 'dateOfIssue', label: 'Date of issue', type: 'date' },
+  { key: 'validTill', label: 'Validity (non-transport)', type: 'date' },
+  { key: 'validTillTransport', label: 'Validity (transport)', type: 'date' },
+  { key: 'vehicleClasses', label: 'Class of vehicle (e.g. LMV, MCWG)', wide: true },
+  { key: 'issuingAuthority', label: 'Issuing authority (RTO)' },
+  { key: 'mobile', label: 'Mobile no.' },
+  { key: 'address', label: 'Present address', type: 'textarea', wide: true },
 ];
 
 const DL_US: RecordField[] = [
-  { key: 'licenceNo', label: 'Licence/ID number' },
+  { key: 'licenceNo', label: 'DL / ID number' },
   { key: 'name', label: 'Name', wide: true },
-  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
-  { key: 'issueState', label: 'Issuing state' },
-  { key: 'dateOfIssue', label: 'Issue date', type: 'date' },
-  { key: 'dateOfExpiry', label: 'Expiry date', type: 'date' },
   { key: 'class', label: 'Class' },
-  { key: 'endorsements', label: 'Endorsements / restrictions', wide: true },
+  { key: 'dateOfBirth', label: 'Date of birth (DOB)', type: 'date' },
+  { key: 'sex', label: 'Sex', type: 'select', options: SEX },
+  { key: 'issueState', label: 'Issuing state' },
+  { key: 'dateOfIssue', label: 'Issue date (ISS)', type: 'date' },
+  { key: 'dateOfExpiry', label: 'Expiry date (EXP)', type: 'date' },
+  { key: 'height', label: 'Height (HGT)' },
+  { key: 'weight', label: 'Weight (WGT)' },
+  { key: 'eyes', label: 'Eyes' },
+  { key: 'restrictions', label: 'Restrictions' },
+  { key: 'endorsements', label: 'Endorsements' },
+  { key: 'realId', label: 'REAL ID / veteran / donor' },
   { key: 'address', label: 'Address', type: 'textarea', wide: true },
+];
+
+// --- India identity documents ----------------------------------------------
+const AADHAAR: RecordField[] = [
+  { key: 'aadhaarNumber', label: 'Aadhaar number' },
+  { key: 'name', label: 'Name', wide: true },
+  { key: 'dateOfBirth', label: 'Date / year of birth', type: 'date' },
+  { key: 'sex', label: 'Gender', type: 'select', options: SEX },
+  { key: 'enrolmentNo', label: 'Enrolment number' },
+  { key: 'vid', label: 'VID (virtual ID)' },
+  { key: 'address', label: 'Address', type: 'textarea', wide: true },
+];
+const PAN: RecordField[] = [
+  { key: 'panNumber', label: 'Permanent Account Number (PAN)' },
+  { key: 'name', label: 'Name', wide: true },
+  { key: 'fathersName', label: "Father's name", wide: true },
+  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+];
+const VOTER_ID: RecordField[] = [
+  { key: 'epicNumber', label: 'EPIC number' },
+  { key: 'electorName', label: "Elector's name", wide: true },
+  { key: 'fathersName', label: "Father's / Husband's name", wide: true },
+  { key: 'sex', label: 'Sex', type: 'select', options: SEX },
+  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+  { key: 'constituency', label: 'Assembly constituency' },
+  { key: 'address', label: 'Address', type: 'textarea', wide: true },
+];
+const NI_UK: RecordField[] = [
+  { key: 'niNumber', label: 'National Insurance number' },
+  { key: 'nameOnRecord', label: 'Name as on record', wide: true },
+];
+const SSN_US: RecordField[] = [
+  { key: 'ssn', label: 'Social Security Number' },
+  { key: 'nameOnCard', label: 'Name as on card', wide: true },
+];
+
+// --- Vehicle registration (RC) ---------------------------------------------
+const RC_IN: RecordField[] = [
+  { key: 'registrationNo', label: 'Registration number' },
+  { key: 'dateOfRegistration', label: 'Date of registration', type: 'date' },
+  { key: 'ownerName', label: 'Owner name', wide: true },
+  { key: 'sonWifeDaughterOf', label: 'S/W/D of', wide: true },
+  { key: 'chassisNo', label: 'Chassis number' },
+  { key: 'engineNo', label: 'Engine number' },
+  { key: 'makersName', label: "Maker's name" },
+  { key: 'modelName', label: 'Model name' },
+  { key: 'vehicleClass', label: 'Vehicle class' },
+  { key: 'fuelUsed', label: 'Fuel used' },
+  { key: 'emissionNorms', label: 'Emission norms' },
+  { key: 'mfgDate', label: 'Month/Year of mfg' },
+  { key: 'colour', label: 'Colour' },
+  { key: 'cubicCapacity', label: 'Cubic capacity' },
+  { key: 'seatingCapacity', label: 'Seating capacity' },
+  { key: 'unladenWeight', label: 'Unladen weight (ULW)' },
+  { key: 'taxUpto', label: 'Tax up to', type: 'date' },
+  { key: 'registeringAuthority', label: 'Registering authority' },
+  { key: 'address', label: 'Address', type: 'textarea', wide: true },
+];
+const RC_GENERIC: RecordField[] = [
+  { key: 'registrationNo', label: 'Registration / plate' },
+  { key: 'make', label: 'Make & model' },
+  { key: 'vin', label: 'VIN / chassis' },
+  { key: 'colour', label: 'Colour' },
+  { key: 'fuel', label: 'Fuel' },
+  { key: 'firstRegistered', label: 'First registered', type: 'date' },
 ];
 
 // --- National ID ------------------------------------------------------------
@@ -127,10 +225,17 @@ const BY_TYPE_REGION: Record<string, Partial<Record<RegionCode, RecordField[]>>>
   passport: { UK: PASSPORT_UK, IN: PASSPORT_IN, US: PASSPORT_US },
   driving_licence: { UK: DL_UK, IN: DL_IN, US: DL_US },
   national_id: NATIONAL_ID,
+  registration: { IN: RC_IN, UK: RC_GENERIC, US: RC_GENERIC },
 };
 
 // Sensible non-jurisdictional defaults for the other library types.
 const BY_TYPE: Record<string, RecordField[]> = {
+  oci: OCI,
+  aadhaar: AADHAAR,
+  pan: PAN,
+  voter_id: VOTER_ID,
+  ni_number: NI_UK,
+  ssn: SSN_US,
   mortgage: [{ key: 'lender', label: 'Lender' }, { key: 'accountNo', label: 'Account number' }, { key: 'balance', label: 'Balance', type: 'text' }, { key: 'rate', label: 'Interest rate %' }, { key: 'term', label: 'Term' }, { key: 'renewal', label: 'Renewal / review date', type: 'date' }, { key: 'address', label: 'Property address', type: 'textarea', wide: true }],
   tenancy: [{ key: 'landlord', label: 'Landlord / agent' }, { key: 'start', label: 'Start date', type: 'date' }, { key: 'end', label: 'End date', type: 'date' }, { key: 'rent', label: 'Rent' }, { key: 'deposit', label: 'Deposit' }, { key: 'address', label: 'Property address', type: 'textarea', wide: true }],
   electricity: [{ key: 'provider', label: 'Provider' }, { key: 'accountNo', label: 'Account number' }, { key: 'mpan', label: 'MPAN / meter' }, { key: 'tariff', label: 'Tariff' }],

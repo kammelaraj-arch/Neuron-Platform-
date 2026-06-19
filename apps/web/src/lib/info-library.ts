@@ -6,6 +6,8 @@
 //
 // Structure only — no business data. Counts come from real records at runtime.
 
+import type { RegionCode } from '@anvaya/contracts';
+
 export interface InfoType {
   id: string;
   label: string;
@@ -13,6 +15,8 @@ export interface InfoType {
   hint?: string;
   /** Higher-sensitivity types (national IDs, wills) flagged for the secure treatment. */
   sensitive?: boolean;
+  /** If set, the type only shows for these jurisdictions (e.g. Aadhaar → IN). */
+  regions?: RegionCode[];
 }
 
 export interface InfoCategory {
@@ -35,7 +39,12 @@ export const INFO_LIBRARY: InfoCategory[] = [
     blurb: 'Who you are — official identity and personal documents.',
     types: [
       { id: 'passport', label: 'Passport', hint: 'Number, country, expiry, scan', sensitive: true },
-      { id: 'national_id', label: 'National ID', hint: 'Aadhaar / PAN / SSN / NI number', sensitive: true },
+      { id: 'oci', label: 'OCI card', hint: 'Overseas Citizen of India', sensitive: true },
+      { id: 'aadhaar', label: 'Aadhaar', hint: '12-digit UIDAI number', sensitive: true, regions: ['IN'] },
+      { id: 'pan', label: 'PAN card', hint: 'Permanent Account Number', sensitive: true, regions: ['IN'] },
+      { id: 'voter_id', label: 'Voter ID (EPIC)', hint: 'Electoral photo ID', sensitive: true, regions: ['IN'] },
+      { id: 'ni_number', label: 'National Insurance', hint: 'NI number', sensitive: true, regions: ['UK'] },
+      { id: 'ssn', label: 'Social Security', hint: 'SSN', sensitive: true, regions: ['US'] },
       { id: 'driving_licence', label: 'Driving licence', hint: 'Number, categories, expiry' },
       { id: 'birth_certificate', label: 'Birth certificate' },
       { id: 'marriage_certificate', label: 'Marriage certificate' },

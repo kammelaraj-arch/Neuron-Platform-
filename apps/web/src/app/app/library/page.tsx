@@ -9,8 +9,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { InfoTree } from '@/components/family/InfoTree';
 import { AddRecordModal } from '@/components/family/AddRecordModal';
 import { api, apiEnabled } from '@/lib/api';
+import { useOnboarding } from '@/context/onboarding';
 
 export default function LibraryPage() {
+  const { region } = useOnboarding();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [target, setTarget] = useState<{ category: string; type: string; label: string } | null>(null);
 
@@ -31,7 +33,7 @@ export default function LibraryPage() {
     <div>
       <h1 className="fam-h1">Information library</h1>
       <p className="fam-lead">Everything your family needs through life, organised. Expand a category to see what it holds — passports, utilities, insurance, mortgages and more — then tap any type to file a document or detail.</p>
-      <InfoTree counts={counts} onAdd={(category, type, label) => setTarget({ category, type, label })} />
+      <InfoTree counts={counts} region={region} onAdd={(category, type, label) => setTarget({ category, type, label })} />
       {target && (
         <AddRecordModal
           category={target.category}

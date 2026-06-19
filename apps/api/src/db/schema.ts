@@ -94,9 +94,31 @@ export const records = pgTable('records', {
   type: varchar('type', { length: 48 }).notNull(),
   title: text('title').notNull(),
   data: jsonb('data').notNull().default({}),
+  /** current = in force; historic = superseded by a newer version (kept for history). */
+  status: varchar('status', { length: 16 }).notNull().default('current'),
+  version: bigint('version', { mode: 'number' }).notNull().default(1),
+  /** The record this version replaces (its previous version), if any. */
+  supersedesId: varchar('supersedes_id', { length: 64 }),
+  validFrom: bigint('valid_from', { mode: 'number' }),
+  validTo: bigint('valid_to', { mode: 'number' }),
   createdBy: varchar('created_by', { length: 64 }).notNull(),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
+// Attachments — the actual scan/photo of a record (passport image, licence photo, PDF).
+// Stored as base64 alongside the record; metadata is listed without the bytes.
+export const recordFiles = pgTable('record_files', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  recordId: varchar('record_id', { length: 64 }).notNull(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  name: text('name').notNull(),
+  mime: varchar('mime', { length: 120 }).notNull(),
+  size: bigint('size', { mode: 'number' }).notNull(),
+  dataBase64: text('data_base64').notNull(),
+  createdBy: varchar('created_by', { length: 64 }).notNull(),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
 });
 
 export const auditLog = pgTable('audit_log', {

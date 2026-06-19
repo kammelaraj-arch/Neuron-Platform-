@@ -51,6 +51,17 @@ CREATE TABLE IF NOT EXISTS records (
 );
 CREATE INDEX IF NOT EXISTS records_circle_idx ON records (circle_id);
 CREATE INDEX IF NOT EXISTS records_circle_type_idx ON records (circle_id, category, type);
+ALTER TABLE records ADD COLUMN IF NOT EXISTS status varchar(16) NOT NULL DEFAULT 'current';
+ALTER TABLE records ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;
+ALTER TABLE records ADD COLUMN IF NOT EXISTS supersedes_id varchar(64);
+ALTER TABLE records ADD COLUMN IF NOT EXISTS valid_from bigint;
+ALTER TABLE records ADD COLUMN IF NOT EXISTS valid_to bigint;
+CREATE TABLE IF NOT EXISTS record_files (
+  id varchar(64) PRIMARY KEY, record_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL,
+  region varchar(4) NOT NULL, name text NOT NULL, mime varchar(120) NOT NULL, size bigint NOT NULL,
+  data_base64 text NOT NULL, created_by varchar(64) NOT NULL, created_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS record_files_record_idx ON record_files (record_id);
 `;
 
 export async function migrate(connectionString: string): Promise<void> {
