@@ -12,7 +12,7 @@ import { api, apiEnabled } from '@/lib/api';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { account } = useOnboarding();
+  const { account, hydrate } = useOnboarding();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -27,6 +27,7 @@ export default function LoginPage() {
     try {
       if (apiEnabled()) {
         await api.login(email.trim(), password);
+        await hydrate(); // load the account into state before landing on the app
         router.push('/app');
         return;
       }

@@ -5,7 +5,7 @@
 // the canonical objects on register; the wizard fills family members + connections; the
 // Home summary reads it all back. In production this is persisted server-side per step.
 
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CreatedAccount } from '@anvaya/domain';
 import { createAccount } from '@anvaya/domain';
@@ -38,6 +38,8 @@ export interface OnboardingApi extends OnboardingData {
   addConnection: (c: Connection) => void;
   addName: (input: { kind: NameKind; value: string; audienceScope: AudienceScope }) => void;
   removeName: (id: string) => void;
+  /** Load the signed-in account from the backend (after login / on startup). */
+  hydrate: () => Promise<void>;
   signOut: () => void;
   setStep: (n: number) => void;
   next: () => void;
@@ -54,8 +56,43 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     account: null, fullName: '', email: '', mobile: '', preferredLanguage: 'en-IN', region: 'IN', people: {}, memberships: [], connections: [], names: [], step: 0,
   });
 
+  // Load the signed-in account from the backend. Idempotent: no-ops if the API isn't
+  // configured or we already have an account; safe to call on startup and after login.
+  const hydrate = useCallback(async () => {
+    if (!apiEnabled()) return;
+    let me: MeResponse;
+    try {
+      me = await backend.me();
+    } catch {
+      return; // not signed in
+    }
+    const now = Date.now();
+    const personId = me.personId ?? `p_${rid()}`;
+    const account: CreatedAccount = createAccount({
+      organisationId: `org_${rid()}`,
+      circleId: me.circleId ?? `c_${rid()}`,
+      ownerPersonId: personId,
+      userId: me.id,
+      orgName: `${me.displayName ?? 'My'}'s family`,
+      ownerDisplayName: me.displayName ?? me.email,
+      username: me.email,
+      region: me.region,
+      now,
+    });
+    setData((d) => ({
+      ...d,
+      account,
+      fullName: me.displayName ?? me.email,
+      email: me.email,
+      region: me.region,
+      people: { ...d.people, [personId]: { name: me.displayName ?? me.email, relationship: 'self' } },
+      memberships: d.memberships.length ? d.memberships : [account.membership],
+    }));
+  }, []);
+
   const api = useMemo<OnboardingApi>(() => ({
     ...data,
+    hydrate,
     register: ({ displayName, email, password, mobile, preferredLanguage, region }) => {
       // password is captured for sign-in; it is sent to the API (POST /auth/signup,
       // hashed server-side) when the backend is wired — never persisted in client state.
@@ -108,48 +145,14 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     setStep: (n) => setData((d) => ({ ...d, step: n })),
     next: () => setData((d) => ({ ...d, step: Math.min(2, d.step + 1) })),
     back: () => setData((d) => ({ ...d, step: Math.max(0, d.step - 1) })),
-  }), [data]);
+  }), [data, hydrate]);
 
-  // Hydrate from the backend on load: if a session cookie is valid, /auth/me returns the
-  // signed-in user so the app shows their account instead of "create account". Runs only
-  // when the real API is configured and we don't already have an account in state.
+  // On first load, resume an existing session (valid cookie) so the app shows the account
+  // rather than "create account". After login the page calls hydrate() explicitly.
   useEffect(() => {
-    if (!apiEnabled() || data.account) return;
-    let cancelled = false;
-    backend
-      .me()
-      .then((me: MeResponse) => {
-        if (cancelled) return;
-        const now = Date.now();
-        const personId = me.personId ?? `p_${rid()}`;
-        const account: CreatedAccount = createAccount({
-          organisationId: `org_${rid()}`,
-          circleId: me.circleId ?? `c_${rid()}`,
-          ownerPersonId: personId,
-          userId: me.id,
-          orgName: `${me.displayName ?? 'My'}'s family`,
-          ownerDisplayName: me.displayName ?? me.email,
-          username: me.email,
-          region: me.region,
-          now,
-        });
-        setData((d) => ({
-          ...d,
-          account,
-          fullName: me.displayName ?? me.email,
-          email: me.email,
-          region: me.region,
-          people: { [personId]: { name: me.displayName ?? me.email, relationship: 'self' } },
-          memberships: [account.membership],
-        }));
-      })
-      .catch(() => {
-        /* not signed in — stay on the create-account state */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [data.account]);
+    if (!data.account) void hydrate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrate]);
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
