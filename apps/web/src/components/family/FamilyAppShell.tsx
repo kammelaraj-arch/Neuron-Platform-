@@ -72,16 +72,14 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="fam-topbar">
-            <button type="button" className="fam-burger" aria-label="Menu" onClick={() => setOpen(true)}>
+            <button type="button" className="fam-burger" aria-label="Open menu" onClick={() => setOpen(true)}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#101828" strokeWidth="2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
             </button>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <span className="fam-brand-mark" style={{ width: 26, height: 26, fontSize: 14 }}>A</span>
-              <strong style={{ fontSize: 15, color: '#101828' }}>Anvaya</strong>
-            </span>
+            <Link href="/app" className="fam-brand-mark" style={{ width: 30, height: 30, fontSize: 15, textDecoration: 'none', flexShrink: 0 }}>A</Link>
+            <Breadcrumbs />
           </div>
           <main className="fam-content">
-            <Breadcrumbs />
+            <div className="fam-crumbs-desktop"><Breadcrumbs /></div>
             {children}
           </main>
         </div>

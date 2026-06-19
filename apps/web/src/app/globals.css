@@ -326,12 +326,17 @@ button {
   .fam-bottom-nav a.is-active { color: var(--fam-accent); }
 }
 
-/* Breadcrumbs — visible on every screen size */
-.fam-crumbs { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 16px; color: var(--fam-ink-3); }
-.fam-crumbs a { color: var(--fam-ink-2); text-decoration: none; font-weight: 600; }
+/* Breadcrumbs — desktop in content, mobile inside the sticky top bar */
+.fam-crumbs { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--fam-ink-3); min-width: 0; }
+.fam-crumbs a { color: var(--fam-ink-2); text-decoration: none; font-weight: 600; white-space: nowrap; }
 .fam-crumbs a:hover { color: var(--fam-accent); }
-.fam-crumb-sep { color: var(--fam-ink-3); }
-.fam-crumbs .is-current { color: var(--fam-ink); font-weight: 700; }
+.fam-crumb-sep { color: var(--fam-ink-3); flex-shrink: 0; }
+.fam-crumbs .is-current { color: var(--fam-ink); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-crumbs-desktop { margin-bottom: 16px; }
+/* The breadcrumb that lives in the mobile top bar */
+.fam-topbar .fam-crumbs { flex: 1; font-size: 14px; }
+.fam-topbar .fam-crumbs .is-current { font-size: 15px; font-weight: 750; }
+@media (max-width: 860px) { .fam-crumbs-desktop { display: none; } }
 
 /* Information Library tree */
 .lib-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
