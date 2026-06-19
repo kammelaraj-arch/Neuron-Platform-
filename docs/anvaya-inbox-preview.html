@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Anvaya — Inbox & 360° (design preview)</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif;-webkit-font-smoothing:antialiased;background:linear-gradient(180deg,#F3F5FB,#EEF1F8);color:#0B1220}
+  :root{--ink:#0B1220;--ink2:#475467;--ink3:#8A94A6;--line:#E9EDF5;--acc:#4F46E5;--s:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06)}
+  .wrap{max-width:1080px;margin:0 auto;padding:26px 28px 60px}
+  .note{font-size:12.5px;color:var(--ink2);background:rgba(255,255,255,.7);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:18px}
+  .crumbs{display:flex;gap:8px;font-size:12.5px;margin-bottom:14px;color:var(--ink3)}.crumbs b{color:var(--ink)}
+  h1{margin:0 0 4px;font-size:23px;font-weight:820;letter-spacing:-.02em}.lead{margin:0 0 18px;font-size:14px;color:var(--ink2);max-width:680px}
+  h2{font-size:14px;font-weight:750;margin:26px 0 12px}
+  .layout{display:grid;grid-template-columns:268px 1fr;gap:16px;align-items:start}
+  .rail{display:flex;flex-direction:column;gap:4px;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--s);padding:10px}
+  .rh{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink3);font-weight:700;padding:12px 10px 4px}
+  .ent{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:12px;border:none;background:transparent;cursor:pointer;text-align:left;width:100%}
+  .ent.act{background:linear-gradient(135deg,rgba(79,70,229,.12),rgba(10,132,255,.10));box-shadow:inset 0 0 0 1px rgba(79,70,229,.14)}
+  .ei{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;color:#fff;flex-shrink:0}
+  .av{display:grid;place-items:center;width:34px;height:34px;border-radius:999px;flex-shrink:0;color:#fff;font-weight:800;font-size:14px}
+  .em b{display:block;font-size:13.5px;font-weight:650}.em span{font-size:11.5px;color:var(--ink3)}
+  .stream{display:flex;flex-direction:column;gap:8px}
+  .msg{display:flex;gap:12px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 15px;box-shadow:var(--s);text-decoration:none;color:inherit}
+  .msg:hover{border-color:rgba(79,70,229,.3)}
+  .msg .ic{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;flex-shrink:0;color:#fff;font-weight:800;font-size:13px}
+  .msg .body{flex:1;min-width:0}
+  .msg .top{display:flex;align-items:center;gap:8px}.msg .from{font-size:13.5px;font-weight:700}.msg .time{margin-left:auto;font-size:11.5px;color:var(--ink3);white-space:nowrap}
+  .msg .subj{font-size:13px;font-weight:600;margin:2px 0 1px}.msg .snip{font-size:12px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chips{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+  .chip{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;display:inline-flex;align-items:center;gap:5px}
+  .chip.org{color:#067647;background:#ECFDF3}.chip.per{color:#3538CD;background:#EEF4FF}.chip.act{color:#B54708;background:#FFFAEB}
+  .dot{width:8px;height:8px;border-radius:999px;background:var(--acc);flex-shrink:0;margin-top:6px}
+  /* 360 panel */
+  .panel{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:var(--s);overflow:hidden}
+  .phead{display:flex;align-items:center;gap:14px;padding:18px 20px;background:linear-gradient(135deg,rgba(16,185,129,.10),rgba(10,132,255,.08));border-bottom:1px solid var(--line)}
+  .phead .ic{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#10B981,#0EA5E9);color:#fff}
+  .phead b{font-size:17px;font-weight:780}.phead span{font-size:12.5px;color:var(--ink2)}
+  .pstats{display:flex;gap:22px;padding:14px 20px;border-bottom:1px solid var(--line)}
+  .pstat b{font-size:18px;font-weight:820}.pstat span{font-size:11.5px;color:var(--ink3);display:block}
+  @media(max-width:760px){.layout{grid-template-columns:1fr}.rail{flex-direction:row;flex-wrap:wrap}.ent{width:auto}.em span{display:none}}
+</style></head><body>
+<div class="wrap">
+  <div class="note">📨 <b>Design preview (mockup)</b> of the Inbox + 360° entity view. The live app ships this exact layout; messages populate from connected accounts (real sync is the backend step). Sample messages shown for illustration only.</div>
+  <div class="crumbs">Home / <b>Inbox</b></div>
+  <h1>Inbox</h1>
+  <p class="lead">Your family’s emails, messages and calls — each one filed against the person or organisation it concerns. Pick a name to see everything from them.</p>
+
+  <div class="layout">
+    <aside class="rail">
+      <button class="ent act"><span class="ei" style="background:linear-gradient(135deg,#4F46E5,#0A84FF)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 4h16v12H7l-3 3z"/></svg></span><span class="em"><b>All messages</b><span>Everything, newest first</span></span></button>
+      <button class="ent"><span class="ei" style="background:linear-gradient(135deg,#F59E0B,#EF4444)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 20v-2a4 4 0 00-3-3.9M9 20v-2a4 4 0 00-6 0v2M12 11a3 3 0 100-6 3 3 0 000 6z"/></svg></span><span class="em"><b>Family</b><span>Mail to &amp; from your people</span></span></button>
+      <button class="ent"><span class="ei" style="background:linear-gradient(135deg,#10B981,#0EA5E9)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10l9-6 9 6M4 10v9h16v-9"/></svg></span><span class="em"><b>Organisations</b><span>Banks, schools, utilities…</span></span></button>
+      <div class="rh">Your people</div>
+      <button class="ent"><span class="av" style="background:linear-gradient(135deg,#6366F1,#0A84FF)">R</span><span class="em"><b>Raj</b></span></button>
+      <button class="ent"><span class="av" style="background:linear-gradient(135deg,#EC4899,#EF4444)">M</span><span class="em"><b>Meera</b></span></button>
+      <button class="ent"><span class="av" style="background:linear-gradient(135deg,#F59E0B,#EAB308)">A</span><span class="em"><b>Asha</b></span></button>
+    </aside>
+
+    <div class="stream">
+      <a class="msg"><span class="dot"></span><span class="ic" style="background:linear-gradient(135deg,#10B981,#0EA5E9)">H</span><span class="body"><div class="top"><span class="from">HDFC Bank</span><span class="time">9:24 AM</span></div><div class="subj">Your monthly statement is ready</div><div class="snip">Statement for account ending 4821 — March 2026. Download from net banking…</div><div class="chips"><span class="chip org">🏦 HDFC Bank</span><span class="chip per">Raj</span></div></span></a>
+      <a class="msg"><span class="dot"></span><span class="ic" style="background:linear-gradient(135deg,#0EA5E9,#6366F1)">S</span><span class="body"><div class="top"><span class="from">Greenwood School</span><span class="time">Yesterday</span></div><div class="subj">Term fee invoice — due 30 Apr</div><div class="snip">Dear parent, please find attached the invoice for Meera’s summer term…</div><div class="chips"><span class="chip org">🏫 Greenwood School</span><span class="chip per">Meera</span><span class="chip act">Due 30 Apr</span></div></span></a>
+      <a class="msg"><span class="ic" style="background:linear-gradient(135deg,#F59E0B,#F97316)">⚡</span><span class="body"><div class="top"><span class="from">Tata Power</span><span class="time">Tue</span></div><div class="subj">Electricity bill — ₹2,340</div><div class="snip">Your bill for March is now available. Auto-pay is scheduled for 18 Apr…</div><div class="chips"><span class="chip org">⚡ Tata Power</span><span class="chip">Utilities</span></div></span></a>
+      <a class="msg"><span class="ic" style="background:linear-gradient(135deg,#6366F1,#0A84FF)">R</span><span class="body"><div class="top"><span class="from">Ravi (Dad)</span><span class="time">Mon</span></div><div class="subj">Passport renewal — sent you the form</div><div class="snip">Bujji, I’ve attached the renewal form. Mine expires in June, let’s do both…</div><div class="chips"><span class="chip per">Ravi</span><span class="chip">Identity</span></div></span></a>
+      <a class="msg"><span class="ic" style="background:linear-gradient(135deg,#8B5CF6,#EC4899)">L</span><span class="body"><div class="top"><span class="from">LIC of India</span><span class="time">3 Apr</span></div><div class="subj">Premium reminder — policy 7723</div><div class="snip">This is a reminder that your life insurance premium is due on 25 April…</div><div class="chips"><span class="chip org">🛡️ LIC</span><span class="chip">Insurance</span></div></span></a>
+    </div>
+  </div>
+
+  <h2>Select an organisation → its 360° view</h2>
+  <div class="panel">
+    <div class="phead"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10l9-6 9 6M4 10v9h16v-9"/></svg></span><span><b>HDFC Bank</b><br><span>Organisation · linked to Raj &amp; Asha · matched by domain hdfcbank.com</span></span></div>
+    <div class="pstats"><div class="pstat"><b>18</b><span>emails</span></div><div class="pstat"><b>2</b><span>accounts</span></div><div class="pstat"><b>3</b><span>documents</span></div><div class="pstat"><b>1</b><span>needs action</span></div></div>
+    <div class="stream" style="padding:14px 16px">
+      <a class="msg" style="box-shadow:none;border:none;border-bottom:1px solid var(--line);border-radius:0"><span class="ic" style="background:linear-gradient(135deg,#10B981,#0EA5E9)">H</span><span class="body"><div class="top"><span class="from">HDFC Bank</span><span class="time">9:24 AM</span></div><div class="subj">Your monthly statement is ready</div><div class="chips"><span class="chip per">Raj</span><span class="chip">Statement</span></div></span></a>
+      <a class="msg" style="box-shadow:none;border:none;border-bottom:1px solid var(--line);border-radius:0"><span class="ic" style="background:linear-gradient(135deg,#10B981,#0EA5E9)">H</span><span class="body"><div class="top"><span class="from">HDFC Bank</span><span class="time">2 Apr</span></div><div class="subj">KYC re-verification required</div><div class="chips"><span class="chip act">Action</span><span class="chip per">Asha</span></div></span></a>
+      <a class="msg" style="box-shadow:none;border:none;border-radius:0"><span class="ic" style="background:linear-gradient(135deg,#10B981,#0EA5E9)">H</span><span class="body"><div class="top"><span class="from">HDFC Bank</span><span class="time">28 Mar</span></div><div class="subj">Fixed deposit maturing soon</div><div class="chips"><span class="chip per">Raj</span><span class="chip">Finance</span></div></span></a>
+    </div>
+  </div>
+</div></body></html>
