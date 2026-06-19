@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Anvaya — Information Library (preview)</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif;-webkit-font-smoothing:antialiased}
+  :root{--fam-ink:#0B1220;--fam-ink-2:#475467;--fam-ink-3:#8A94A6;--fam-line:#E9EDF5;--fam-accent:#4F46E5;--s:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);--sl:0 4px 10px rgba(16,24,40,.06),0 24px 56px rgba(16,24,40,.12)}
+  .fam-shell{display:flex;min-height:100vh;color:var(--fam-ink);background:radial-gradient(900px 500px at 8% -8%,rgba(79,70,229,.10),transparent 60%),radial-gradient(800px 520px at 100% 0%,rgba(10,132,255,.10),transparent 55%),linear-gradient(180deg,#F3F5FB,#EEF1F8)}
+  .sb{width:264px;flex-shrink:0;padding:18px 14px;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,.72);backdrop-filter:blur(18px) saturate(140%);border-right:1px solid rgba(255,255,255,.6)}
+  .brand{display:flex;align-items:center;gap:11px;padding:6px 8px 16px;margin-bottom:6px;border-bottom:1px solid var(--fam-line)}
+  .mark{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,#4F46E5,#0A84FF);color:#fff;font-weight:800;font-size:17px;box-shadow:0 6px 16px rgba(79,70,229,.4)}
+  .brand strong{display:block;font-size:15.5px;letter-spacing:-.01em}.brand small{font-size:11px;color:var(--fam-ink-3)}
+  .nh{font-size:10.5px;text-transform:uppercase;letter-spacing:.09em;color:var(--fam-ink-3);padding:14px 8px 5px;font-weight:700}
+  .ni{position:relative;display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:12px;color:var(--fam-ink-2);font-size:13.5px;font-weight:500;text-decoration:none}
+  .ni svg{color:var(--fam-ink-3)}.ni.act{background:linear-gradient(135deg,rgba(79,70,229,.12),rgba(10,132,255,.10));color:#3730A3;font-weight:650;box-shadow:inset 0 0 0 1px rgba(79,70,229,.14)}
+  .ni.act svg{color:var(--fam-accent)}.ni.act::before{content:'';position:absolute;left:-14px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:linear-gradient(180deg,#4F46E5,#0A84FF)}
+  .ni.soon{opacity:.5}.tag{margin-left:auto;font-size:9px;font-weight:800;text-transform:uppercase;color:var(--fam-ink-3);background:var(--fam-line);border-radius:6px;padding:2px 6px}
+  .content{flex:1;min-width:0;padding:30px 38px 72px;max-width:1040px;margin:0 auto}
+  .crumbs{display:flex;align-items:center;gap:8px;font-size:12.5px;margin-bottom:16px;color:var(--fam-ink-3)}.crumbs a{color:var(--fam-ink-2);text-decoration:none;font-weight:600}.crumbs .cur{color:var(--fam-ink);font-weight:700}
+  h1{margin:0 0 6px;font-size:23px;font-weight:820;letter-spacing:-.02em}.lead{margin:0 0 18px;font-size:14.5px;color:var(--fam-ink-2);line-height:1.55;max-width:680px}
+  .tb{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+  .search{display:flex;align-items:center;gap:9px;flex:1;min-width:240px;background:#fff;border:1px solid var(--fam-line);border-radius:14px;padding:11px 14px;box-shadow:var(--s);color:var(--fam-ink-3)}
+  .search input{border:none;outline:none;flex:1;font-size:14px;color:var(--fam-ink);background:transparent}.tbm{font-size:12px;color:var(--fam-ink-3);font-weight:600}
+  .tree{display:flex;flex-direction:column;gap:12px}
+  .cat{background:#fff;border:1px solid rgba(255,255,255,.9);border-radius:18px;box-shadow:var(--s);overflow:hidden}.cat.open{box-shadow:var(--sl)}
+  .head{display:flex;align-items:center;gap:14px;width:100%;padding:16px 18px;background:transparent;border:none;cursor:pointer;text-align:left}
+  .ci{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;color:#fff;flex-shrink:0;box-shadow:0 8px 18px rgba(16,24,40,.16)}
+  .ct{flex:1;min-width:0}.ct b{display:block;font-size:15px;font-weight:720}.ct span{font-size:12.5px;color:var(--fam-ink-2)}
+  .cc{font-size:11.5px;font-weight:700;color:var(--fam-ink-3);background:var(--fam-line);border-radius:999px;padding:4px 11px;white-space:nowrap}
+  .chev{color:var(--fam-ink-3);transition:transform .2s}.cat.open .chev{transform:rotate(90deg);color:var(--fam-accent)}
+  .types{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:4px 16px 16px}
+  .ty{display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:12px;border:1px solid var(--fam-line);background:#FBFCFE;cursor:pointer;text-align:left}
+  .ty:hover{background:#F4F7FF;border-color:rgba(79,70,229,.3)}.tm{flex:1;min-width:0}.tm b{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:650}.tm small{display:block;font-size:11.5px;color:var(--fam-ink-3);margin-top:1px}
+  .lock{display:inline-grid;place-items:center;color:#B25E00}.add{font-size:11px;font-weight:700;color:var(--fam-accent);background:rgba(79,70,229,.1);border-radius:999px;padding:3px 10px}
+  @media(max-width:860px){.sb{display:none}.content{padding:18px 16px}}@media(max-width:520px){.types{grid-template-columns:1fr}}
+</style></head><body>
+<div class="fam-shell">
+  <aside class="sb">
+    <div class="brand"><span class="mark">A</span><span><strong>Anvaya</strong><small>your family</small></span></div>
+    <div class="nh">Your account</div>
+    <a class="ni"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 12l9-9 9 9M5 10v10h14V10"/></svg> Overview</a>
+    <a class="ni act"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 6a2 2 0 012-2h6v16H6a2 2 0 00-2 2zM20 6a2 2 0 00-2-2h-6v16h6a2 2 0 012 2z"/></svg> Information library</a>
+    <a class="ni"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM6 20a6 6 0 0112 0"/></svg> My profile</a>
+    <a class="ni"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 5h16v14H4zM8 9h4M8 13h8"/></svg> Identity &amp; documents</a>
+    <a class="ni"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 21s-7-6-7-11a7 7 0 0114 0c0 5-7 11-7 11z"/></svg> Address</a>
+    <a class="ni"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 20v-2a4 4 0 00-3-3.9M9 20v-2a4 4 0 00-6 0v2M12 11a3 3 0 100-6 3 3 0 000 6z"/></svg> Family members</a>
+    <div class="nh">Sources</div>
+    <a class="ni"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M13 7l5 5-5 5M3 12h13"/></svg> Connected accounts</a>
+  </aside>
+  <main class="content">
+    <div class="crumbs"><a>Home</a><span>/</span><span class="cur">Information library</span></div>
+    <h1>Information library</h1>
+    <p class="lead">Everything your family needs through life, organised. Expand a category to see what it holds — passports, utilities, insurance, mortgages and more — and file each document where it belongs.</p>
+    <div class="tb"><div class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.3-4.3"/></svg><input placeholder="Search the library — passport, mortgage, insurance…"/></div><div class="tbm">10 categories · 50 types · 0 items filed</div></div>
+    <div class="tree">
+      <!-- Identity (expanded) -->
+      <section class="cat open"><button class="head"><span class="ci" style="background:linear-gradient(135deg,#4F46E5,#7C3AED)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM6 20a6 6 0 0112 0"/></svg></span><span class="ct"><b>Identity &amp; personal</b><span>Who you are — official identity and personal documents.</span></span><span class="cc">6 types</span><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 6l6 6-6 6"/></svg></span></button>
+        <div class="types">
+          <button class="ty"><span class="tm"><b>Passport <span class="lock"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 10V8a6 6 0 1112 0v2M5 10h14v10H5z"/></svg></span></b><small>Number, country, expiry, scan</small></span><span class="add">Add</span></button>
+          <button class="ty"><span class="tm"><b>National ID <span class="lock"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 10V8a6 6 0 1112 0v2M5 10h14v10H5z"/></svg></span></b><small>Aadhaar / PAN / SSN / NI number</small></span><span class="add">Add</span></button>
+          <button class="ty"><span class="tm"><b>Driving licence</b><small>Number, categories, expiry</small></span><span class="add">Add</span></button>
+          <button class="ty"><span class="tm"><b>Birth certificate</b></span><span class="add">Add</span></button>
+          <button class="ty"><span class="tm"><b>Marriage certificate</b></span><span class="add">Add</span></button>
+          <button class="ty"><span class="tm"><b>Visa &amp; immigration</b><small>Visas, residence permits, BRP</small></span><span class="add">Add</span></button>
+        </div>
+      </section>
+      <!-- Collapsed categories -->
+      <section class="cat"><button class="head"><span class="ci" style="background:linear-gradient(135deg,#0EA5E9,#22C55E)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 12l9-9 9 9M5 10v10h14V10"/></svg></span><span class="ct"><b>Property &amp; home</b><span>Where you live — ownership, mortgage and tenancy.</span></span><span class="cc">5 types</span><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 6l6 6-6 6"/></svg></span></button></section>
+      <section class="cat"><button class="head"><span class="ci" style="background:linear-gradient(135deg,#F59E0B,#F97316)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg></span><span class="ct"><b>Utilities</b><span>The services that run your home.</span></span><span class="cc">6 types</span><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 6l6 6-6 6"/></svg></span></button></section>
+      <section class="cat"><button class="head"><span class="ci" style="background:linear-gradient(135deg,#10B981,#0EA5E9)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10l9-6 9 6M4 10v9h16v-9"/></svg></span><span class="ct"><b>Finance &amp; banking</b><span>Accounts, cards, loans and long-term savings.</span></span><span class="cc">6 types</span><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 6l6 6-6 6"/></svg></span></button></section>
+      <section class="cat"><button class="head"><span class="ci" style="background:linear-gradient(135deg,#6366F1,#0A84FF)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l8 3v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6z"/></svg></span><span class="ct"><b>Insurance</b><span>Cover for your home, health, life and vehicles.</span></span><span class="cc">5 types</span><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 6l6 6-6 6"/></svg></span></button></section>
+      <section class="cat"><button class="head"><span class="ci" style="background:linear-gradient(135deg,#8B5CF6,#6366F1)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 3h9l3 3v15H6zM9 8h6M9 12h6M9 16h4"/></svg></span><span class="ct"><b>Legal &amp; estate</b><span>Wills, powers of attorney and what you leave behind.</span></span><span class="cc">4 types</span><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 6l6 6-6 6"/></svg></span></button></section>
+    </div>
+  </main>
+</div></body></html>
