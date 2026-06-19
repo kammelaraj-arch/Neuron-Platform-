@@ -272,6 +272,48 @@ const CARD: RecordField[] = [
   { key: 'statementDate', label: 'Statement day' },
 ];
 
+// --- Crypto & digital assets ------------------------------------------------
+// IMPORTANT: capture references only. NEVER store seed phrases / private keys here.
+const CRYPTO: RecordField[] = [
+  { key: 'holding', label: 'Exchange / wallet name' },
+  { key: 'kind', label: 'Type', type: 'select', options: ['Exchange', 'Hardware wallet', 'Software wallet', 'Custodial', 'Cold storage'] },
+  { key: 'assets', label: 'Assets held (BTC, ETH…)', wide: true },
+  { key: 'walletAddress', label: 'Public wallet address', wide: true },
+  { key: 'network', label: 'Network (chain)' },
+  { key: 'twoFactor', label: '2FA method' },
+  { key: 'recoveryLocation', label: 'Where recovery info is kept (NOT the seed)', wide: true },
+];
+
+// --- Vehicle roadworthiness / emissions test --------------------------------
+const MOT_UK: RecordField[] = [
+  { key: 'testNumber', label: 'MOT test number' },
+  { key: 'vehicleReg', label: 'Vehicle registration' },
+  { key: 'testDate', label: 'Test date', type: 'date' },
+  { key: 'expiry', label: 'Expiry date', type: 'date' },
+  { key: 'mileage', label: 'Mileage at test' },
+  { key: 'result', label: 'Result', type: 'select', options: ['Pass', 'Pass with advisories', 'Fail'] },
+  { key: 'testStation', label: 'Testing station' },
+];
+const PUC_IN: RecordField[] = [
+  { key: 'certificateNo', label: 'PUC certificate number' },
+  { key: 'vehicleReg', label: 'Vehicle registration' },
+  { key: 'testDate', label: 'Test date', type: 'date' },
+  { key: 'validUntil', label: 'Valid until', type: 'date' },
+  { key: 'reading', label: 'Emission reading' },
+  { key: 'testCentre', label: 'Test centre' },
+  { key: 'fitnessNo', label: 'Fitness certificate no. (commercial)' },
+];
+const INSPECTION_US: RecordField[] = [
+  { key: 'state', label: 'State' },
+  { key: 'certificateNo', label: 'Certificate / sticker number' },
+  { key: 'vehicleReg', label: 'Plate' },
+  { key: 'inspectionDate', label: 'Inspection date', type: 'date' },
+  { key: 'expiry', label: 'Expiry', type: 'date' },
+  { key: 'kind', label: 'Type', type: 'select', options: ['Safety', 'Emissions', 'Safety + Emissions'] },
+  { key: 'station', label: 'Inspection station' },
+  { key: 'result', label: 'Result', type: 'select', options: ['Pass', 'Fail'] },
+];
+
 // --- Educational certificates (country-specific systems) --------------------
 const CERT_IN: RecordField[] = [
   { key: 'qualification', label: 'Qualification (SSC / HSC / B.Tech / …)' },
@@ -331,6 +373,7 @@ const BY_TYPE_REGION: Record<string, Partial<Record<RegionCode, RecordField[]>>>
   visa_immigration: { UK: BRP_UK, IN: VISA_GENERIC, US: VISA_GENERIC },
   bank_accounts: { UK: BANK_UK, IN: BANK_IN, US: BANK_US },
   certificates: { IN: CERT_IN, UK: CERT_UK, US: CERT_US },
+  mot_service: { UK: MOT_UK, IN: PUC_IN, US: INSPECTION_US },
 };
 
 // Sensible non-jurisdictional defaults for the other library types.
@@ -342,6 +385,7 @@ const BY_TYPE: Record<string, RecordField[]> = {
   ni_number: NI_UK,
   ssn: SSN_US,
   credit_cards: CARD,
+  crypto: CRYPTO,
   mortgage: [{ key: 'lender', label: 'Lender' }, { key: 'accountNo', label: 'Account number' }, { key: 'balance', label: 'Balance', type: 'text' }, { key: 'rate', label: 'Interest rate %' }, { key: 'term', label: 'Term' }, { key: 'renewal', label: 'Renewal / review date', type: 'date' }, { key: 'address', label: 'Property address', type: 'textarea', wide: true }],
   tenancy: [{ key: 'landlord', label: 'Landlord / agent' }, { key: 'start', label: 'Start date', type: 'date' }, { key: 'end', label: 'End date', type: 'date' }, { key: 'rent', label: 'Rent' }, { key: 'deposit', label: 'Deposit' }, { key: 'address', label: 'Property address', type: 'textarea', wide: true }],
   electricity: [{ key: 'provider', label: 'Provider' }, { key: 'accountNo', label: 'Account number' }, { key: 'mpan', label: 'MPAN / meter' }, { key: 'tariff', label: 'Tariff' }],

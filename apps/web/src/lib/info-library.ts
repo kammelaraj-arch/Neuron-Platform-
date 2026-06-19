@@ -92,6 +92,7 @@ export const INFO_LIBRARY: InfoCategory[] = [
       { id: 'loans', label: 'Loans' },
       { id: 'investments', label: 'Investments' },
       { id: 'pensions', label: 'Pensions' },
+      { id: 'crypto', label: 'Crypto & digital assets', hint: 'Exchanges & wallets', sensitive: true },
       { id: 'tax', label: 'Tax returns' },
     ],
   },
@@ -117,7 +118,7 @@ export const INFO_LIBRARY: InfoCategory[] = [
     blurb: 'Cars and vehicles you own or run.',
     types: [
       { id: 'registration', label: 'Registration & ownership' },
-      { id: 'mot_service', label: 'MOT / service history' },
+      { id: 'mot_service', label: 'MOT / PUC / inspection', hint: 'Roadworthiness & emissions' },
       { id: 'vehicle_finance', label: 'Finance / lease' },
     ],
   },

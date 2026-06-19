@@ -118,6 +118,8 @@ BACKLOG = [
      "Multi-dimensional: field/record/family/tenant/purpose/consent-based. Server is sole authority.", "P0", "Not started", "BE-003", ""),
 
     # ---- Anvaya domains ----
+    ("DOM-020", "Anvaya Domain", "Later", "Books library",
+     "Catalogue the family's books / reading collection as a Library category: title, author, ISBN, format, location/shelf, owner, lent-to, rating/notes. Future: reading lists, recommendations, ISBN-scan import.", "P3", "Not started", "DOM-006", "Requested addition"),
     ("DOM-001", "Anvaya Domain", "M2 Identity/Family", "Identity domain", "Person, DigitalIdentity, Verification.", "P0", "Not started", "BE-003", ""),
     ("DOM-002", "Anvaya Domain", "M2 Identity/Family", "Family & Household", "Family unit, household, members. Modelled as Circle{circleType:family} for forward-compat.", "P0", "Not started", "DOM-001", "Family = a Circle"),
     ("DOM-016", "Anvaya Domain", "Later (design now)", "Circle abstraction (extend beyond family)",
