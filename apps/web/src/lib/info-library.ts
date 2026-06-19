@@ -87,8 +87,8 @@ export const INFO_LIBRARY: InfoCategory[] = [
     accent: 'linear-gradient(135deg,#10B981,#0EA5E9)',
     blurb: 'Accounts, cards, loans and long-term savings.',
     types: [
-      { id: 'bank_accounts', label: 'Bank accounts' },
-      { id: 'credit_cards', label: 'Credit cards' },
+      { id: 'bank_accounts', label: 'Bank accounts', hint: 'Sort code / IFSC / routing, IBAN', sensitive: true },
+      { id: 'credit_cards', label: 'Cards', hint: 'Credit, debit & charge cards', sensitive: true },
       { id: 'loans', label: 'Loans' },
       { id: 'investments', label: 'Investments' },
       { id: 'pensions', label: 'Pensions' },

@@ -228,6 +228,50 @@ const RC_GENERIC: RecordField[] = [
   { key: 'firstRegistered', label: 'First registered', type: 'date' },
 ];
 
+// --- Bank accounts (country-specific routing) -------------------------------
+const ACCOUNT_TYPE = ['Current / Checking', 'Savings', 'Joint', 'ISA / Tax-free', 'Business'];
+const BANK_UK: RecordField[] = [
+  { key: 'bank', label: 'Bank' },
+  { key: 'accountName', label: 'Account name', wide: true },
+  { key: 'accountType', label: 'Account type', type: 'select', options: ACCOUNT_TYPE },
+  { key: 'sortCode', label: 'Sort code (XX-XX-XX)' },
+  { key: 'accountNo', label: 'Account number (8 digits)' },
+  { key: 'iban', label: 'IBAN' },
+  { key: 'bic', label: 'BIC / SWIFT' },
+];
+const BANK_IN: RecordField[] = [
+  { key: 'bank', label: 'Bank' },
+  { key: 'accountName', label: 'Account holder name', wide: true },
+  { key: 'accountType', label: 'Account type', type: 'select', options: ACCOUNT_TYPE },
+  { key: 'accountNo', label: 'Account number' },
+  { key: 'ifsc', label: 'IFSC code' },
+  { key: 'branch', label: 'Branch' },
+  { key: 'micr', label: 'MICR code' },
+  { key: 'upiId', label: 'UPI ID' },
+];
+const BANK_US: RecordField[] = [
+  { key: 'bank', label: 'Bank' },
+  { key: 'accountName', label: 'Account name', wide: true },
+  { key: 'accountType', label: 'Account type', type: 'select', options: ACCOUNT_TYPE },
+  { key: 'routingNo', label: 'Routing number (ABA, 9 digits)' },
+  { key: 'accountNo', label: 'Account number' },
+  { key: 'swift', label: 'SWIFT (international)' },
+];
+
+// --- Cards (credit / debit / charge) ----------------------------------------
+const CARD: RecordField[] = [
+  { key: 'cardType', label: 'Card type', type: 'select', options: ['Credit', 'Debit', 'Charge', 'Prepaid'] },
+  { key: 'network', label: 'Network', type: 'select', options: ['Visa', 'Mastercard', 'American Express', 'RuPay', 'Discover', 'Diners Club'] },
+  { key: 'issuer', label: 'Issuing bank' },
+  { key: 'nameOnCard', label: 'Name on card', wide: true },
+  { key: 'cardNumber', label: 'Card number' },
+  { key: 'last4', label: 'Last 4 digits' },
+  { key: 'expiry', label: 'Expiry (MM/YY)' },
+  { key: 'sortCode', label: 'Linked sort code / account' },
+  { key: 'creditLimit', label: 'Credit limit' },
+  { key: 'statementDate', label: 'Statement day' },
+];
+
 // --- National ID ------------------------------------------------------------
 const NATIONAL_ID: Record<RegionCode, RecordField[]> = {
   IN: [
@@ -252,6 +296,7 @@ const BY_TYPE_REGION: Record<string, Partial<Record<RegionCode, RecordField[]>>>
   national_id: NATIONAL_ID,
   registration: { IN: RC_IN, UK: RC_GENERIC, US: RC_GENERIC },
   visa_immigration: { UK: BRP_UK, IN: VISA_GENERIC, US: VISA_GENERIC },
+  bank_accounts: { UK: BANK_UK, IN: BANK_IN, US: BANK_US },
 };
 
 // Sensible non-jurisdictional defaults for the other library types.
@@ -262,6 +307,7 @@ const BY_TYPE: Record<string, RecordField[]> = {
   voter_id: VOTER_ID,
   ni_number: NI_UK,
   ssn: SSN_US,
+  credit_cards: CARD,
   mortgage: [{ key: 'lender', label: 'Lender' }, { key: 'accountNo', label: 'Account number' }, { key: 'balance', label: 'Balance', type: 'text' }, { key: 'rate', label: 'Interest rate %' }, { key: 'term', label: 'Term' }, { key: 'renewal', label: 'Renewal / review date', type: 'date' }, { key: 'address', label: 'Property address', type: 'textarea', wide: true }],
   tenancy: [{ key: 'landlord', label: 'Landlord / agent' }, { key: 'start', label: 'Start date', type: 'date' }, { key: 'end', label: 'End date', type: 'date' }, { key: 'rent', label: 'Rent' }, { key: 'deposit', label: 'Deposit' }, { key: 'address', label: 'Property address', type: 'textarea', wide: true }],
   electricity: [{ key: 'provider', label: 'Provider' }, { key: 'accountNo', label: 'Account number' }, { key: 'mpan', label: 'MPAN / meter' }, { key: 'tariff', label: 'Tariff' }],
