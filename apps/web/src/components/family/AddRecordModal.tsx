@@ -11,6 +11,7 @@ import { Icon } from '@anvaya/ui-web';
 import { api, apiEnabled, ApiError } from '@/lib/api';
 import { recordFields } from '@/lib/record-fields';
 import { useOnboarding } from '@/context/onboarding';
+import { CameraCapture } from './CameraCapture';
 
 interface PendingFile { name: string; mime: string; size: number; dataBase64: string }
 
@@ -40,6 +41,7 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
   const [values, setValues] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState('');
   const [files, setFiles] = useState<PendingFile[]>([]);
+  const [camera, setCamera] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -116,10 +118,9 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
                 <Icon name="upload" size={15} /> Upload file
                 <input type="file" accept="image/*,application/pdf" multiple style={{ display: 'none' }} onChange={(e) => onPick(e.target.files)} />
               </label>
-              <label className="anv-btn" style={{ cursor: 'pointer' }}>
+              <button type="button" className="anv-btn" onClick={() => setCamera(true)}>
                 <Icon name="camera" size={15} /> Take photo
-                <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => onPick(e.target.files)} />
-              </label>
+              </button>
             </div>
             {files.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
@@ -146,6 +147,12 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
           </button>
         </div>
       </div>
+      {camera && (
+        <CameraCapture
+          onCapture={(f) => { setFiles((s) => [...s, f]); setCamera(false); }}
+          onClose={() => setCamera(false)}
+        />
+      )}
     </div>
   );
 }

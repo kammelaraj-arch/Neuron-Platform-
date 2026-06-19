@@ -15,20 +15,23 @@ import { Icon } from '../primitives/Icon';
 
 interface ControlBodyProps {
   contract: ControlContract;
+  value?: unknown;
+  onChange?: (value: unknown) => void;
 }
 
-export function MultiLineTextControl({ contract }: ControlBodyProps) {
+export function MultiLineTextControl({ contract, value, onChange }: ControlBodyProps) {
   const editable = contract.permissions.canEdit && !contract.readOnly;
   if (!editable) {
     return <span style={{ whiteSpace: 'pre-wrap', color: colors.neutral900 }}>{contract.displayValue || '—'}</span>;
   }
+  const controlled = onChange !== undefined;
   return (
     <textarea
       className="anv-input"
       aria-label={contract.label}
-      defaultValue={contract.displayValue}
       rows={4}
       style={{ resize: 'vertical', minHeight: 92, fontFamily: 'inherit', lineHeight: 1.5 }}
+      {...(controlled ? { value: value === undefined || value === null ? '' : String(value), onChange: (e) => onChange(e.target.value) } : { defaultValue: contract.displayValue })}
     />
   );
 }
