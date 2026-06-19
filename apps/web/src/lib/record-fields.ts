@@ -272,6 +272,39 @@ const CARD: RecordField[] = [
   { key: 'statementDate', label: 'Statement day' },
 ];
 
+// --- Educational certificates (country-specific systems) --------------------
+const CERT_IN: RecordField[] = [
+  { key: 'qualification', label: 'Qualification (SSC / HSC / B.Tech / …)' },
+  { key: 'boardUniversity', label: 'Board / University', wide: true },
+  { key: 'institution', label: 'School / College', wide: true },
+  { key: 'stream', label: 'Stream / specialisation' },
+  { key: 'registrationNo', label: 'Registration number' },
+  { key: 'rollNo', label: 'Roll / seat number' },
+  { key: 'yearOfPassing', label: 'Year of passing' },
+  { key: 'result', label: 'Percentage / CGPA' },
+  { key: 'division', label: 'Division / class' },
+];
+const CERT_UK: RecordField[] = [
+  { key: 'qualification', label: 'Qualification (GCSE / A-Level / BSc Hons / …)' },
+  { key: 'awardingBody', label: 'Awarding body (exam board / university)', wide: true },
+  { key: 'institution', label: 'School / College / University', wide: true },
+  { key: 'subjects', label: 'Subject(s)', wide: true },
+  { key: 'grade', label: 'Grade(s)' },
+  { key: 'classification', label: 'Classification (e.g. First, 2:1)' },
+  { key: 'candidateNumber', label: 'Candidate / certificate number' },
+  { key: 'yearAwarded', label: 'Year awarded' },
+];
+const CERT_US: RecordField[] = [
+  { key: 'qualification', label: 'Degree (HS Diploma / Associate / Bachelor / Master / …)' },
+  { key: 'institution', label: 'Institution', wide: true },
+  { key: 'major', label: 'Major / field of study', wide: true },
+  { key: 'minor', label: 'Minor' },
+  { key: 'gpa', label: 'GPA' },
+  { key: 'honors', label: 'Honors (cum laude…)' },
+  { key: 'graduationDate', label: 'Graduation date', type: 'date' },
+  { key: 'certificateNo', label: 'Certificate / diploma number' },
+];
+
 // --- National ID ------------------------------------------------------------
 const NATIONAL_ID: Record<RegionCode, RecordField[]> = {
   IN: [
@@ -297,6 +330,7 @@ const BY_TYPE_REGION: Record<string, Partial<Record<RegionCode, RecordField[]>>>
   registration: { IN: RC_IN, UK: RC_GENERIC, US: RC_GENERIC },
   visa_immigration: { UK: BRP_UK, IN: VISA_GENERIC, US: VISA_GENERIC },
   bank_accounts: { UK: BANK_UK, IN: BANK_IN, US: BANK_US },
+  certificates: { IN: CERT_IN, UK: CERT_UK, US: CERT_US },
 };
 
 // Sensible non-jurisdictional defaults for the other library types.
