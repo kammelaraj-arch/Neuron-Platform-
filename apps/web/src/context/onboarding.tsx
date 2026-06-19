@@ -37,6 +37,7 @@ export interface OnboardingApi extends OnboardingData {
   addConnection: (c: Connection) => void;
   addName: (input: { kind: NameKind; value: string; audienceScope: AudienceScope }) => void;
   removeName: (id: string) => void;
+  signOut: () => void;
   setStep: (n: number) => void;
   next: () => void;
   back: () => void;
@@ -102,6 +103,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       return { ...d, names: [...d.names, n] };
     }),
     removeName: (id) => setData((d) => ({ ...d, names: d.names.filter((n) => n.id !== id || n.isPrimary) })),
+    signOut: () => setData({ account: null, fullName: '', email: '', mobile: '', preferredLanguage: 'en-IN', region: 'IN', people: {}, memberships: [], connections: [], names: [], step: 0 }),
     setStep: (n) => setData((d) => ({ ...d, step: n })),
     next: () => setData((d) => ({ ...d, step: Math.min(2, d.step + 1) })),
     back: () => setData((d) => ({ ...d, step: Math.max(0, d.step - 1) })),

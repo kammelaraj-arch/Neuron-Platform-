@@ -1,0 +1,66 @@
+// Typed client for the Anvaya API (NestJS). The web is wired to the real backend through
+// this single seam: when NEXT_PUBLIC_API_URL is set, auth + persistence go to the server
+// (httpOnly session cookie, credentials: 'include'); when it is not set (e.g. before the
+// backend is deployed), the app runs on the in-session OnboardingProvider store. No code
+// outside this module needs to know which mode is active.
+
+import type { RegionCode } from '@anvaya/contracts';
+
+const BASE = process.env['NEXT_PUBLIC_API_URL'];
+
+/** True when a real backend is configured; otherwise the app uses the in-session store. */
+export function apiEnabled(): boolean {
+  return typeof BASE === 'string' && BASE.length > 0;
+}
+
+export interface AuthedPrincipal {
+  userId: string;
+  region: RegionCode;
+  circleId?: string;
+  displayName?: string;
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    ...init,
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+  });
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const body = (await res.json()) as { message?: string };
+      if (body?.message) message = body.message;
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(message, res.status);
+  }
+  return (await res.json()) as T;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export interface SignupInput {
+  displayName: string;
+  email: string;
+  password: string;
+  region: RegionCode;
+  mobile?: string;
+  preferredLanguage?: string;
+}
+
+export const api = {
+  signup: (input: SignupInput) => call<AuthedPrincipal>('/auth/signup', { method: 'POST', body: JSON.stringify(input) }),
+  login: (email: string, password: string) => call<AuthedPrincipal>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  logout: () => call<{ ok: true }>('/auth/logout', { method: 'POST' }),
+  me: () => call<AuthedPrincipal>('/auth/me'),
+};

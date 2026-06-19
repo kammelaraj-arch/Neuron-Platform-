@@ -8,8 +8,10 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import type { RegionCode } from '@anvaya/contracts';
 import { useOnboarding } from '@/context/onboarding';
+import { api, apiEnabled } from '@/lib/api';
 
 const COUNTRIES: { code: RegionCode; flag: string; label: string; dial: string; locale: string }[] = [
   { code: 'IN', flag: '🇮🇳', label: 'India', dial: '+91', locale: 'en-IN' },
@@ -28,15 +30,30 @@ export default function SignupPage() {
   const [confirm, setConfirm] = useState('');
   const [consent, setConsent] = useState(false);
 
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const country = COUNTRIES.find((c) => c.code === region)!;
   const passwordOk = password.length >= 8;
   const passwordsMatch = password === confirm;
   const valid = displayName.trim().length >= 2 && /.+@.+\..+/.test(email) && passwordOk && passwordsMatch && consent;
 
-  const submit = () => {
-    if (!valid) return;
-    register({ displayName: displayName.trim(), email: email.trim(), password, mobile: mobile.trim() ? `${country.dial} ${mobile.trim()}` : undefined, preferredLanguage: country.locale, region });
-    router.push('/app');
+  const submit = async () => {
+    if (!valid || busy) return;
+    const mob = mobile.trim() ? `${country.dial} ${mobile.trim()}` : undefined;
+    setError('');
+    setBusy(true);
+    try {
+      // Persist to the real backend when configured; always seed the in-session store so
+      // the journey works the same in both modes.
+      if (apiEnabled()) {
+        await api.signup({ displayName: displayName.trim(), email: email.trim(), password, region, mobile: mob, preferredLanguage: country.locale });
+      }
+      register({ displayName: displayName.trim(), email: email.trim(), password, mobile: mob, preferredLanguage: country.locale, region });
+      router.push('/app');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create your account. Please try again.');
+      setBusy(false);
+    }
   };
 
   return (
@@ -84,10 +101,14 @@ export default function SignupPage() {
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 2 }} />
             I agree my data is stored securely in my home region, and I can revoke access any time.
           </label>
-          <button type="button" className="anv-btn anv-btn-primary" onClick={submit} disabled={!valid}
+          {error && <p style={{ margin: 0, fontSize: 12.5, color: '#B42318', fontWeight: 600 }}>{error}</p>}
+          <button type="button" className="anv-btn anv-btn-primary" onClick={submit} disabled={!valid || busy}
             style={{ border: 'none', padding: '13px 16px', fontSize: 15, borderRadius: 13, marginTop: 2 }}>
-            Create account →
+            {busy ? 'Creating your account…' : 'Create account →'}
           </button>
+          <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#667085', textAlign: 'center' }}>
+            Already have an account? <Link href="/login" style={{ color: '#4F46E5', fontWeight: 700, textDecoration: 'none' }}>Sign in</Link>
+          </p>
         </div>
       </div>
     </div>

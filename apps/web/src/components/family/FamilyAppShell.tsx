@@ -6,11 +6,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { ThemeProvider } from '@anvaya/ui-web';
 import { FAMILY_MENU, FAMILY_SECTIONS, type FamilySection } from '@/lib/family-menu';
 import { Breadcrumbs } from '@/components/family/Breadcrumbs';
+import { useOnboarding } from '@/context/onboarding';
+import { api, apiEnabled } from '@/lib/api';
 
 const SECTION_ORDER: FamilySection[] = ['main', 'finances', 'connections'];
 
@@ -53,7 +55,15 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
 
 export function FamilyAppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { account, fullName, signOut } = useOnboarding();
   const [open, setOpen] = useState(false);
+
+  const handleSignOut = async () => {
+    if (apiEnabled()) { try { await api.logout(); } catch { /* clear locally regardless */ } }
+    signOut();
+    router.push('/login');
+  };
   // Explicit daily-use set for the mobile bottom bar (not just the first four).
   const BOTTOM_IDS = ['overview', 'inbox', 'library', 'family'];
   const bottom = BOTTOM_IDS.map((id) => FAMILY_MENU.find((m) => m.id === id)).filter((m): m is (typeof FAMILY_MENU)[number] => Boolean(m));
@@ -67,6 +77,15 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
             <span><strong>Anvaya</strong><span className="fam-brand-sub">your family, organised</span></span>
           </Link>
           <NavLinks pathname={pathname} onNavigate={() => setOpen(false)} />
+          {account && (
+            <div className="fam-account">
+              <span className="fam-account-av">{(fullName || 'A').slice(0, 1).toUpperCase()}</span>
+              <span className="fam-account-name">{fullName || 'Your account'}</span>
+              <button type="button" className="fam-signout" onClick={handleSignOut} aria-label="Sign out" title="Sign out">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" /></svg>
+              </button>
+            </div>
+          )}
         </aside>
         {open ? <div className="fam-drawer-backdrop" onClick={() => setOpen(false)} /> : null}
 
