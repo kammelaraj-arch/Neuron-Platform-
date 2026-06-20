@@ -114,7 +114,35 @@ export function recordFileUrl(fileId: string): string {
   return `${BASE ?? ''}/records/file/${fileId}`;
 }
 
+export type UpDown = 'up' | 'down';
+export interface CellsHealth {
+  role: string;
+  common: UpDown;
+  cells: { region: RegionCode; db: UpDown; service: UpDown }[];
+}
+export interface AuditEntry {
+  id: string; region: string; entity: string; operation: string; rowId: string;
+  changedBy: string; changedAt: number; entryHash: string; prevEntryHash: string | null;
+  beforeHash: string | null; afterHash: string | null;
+}
+export interface AuditResponse {
+  region: RegionCode;
+  verification: { ok: boolean; length: number; brokenAt?: number; reason?: string };
+  entries: AuditEntry[];
+}
+
 export const api = {
+  ops: {
+    cells: () => call<CellsHealth>('/ops/cells'),
+    audit: (region?: string, entity?: string, op?: string) => {
+      const q = new URLSearchParams();
+      if (region) q.set('region', region);
+      if (entity) q.set('entity', entity);
+      if (op) q.set('op', op);
+      const qs = q.toString();
+      return call<AuditResponse>(`/ops/audit${qs ? `?${qs}` : ''}`);
+    },
+  },
   signup: (input: SignupInput) => call<AuthedPrincipal>('/auth/signup', { method: 'POST', body: JSON.stringify(input) }),
   login: (email: string, password: string) => call<AuthedPrincipal>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => call<{ ok: true }>('/auth/logout', { method: 'POST' }),

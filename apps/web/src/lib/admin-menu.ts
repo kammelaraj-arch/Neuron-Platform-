@@ -4,7 +4,7 @@
 // `soon` are part of the designed admin surface but not yet built.
 
 export type AdminMenuStatus = 'live' | 'soon';
-export type AdminSection = 'platform' | 'fabric' | 'backoffice' | 'docs';
+export type AdminSection = 'platform' | 'fabric' | 'operations' | 'backoffice' | 'docs';
 
 export interface AdminMenuItem {
   id: string;
@@ -20,6 +20,7 @@ export interface AdminMenuItem {
 export const ADMIN_SECTIONS: Record<AdminSection, string> = {
   platform: 'Platform',
   fabric: 'Data Fabric',
+  operations: 'Operations',
   backoffice: 'Back-office',
   docs: 'Documentation',
 };
@@ -134,12 +135,21 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     icon: 'M12 11a4 4 0 100-8 4 4 0 000 8zM6 21v-2a4 4 0 014-4h4a4 4 0 014 4v2',
   },
   {
+    id: 'ops-cells',
+    label: 'Cells Health',
+    href: '/admin/ops/cells',
+    section: 'operations',
+    status: 'live',
+    sequence: 1,
+    icon: 'M3 12h4l2 5 4-12 2 7h6M21 6v.01M21 18v.01',
+  },
+  {
     id: 'audit',
     label: 'Audit Log',
-    href: '/admin/audit',
-    section: 'backoffice',
+    href: '/admin/ops/audit',
+    section: 'operations',
     status: 'live',
-    sequence: 6,
+    sequence: 2,
     icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
   },
   {
