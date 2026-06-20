@@ -32,6 +32,19 @@ ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL D
 ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS created_by varchar(64);
 ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS updated_by varchar(64);
 ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS updated_at bigint;
+-- Mandatory common fields: backfill existing NULLs, then enforce NOT NULL.
+UPDATE users SET created_by='system' WHERE created_by IS NULL;
+UPDATE users SET updated_by=COALESCE(created_by,'system') WHERE updated_by IS NULL;
+UPDATE users SET updated_at=created_at WHERE updated_at IS NULL;
+ALTER TABLE users ALTER COLUMN created_by SET NOT NULL;
+ALTER TABLE users ALTER COLUMN updated_by SET NOT NULL;
+ALTER TABLE users ALTER COLUMN updated_at SET NOT NULL;
+UPDATE user_accounts SET created_by='system' WHERE created_by IS NULL;
+UPDATE user_accounts SET updated_by=COALESCE(created_by,'system') WHERE updated_by IS NULL;
+UPDATE user_accounts SET updated_at=created_at WHERE updated_at IS NULL;
+ALTER TABLE user_accounts ALTER COLUMN created_by SET NOT NULL;
+ALTER TABLE user_accounts ALTER COLUMN updated_by SET NOT NULL;
+ALTER TABLE user_accounts ALTER COLUMN updated_at SET NOT NULL;
 `;
 
 // --- PER-COUNTRY (region cell): all personal data. Lives only in its home-country DB.
@@ -116,6 +129,41 @@ ALTER TABLE persons ADD COLUMN IF NOT EXISTS compliance text[];
 ALTER TABLE record_files ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL DEFAULT 'active';
 ALTER TABLE record_files ADD COLUMN IF NOT EXISTS updated_by varchar(64);
 ALTER TABLE record_files ADD COLUMN IF NOT EXISTS updated_at bigint;
+-- Mandatory common fields on every personal entity: backfill existing NULLs, then NOT NULL.
+UPDATE organisations SET created_by='system' WHERE created_by IS NULL;
+UPDATE organisations SET updated_by=COALESCE(created_by,'system') WHERE updated_by IS NULL;
+ALTER TABLE organisations ALTER COLUMN created_by SET NOT NULL;
+ALTER TABLE organisations ALTER COLUMN updated_by SET NOT NULL;
+UPDATE circles SET created_by='system' WHERE created_by IS NULL;
+UPDATE circles SET updated_by=COALESCE(created_by,'system') WHERE updated_by IS NULL;
+UPDATE circles SET updated_at=created_at WHERE updated_at IS NULL;
+ALTER TABLE circles ALTER COLUMN created_by SET NOT NULL;
+ALTER TABLE circles ALTER COLUMN updated_by SET NOT NULL;
+ALTER TABLE circles ALTER COLUMN updated_at SET NOT NULL;
+UPDATE persons SET created_by='system' WHERE created_by IS NULL;
+UPDATE persons SET updated_by=COALESCE(created_by,'system') WHERE updated_by IS NULL;
+ALTER TABLE persons ALTER COLUMN created_by SET NOT NULL;
+ALTER TABLE persons ALTER COLUMN updated_by SET NOT NULL;
+UPDATE memberships SET created_by='system' WHERE created_by IS NULL;
+UPDATE memberships SET updated_by=COALESCE(created_by,'system') WHERE updated_by IS NULL;
+UPDATE memberships SET created_at=since WHERE created_at IS NULL;
+UPDATE memberships SET updated_at=COALESCE(created_at, since) WHERE updated_at IS NULL;
+ALTER TABLE memberships ALTER COLUMN created_by SET NOT NULL;
+ALTER TABLE memberships ALTER COLUMN updated_by SET NOT NULL;
+ALTER TABLE memberships ALTER COLUMN created_at SET NOT NULL;
+ALTER TABLE memberships ALTER COLUMN updated_at SET NOT NULL;
+UPDATE connections SET created_by='system' WHERE created_by IS NULL;
+UPDATE connections SET updated_by=COALESCE(created_by,'system') WHERE updated_by IS NULL;
+UPDATE connections SET updated_at=created_at WHERE updated_at IS NULL;
+ALTER TABLE connections ALTER COLUMN created_by SET NOT NULL;
+ALTER TABLE connections ALTER COLUMN updated_by SET NOT NULL;
+ALTER TABLE connections ALTER COLUMN updated_at SET NOT NULL;
+UPDATE records SET updated_by=created_by WHERE updated_by IS NULL;
+ALTER TABLE records ALTER COLUMN updated_by SET NOT NULL;
+UPDATE record_files SET updated_by=created_by WHERE updated_by IS NULL;
+UPDATE record_files SET updated_at=created_at WHERE updated_at IS NULL;
+ALTER TABLE record_files ALTER COLUMN updated_by SET NOT NULL;
+ALTER TABLE record_files ALTER COLUMN updated_at SET NOT NULL;
 `;
 
 async function run(connectionString: string, ddl: string): Promise<void> {

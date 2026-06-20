@@ -8,11 +8,12 @@ import { pgTable, varchar, text, boolean, jsonb, bigint } from 'drizzle-orm/pg-c
 
 // Standard auditable/lifecycle columns carried by EVERY entity table (mirrors the catalog's
 // CatalogRecordBase): who/when created & updated + a lifecycle status to manage old/current.
-// Added as nullable/defaulted so they apply to existing rows; populated on write.
+// MANDATORY (NOT NULL) on every entity; the migration backfills existing rows before enforcing.
+// `status` values come from EntityStatus (db/status.ts).
 const audit = {
   status: varchar('status', { length: 24 }).notNull().default('active'),
-  createdBy: varchar('created_by', { length: 64 }),
-  updatedBy: varchar('updated_by', { length: 64 }),
+  createdBy: varchar('created_by', { length: 64 }).notNull(),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
 };
 
 export const organisations = pgTable('organisations', {
@@ -20,8 +21,8 @@ export const organisations = pgTable('organisations', {
   name: text('name').notNull(),
   homeRegion: varchar('home_region', { length: 4 }).notNull(),
   status: varchar('status', { length: 24 }).notNull().default('active'),
-  createdBy: varchar('created_by', { length: 64 }),
-  updatedBy: varchar('updated_by', { length: 64 }),
+  createdBy: varchar('created_by', { length: 64 }).notNull(),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
@@ -33,7 +34,7 @@ export const circles = pgTable('circles', {
   region: varchar('region', { length: 4 }).notNull(),
   ...audit,
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-  updatedAt: bigint('updated_at', { mode: 'number' }),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
 
 export const persons = pgTable('persons', {
@@ -64,8 +65,8 @@ export const memberships = pgTable('memberships', {
   relationship: varchar('relationship', { length: 32 }),
   since: bigint('since', { mode: 'number' }).notNull(),
   ...audit,
-  createdAt: bigint('created_at', { mode: 'number' }),
-  updatedAt: bigint('updated_at', { mode: 'number' }),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
 
 export const users = pgTable('users', {
@@ -80,7 +81,7 @@ export const users = pgTable('users', {
   mustChangePassword: boolean('must_change_password').notNull().default(false),
   ...audit,
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-  updatedAt: bigint('updated_at', { mode: 'number' }),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
   lastLogin: bigint('last_login', { mode: 'number' }),
 });
 
@@ -97,7 +98,7 @@ export const userAccounts = pgTable('user_accounts', {
   isDefault: boolean('is_default').notNull().default(false),
   ...audit,
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-  updatedAt: bigint('updated_at', { mode: 'number' }),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
 
 export const connections = pgTable('connections', {
@@ -115,10 +116,10 @@ export const connections = pgTable('connections', {
   lastSyncedAt: bigint('last_synced_at', { mode: 'number' }),
   lastSyncStatus: varchar('last_sync_status', { length: 16 }),
   status: varchar('status', { length: 24 }).notNull().default('active'),
-  createdBy: varchar('created_by', { length: 64 }),
-  updatedBy: varchar('updated_by', { length: 64 }),
+  createdBy: varchar('created_by', { length: 64 }).notNull(),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-  updatedAt: bigint('updated_at', { mode: 'number' }),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
 
 // Information Library records — the family's life information filed by category/type
@@ -155,7 +156,7 @@ export const records = pgTable('records', {
   validFrom: bigint('valid_from', { mode: 'number' }),
   validTo: bigint('valid_to', { mode: 'number' }),
   createdBy: varchar('created_by', { length: 64 }).notNull(),
-  updatedBy: varchar('updated_by', { length: 64 }),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
@@ -173,9 +174,9 @@ export const recordFiles = pgTable('record_files', {
   dataBase64: text('data_base64').notNull(),
   status: varchar('status', { length: 24 }).notNull().default('active'),
   createdBy: varchar('created_by', { length: 64 }).notNull(),
-  updatedBy: varchar('updated_by', { length: 64 }),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-  updatedAt: bigint('updated_at', { mode: 'number' }),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
 
 export const auditLog = pgTable('audit_log', {

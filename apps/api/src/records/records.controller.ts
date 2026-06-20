@@ -164,7 +164,7 @@ export class RecordsController {
     const sealed = JSON.stringify(this.crypto.sealText(body.dataBase64, p.region, `file:${id}:${p.region}`));
     await this.router.db(p.region).insert(s.recordFiles).values({
       id, recordId, circleId, region: p.region, name: body.name, mime: body.mime, size: body.size ?? 0,
-      dataBase64: sealed, createdBy: p.userId, createdAt: now,
+      dataBase64: sealed, status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
     });
     return { id, recordId, name: body.name, mime: body.mime, size: body.size ?? 0, createdAt: now };
   }

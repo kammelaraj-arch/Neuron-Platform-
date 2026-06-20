@@ -104,7 +104,7 @@ export class AuthService {
     await common.insert(s.userAccounts).values({
       userId, circleId: ms.circleId, organisationId: user.organisationId, personId: user.personId,
       region: user.region as RegionCode, label: user.displayName ?? 'My family', isDefault: true,
-      status: 'active', createdBy: userId, updatedBy: userId, createdAt: Date.now(),
+      status: 'active', createdBy: userId, updatedBy: userId, createdAt: Date.now(), updatedAt: Date.now(),
     }).onConflictDoNothing();
   }
 
