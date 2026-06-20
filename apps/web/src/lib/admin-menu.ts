@@ -4,7 +4,7 @@
 // `soon` are part of the designed admin surface but not yet built.
 
 export type AdminMenuStatus = 'live' | 'soon';
-export type AdminSection = 'platform' | 'fabric' | 'backoffice';
+export type AdminSection = 'platform' | 'fabric' | 'backoffice' | 'docs';
 
 export interface AdminMenuItem {
   id: string;
@@ -21,6 +21,7 @@ export const ADMIN_SECTIONS: Record<AdminSection, string> = {
   platform: 'Platform',
   fabric: 'Data Fabric',
   backoffice: 'Back-office',
+  docs: 'Documentation',
 };
 
 export const ADMIN_MENU: AdminMenuItem[] = [
@@ -106,6 +107,15 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     icon: 'M3 5h7v14H3zM14 5h7v9h-7zM14 17h7v2h-7z',
   },
   {
+    id: 'fabric-entities',
+    label: 'Entity Model',
+    href: '/admin/fabric/entities',
+    section: 'fabric',
+    status: 'live',
+    sequence: 5,
+    icon: 'M12 3l4 4-4 4-4-4 4-4zM5 13l3 3-3 3-3-3 3-3zM19 13l3 3-3 3-3-3 3-3zM12 11v6m-4 0H5m11 0h3',
+  },
+  {
     id: 'families',
     label: 'Tenants & Families',
     href: '/admin/families',
@@ -140,5 +150,23 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     status: 'live',
     sequence: 7,
     icon: 'M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z',
+  },
+  {
+    id: 'docs-overview',
+    label: 'Overview',
+    href: '/admin/docs',
+    section: 'docs',
+    status: 'live',
+    sequence: 1,
+    icon: 'M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5A2.5 2.5 0 006.5 22H20V2H6.5A2.5 2.5 0 004 4.5v15z',
+  },
+  {
+    id: 'docs-architecture',
+    label: 'Architecture',
+    href: '/admin/docs/architecture',
+    section: 'docs',
+    status: 'live',
+    sequence: 2,
+    icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 11h.01M15 11h.01',
   },
 ];

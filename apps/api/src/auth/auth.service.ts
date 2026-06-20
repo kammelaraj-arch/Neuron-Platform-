@@ -1,6 +1,6 @@
 import { Injectable, ConflictException, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { createAccount } from '@anvaya/domain';
 import type { RegionCode, EnvelopeEnvelope } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
@@ -35,8 +35,10 @@ export class AuthService {
 
   async signup(input: SignupInput): Promise<Principal> {
     const region = input.region;
+    // Identity lives in the Common DB (global login); personal data in the country cell.
+    const common = this.router.common();
     const db = this.router.db(region);
-    const existing = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.username, input.email));
+    const existing = await common.select({ id: s.users.id }).from(s.users).where(eq(s.users.username, input.email));
     if (existing.length) throw new ConflictException('An account with this email already exists');
 
     const now = Date.now();
@@ -50,13 +52,14 @@ export class AuthService {
     const secret = input.password ?? `nologin_${rid()}${rid()}`;
     const passwordHash = await bcrypt.hash(secret, 10);
 
+    // Personal rows → the home-country cell (residency).
     await db.insert(s.organisations).values({ id: acct.organisation.id, name: acct.organisation.name, homeRegion: region, status: 'active', createdAt: now, updatedAt: now });
     await db.insert(s.circles).values({ circleId: acct.circle.circleId, organisationId: acct.organisation.id, circleType: 'family', region, createdAt: now });
     await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, displayName: input.displayName, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, createdAt: now, updatedAt: now });
     await db.insert(s.memberships).values({ id: `m_${rid()}`, personId: acct.ownerPersonId, circleId: acct.circle.circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now });
-    await db.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, username: input.email, email: input.email, passwordHash, displayName: input.displayName, region, mustChangePassword: input.password === undefined, createdAt: now });
-    // Register this as the login's default account (the switcher lists user_accounts).
-    await db.insert(s.userAccounts).values({ userId: acct.user.id, circleId: acct.circle.circleId, organisationId: acct.organisation.id, personId: acct.ownerPersonId, region, label: orgName, isDefault: true, createdAt: now });
+    // Identity + routing → the Common DB (global control plane).
+    await common.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, username: input.email, email: input.email, passwordHash, displayName: input.displayName, region, mustChangePassword: input.password === undefined, createdAt: now });
+    await common.insert(s.userAccounts).values({ userId: acct.user.id, circleId: acct.circle.circleId, organisationId: acct.organisation.id, personId: acct.ownerPersonId, region, label: orgName, isDefault: true, createdAt: now });
 
     // Mirror to the knowledge graph — best-effort. Postgres is the source of truth, so a
     // Neo4j hiccup (e.g. still starting up) must never fail a registration.
@@ -70,34 +73,33 @@ export class AuthService {
     return { userId: acct.user.id, region };
   }
 
-  /** Locate the user across configured region cells (control-plane lookup) and verify. */
+  /** Single global identity lookup in the Common DB (login works for any country account). */
   async login(email: string, password: string): Promise<Principal> {
-    for (const region of this.router.regions()) {
-      const rows = await this.router.db(region).select().from(s.users).where(eq(s.users.username, email));
-      const user = rows[0];
-      if (user && (await bcrypt.compare(password, user.passwordHash))) {
-        await this.router.db(region).update(s.users).set({ lastLogin: Date.now() }).where(eq(s.users.id, user.id));
-        return { userId: user.id, region };
-      }
+    const common = this.router.common();
+    const user = (await common.select().from(s.users).where(eq(s.users.username, email)))[0];
+    if (user && (await bcrypt.compare(password, user.passwordHash))) {
+      await common.update(s.users).set({ lastLogin: Date.now() }).where(eq(s.users.id, user.id));
+      return { userId: user.id, region: user.region as RegionCode };
     }
     throw new UnauthorizedException('Invalid email or password');
   }
 
-  /** Shared-DB handle for control-plane lookups (user_accounts span regions in one cell). */
-  private anyDb() {
-    return this.router.db(this.router.defaultRegion);
+  /** Control-plane (Common DB) handle: global identity + account→country routing. */
+  private common() {
+    return this.router.common();
   }
 
   /** Backfill a default account row for logins created before multi-account existed. */
   private async ensureDefaultAccount(userId: string): Promise<void> {
-    const db = this.anyDb();
-    const existing = await db.select().from(s.userAccounts).where(eq(s.userAccounts.userId, userId));
+    const common = this.common();
+    const existing = await common.select().from(s.userAccounts).where(eq(s.userAccounts.userId, userId));
     if (existing.length) return;
-    const user = (await db.select().from(s.users).where(eq(s.users.id, userId)))[0];
+    const user = (await common.select().from(s.users).where(eq(s.users.id, userId)))[0];
     if (!user?.personId) return;
-    const ms = (await db.select({ circleId: s.memberships.circleId }).from(s.memberships).where(eq(s.memberships.personId, user.personId)))[0];
+    // Memberships live in the user's home-country cell.
+    const ms = (await this.router.db(user.region as RegionCode).select({ circleId: s.memberships.circleId }).from(s.memberships).where(eq(s.memberships.personId, user.personId)))[0];
     if (!ms) return;
-    await db.insert(s.userAccounts).values({
+    await common.insert(s.userAccounts).values({
       userId, circleId: ms.circleId, organisationId: user.organisationId, personId: user.personId,
       region: user.region as RegionCode, label: user.displayName ?? 'My family', isDefault: true, createdAt: Date.now(),
     }).onConflictDoNothing();
@@ -106,7 +108,7 @@ export class AuthService {
   /** Resolve the caller's ACTIVE account (by session circleId, else their default). */
   async activeAccount(p: Principal): Promise<{ circleId: string; personId: string; region: RegionCode; organisationId: string }> {
     await this.ensureDefaultAccount(p.userId);
-    const db = this.anyDb();
+    const db = this.common();
     const rows = await db.select().from(s.userAccounts).where(eq(s.userAccounts.userId, p.userId));
     if (!rows.length) throw new UnauthorizedException();
     const row = (p.circleId && rows.find((r) => r.circleId === p.circleId)) || rows.find((r) => r.isDefault) || rows[0]!;
@@ -116,99 +118,130 @@ export class AuthService {
   /** All accounts this login can switch between. */
   async accounts(p: Principal): Promise<AccountSummary[]> {
     await this.ensureDefaultAccount(p.userId);
-    const rows = await this.anyDb().select().from(s.userAccounts).where(eq(s.userAccounts.userId, p.userId));
+    const rows = await this.common().select().from(s.userAccounts).where(eq(s.userAccounts.userId, p.userId));
     return rows.map((r) => ({ circleId: r.circleId, region: r.region as RegionCode, label: r.label, isDefault: r.isDefault }));
   }
 
-  /** Create an additional account in another country, owned by the same login. */
+  /** Create an additional account in another country, owned by the same login. Personal rows
+   *  go to that country's cell; the routing row goes to the Common DB. */
   async addAccount(p: Principal, region: RegionCode, label: string): Promise<Principal> {
     if (!REGIONS.includes(region)) throw new BadRequestException('Unknown region');
-    const db = this.anyDb();
-    const user = (await db.select().from(s.users).where(eq(s.users.id, p.userId)))[0];
+    const common = this.common();
+    const user = (await common.select().from(s.users).where(eq(s.users.id, p.userId)))[0];
     if (!user) throw new UnauthorizedException();
+    const cell = this.router.db(region); // the NEW country's cell
     const now = Date.now();
     const orgId = `org_${rid()}`;
     const circleId = `c_${rid()}`;
     const personId = `p_${rid()}`;
-    await db.insert(s.organisations).values({ id: orgId, name: label, homeRegion: region, status: 'active', createdAt: now, updatedAt: now });
-    await db.insert(s.circles).values({ circleId, organisationId: orgId, circleType: 'family', region, createdAt: now });
-    await db.insert(s.persons).values({ id: personId, circleId, region, displayName: user.displayName, attributes: { email: user.email }, createdAt: now, updatedAt: now });
-    await db.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now });
-    await db.insert(s.userAccounts).values({ userId: p.userId, circleId, organisationId: orgId, personId, region, label, isDefault: false, createdAt: now });
+    await cell.insert(s.organisations).values({ id: orgId, name: label, homeRegion: region, status: 'active', createdAt: now, updatedAt: now });
+    await cell.insert(s.circles).values({ circleId, organisationId: orgId, circleType: 'family', region, createdAt: now });
+    await cell.insert(s.persons).values({ id: personId, circleId, region, displayName: user.displayName, attributes: { email: user.email }, createdAt: now, updatedAt: now });
+    await cell.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now });
+    await common.insert(s.userAccounts).values({ userId: p.userId, circleId, organisationId: orgId, personId, region, label, isDefault: false, createdAt: now });
+    // Mirror the new account's owner into the country's knowledge graph (best-effort).
+    try {
+      await new GraphRepo(this.router.graph(region)).upsertPerson({ id: personId, circleId, name: user.displayName ?? user.email });
+    } catch (err) {
+      console.warn(`graph mirror skipped for ${personId}:`, err instanceof Error ? err.message : err);
+    }
     return { userId: p.userId, region, circleId };
   }
 
   /** Switch the active account; returns the principal to re-issue the session cookie. */
   async switchAccount(p: Principal, circleId: string): Promise<Principal> {
-    const rows = await this.anyDb().select().from(s.userAccounts).where(eq(s.userAccounts.userId, p.userId));
+    const rows = await this.common().select().from(s.userAccounts).where(eq(s.userAccounts.userId, p.userId));
     const row = rows.find((r) => r.circleId === circleId);
     if (!row) throw new BadRequestException('Not one of your accounts');
     return { userId: p.userId, region: row.region as RegionCode, circleId: row.circleId };
   }
 
   async me(p: Principal): Promise<{ id: string; email: string; displayName: string | null; region: RegionCode; circleId: string | null; personId: string | null }> {
-    const user = (await this.anyDb().select().from(s.users).where(eq(s.users.id, p.userId)))[0];
+    const user = (await this.common().select().from(s.users).where(eq(s.users.id, p.userId)))[0];
     if (!user) throw new UnauthorizedException();
     const acct = await this.activeAccount(p);
     return { id: user.id, email: user.email, displayName: user.displayName, region: acct.region, circleId: acct.circleId, personId: acct.personId };
   }
 
   /**
-   * Change the account's home region (country). Retags every personal row for the
-   * caller's circle AND RE-SEALS encrypted record data/files under the new region's AAD
-   * (the ciphertext is bound to its region, so a plain retag would make it un-decryptable).
-   * Single shared DB today, so reads work before/after; returns the new principal so the
-   * caller can re-issue the session cookie.
+   * Move the caller's ACTIVE account to another country — a real CROSS-CELL move: every
+   * personal row (org, circle, persons, memberships, connections, records, files) is copied
+   * from the old country cell to the new one and deleted from the old, with encrypted records
+   * RE-SEALED under the new region's KEK/AAD; the routing row (user_accounts) + the user's
+   * region pointer are updated in the Common DB. Returns the new principal so the caller can
+   * re-issue the session cookie. (The account switcher is the preferred path; this exists for
+   * the Settings "change country" action.)
    */
   async changeRegion(p: Principal, region: RegionCode): Promise<Principal> {
     if (!REGIONS.includes(region)) throw new BadRequestException('Unknown region');
-    const db = this.router.db(p.region);
-    const user = (await db.select().from(s.users).where(eq(s.users.id, p.userId)))[0];
-    if (!user?.personId) throw new UnauthorizedException();
-    const ms = (await db.select({ circleId: s.memberships.circleId }).from(s.memberships).where(eq(s.memberships.personId, user.personId)))[0];
-    if (!ms) throw new BadRequestException('No circle for this account');
-    const circleId = ms.circleId;
-    if (region === p.region) return p;
+    const acct = await this.activeAccount(p);
+    const from = acct.region;
+    const circleId = acct.circleId;
+    if (region === from) return { userId: p.userId, region, circleId };
+    const src = this.router.db(from);
+    const dst = this.router.db(region);
+    const common = this.common();
 
-    // Re-seal encrypted records + files for this circle under the new region's AAD.
-    const recs = await db.select().from(s.records).where(eq(s.records.circleId, circleId));
-    for (const r of recs) {
+    // organisations
+    for (const o of await src.select().from(s.organisations).where(eq(s.organisations.id, acct.organisationId))) {
+      await dst.insert(s.organisations).values({ ...o, homeRegion: region }).onConflictDoNothing();
+      await src.delete(s.organisations).where(eq(s.organisations.id, o.id));
+    }
+    // circles
+    for (const c of await src.select().from(s.circles).where(eq(s.circles.circleId, circleId))) {
+      await dst.insert(s.circles).values({ ...c, region }).onConflictDoNothing();
+      await src.delete(s.circles).where(eq(s.circles.circleId, c.circleId));
+    }
+    // persons
+    for (const pr of await src.select().from(s.persons).where(eq(s.persons.circleId, circleId))) {
+      await dst.insert(s.persons).values({ ...pr, region }).onConflictDoNothing();
+      await src.delete(s.persons).where(eq(s.persons.id, pr.id));
+    }
+    // memberships
+    for (const m of await src.select().from(s.memberships).where(eq(s.memberships.circleId, circleId))) {
+      await dst.insert(s.memberships).values({ ...m }).onConflictDoNothing();
+      await src.delete(s.memberships).where(eq(s.memberships.id, m.id));
+    }
+    // connections
+    for (const c of await src.select().from(s.connections).where(eq(s.connections.circleId, circleId))) {
+      await dst.insert(s.connections).values({ ...c, region }).onConflictDoNothing();
+      await src.delete(s.connections).where(eq(s.connections.id, c.id));
+    }
+    // records — re-seal data under the new region's KEK/AAD
+    for (const r of await src.select().from(s.records).where(eq(s.records.circleId, circleId))) {
+      let data = r.data;
       const d = r.data as { __sealed?: EnvelopeEnvelope } | null;
       if (d && d.__sealed) {
         try {
           const plain = this.crypto.openJson<Record<string, unknown>>(d.__sealed, `record:${r.id}:${r.region}`);
-          const resealed = { __sealed: this.crypto.sealJson(plain, region, `record:${r.id}:${region}`) };
-          await db.update(s.records).set({ data: resealed, region }).where(eq(s.records.id, r.id));
-          continue;
-        } catch {
-          /* leave data as-is if it can't be opened */
-        }
+          data = { __sealed: this.crypto.sealJson(plain, region, `record:${r.id}:${region}`) };
+        } catch { /* keep as-is if it can't be opened */ }
       }
-      await db.update(s.records).set({ region }).where(eq(s.records.id, r.id));
+      await dst.insert(s.records).values({ ...r, data, region }).onConflictDoNothing();
+      await src.delete(s.records).where(eq(s.records.id, r.id));
     }
-    const files = await db.select().from(s.recordFiles).where(eq(s.recordFiles.circleId, circleId));
-    for (const f of files) {
+    // record files — re-seal bytes under the new region
+    for (const f of await src.select().from(s.recordFiles).where(eq(s.recordFiles.circleId, circleId))) {
+      let dataBase64 = f.dataBase64;
       try {
         const env = JSON.parse(f.dataBase64) as EnvelopeEnvelope;
         if (env && (env as { key?: unknown }).key) {
           const bytes = this.crypto.openText(env, `file:${f.id}:${f.region}`);
-          const resealed = JSON.stringify(this.crypto.sealText(bytes, region, `file:${f.id}:${region}`));
-          await db.update(s.recordFiles).set({ dataBase64: resealed, region }).where(eq(s.recordFiles.id, f.id));
-          continue;
+          dataBase64 = JSON.stringify(this.crypto.sealText(bytes, region, `file:${f.id}:${region}`));
         }
-      } catch {
-        /* legacy plaintext — just retag */
-      }
-      await db.update(s.recordFiles).set({ region }).where(eq(s.recordFiles.id, f.id));
+      } catch { /* legacy plaintext — copy as-is */ }
+      await dst.insert(s.recordFiles).values({ ...f, dataBase64, region }).onConflictDoNothing();
+      await src.delete(s.recordFiles).where(eq(s.recordFiles.id, f.id));
     }
 
-    // Retag the rest of the personal rows for the circle.
-    await db.update(s.users).set({ region }).where(eq(s.users.id, user.id));
-    await db.update(s.persons).set({ region }).where(eq(s.persons.circleId, circleId));
-    await db.update(s.circles).set({ region }).where(eq(s.circles.circleId, circleId));
-    await db.update(s.organisations).set({ homeRegion: region }).where(eq(s.organisations.id, user.organisationId));
-    await db.update(s.connections).set({ region }).where(eq(s.connections.circleId, circleId));
+    // Control-plane routing (Common DB): retag this account; move the user's pointer if it's
+    // their primary person.
+    await common.update(s.userAccounts).set({ region }).where(and(eq(s.userAccounts.userId, p.userId), eq(s.userAccounts.circleId, circleId)));
+    const user = (await common.select().from(s.users).where(eq(s.users.id, p.userId)))[0];
+    if (user?.personId === acct.personId) {
+      await common.update(s.users).set({ region }).where(eq(s.users.id, user.id));
+    }
 
-    return { userId: user.id, region };
+    return { userId: p.userId, region, circleId };
   }
 }

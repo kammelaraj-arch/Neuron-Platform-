@@ -5,6 +5,7 @@ import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { CircleAccess } from '../access/circle-access';
 import { EncryptionService } from '../crypto/encryption.service';
+import { GraphRepo } from '../graph/graph-repo';
 import type { Principal } from '../auth/auth.service';
 import type { EnvelopeEnvelope } from '@anvaya/contracts';
 import * as s from '../db/schema';
@@ -128,6 +129,15 @@ export class RecordsController {
       data: sealed, status: 'current', version, supersedesId: body.supersedesId ?? null,
       validFrom: now, validTo: null, createdBy: p.userId, createdAt: now, updatedAt: now,
     });
+    // Mirror into the country knowledge graph (best-effort): a Document node + HOLDS edge.
+    // Non-sensitive metadata only — the sealed field data never leaves Postgres.
+    try {
+      await new GraphRepo(this.router.graph(p.region)).upsertRecord({
+        id, circleId, personId: body.personId ?? null, entity: entityId, type: body.type, title: body.title.trim(),
+      });
+    } catch (err) {
+      console.warn(`graph mirror skipped for ${id}:`, err instanceof Error ? err.message : err);
+    }
     return { id, circleId, category: body.category, type: body.type, entityId, country, zone, title: body.title.trim(), data: body.data ?? {}, status: 'current', version, supersedesId: body.supersedesId ?? null, files: [], createdAt: now, updatedAt: now };
   }
 

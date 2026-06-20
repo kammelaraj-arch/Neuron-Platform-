@@ -52,18 +52,33 @@ genkek() { openssl rand -base64 32 2>/dev/null | tr -d '\n' || head -c32 /dev/ur
 SESSION_SECRET="${SESSION_SECRET:-${ANVAYA_SESSION_SECRET:-$(gen)}}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-${ANVAYA_PG_PASSWORD:-$(gen)}}"
 NEO4J_PASSWORD="${NEO4J_PASSWORD:-${ANVAYA_NEO4J_PASSWORD:-$(gen)}}"
-# Master Key Encryption Key (KEK) for envelope encryption at rest — 32 bytes, base64.
-# Generated once and persisted; lives in this env file (chmod 600), NOT in the database.
+# Master Key Encryption Keys (KEK) for envelope encryption at rest — 32 bytes base64 each.
+# A shared fallback (DATA_KEK) plus a PER-COUNTRY key (DATA_KEK_<REGION>) so a key compromise
+# is contained to one cell. Generated once and persisted (chmod 600), NEVER in the database.
 DATA_KEK="${DATA_KEK:-${ANVAYA_DATA_KEK:-$(genkek)}}"
+DATA_KEK_IN="${DATA_KEK_IN:-${ANVAYA_DATA_KEK_IN:-$(genkek)}}"
+DATA_KEK_UK="${DATA_KEK_UK:-${ANVAYA_DATA_KEK_UK:-$(genkek)}}"
+DATA_KEK_US="${DATA_KEK_US:-${ANVAYA_DATA_KEK_US:-$(genkek)}}"
 cat > "$ENVFILE" <<ENV
 ANVAYA_SESSION_SECRET=$SESSION_SECRET
 ANVAYA_PG_PASSWORD=$POSTGRES_PASSWORD
 ANVAYA_NEO4J_PASSWORD=$NEO4J_PASSWORD
 ANVAYA_DATA_KEK=$DATA_KEK
+ANVAYA_DATA_KEK_IN=$DATA_KEK_IN
+ANVAYA_DATA_KEK_UK=$DATA_KEK_UK
+ANVAYA_DATA_KEK_US=$DATA_KEK_US
 ENV
 chmod 600 "$ENVFILE"
 
-PG_URL="postgres://anvaya:${POSTGRES_PASSWORD}@${PG_CTR}:5432/anvaya"
+# Connection strings: a legacy single DB (existing data), the Common (control-plane) DB, and
+# one DB per country — all in the one Postgres cluster (4 databases). Splitting a cell onto
+# its own host later is just a connection-string change.
+PG_BASE="postgres://anvaya:${POSTGRES_PASSWORD}@${PG_CTR}:5432"
+LEGACY_URL="${PG_BASE}/anvaya"
+COMMON_URL="${PG_BASE}/anvaya_common"
+DB_URL_IN="${PG_BASE}/anvaya_in"
+DB_URL_UK="${PG_BASE}/anvaya_uk"
+DB_URL_US="${PG_BASE}/anvaya_us"
 NEO_URI="bolt://${NEO_CTR}:7687"
 
 echo "==> Postgres ($PG_CTR)"
@@ -81,6 +96,13 @@ for i in $(seq 1 30); do
   sleep 2
 done
 
+echo "==> Ensure per-country + Common databases exist (4 DBs in the one cluster)"
+for db in anvaya_common anvaya_in anvaya_uk anvaya_us; do
+  if ! docker exec "$PG_CTR" psql -U anvaya -tAc "SELECT 1 FROM pg_database WHERE datname='${db}'" 2>/dev/null | grep -q 1; then
+    docker exec "$PG_CTR" psql -U anvaya -c "CREATE DATABASE ${db}" >/dev/null && echo "    created ${db}"
+  fi
+done
+
 echo "==> Neo4j ($NEO_CTR) — heap capped for the shared box"
 if ! docker ps --format '{{.Names}}' | grep -qx "$NEO_CTR"; then
   docker rm -f "$NEO_CTR" >/dev/null 2>&1 || true
@@ -94,19 +116,30 @@ if ! docker ps --format '{{.Names}}' | grep -qx "$NEO_CTR"; then
     "$NEO4J_IMAGE"
 fi
 
-echo "==> Run DB migrations (one-shot)"
+echo "==> Run DB migrations — Common schema + each country cell"
 docker run --rm --network "$NET" -v "$API_DIR":/app -w /app \
-  -e DATABASE_URL="$PG_URL" -e DEFAULT_REGION=IN \
+  -e COMMON_DATABASE_URL="$COMMON_URL" \
+  -e DATABASE_URL_IN="$DB_URL_IN" -e DATABASE_URL_UK="$DB_URL_UK" -e DATABASE_URL_US="$DB_URL_US" \
+  -e DATABASE_URL="$LEGACY_URL" -e DEFAULT_REGION=IN \
   "$NODE_IMAGE" node dist/db/migrate.js || { echo "ERROR: migration failed"; exit 1; }
+
+echo "==> Split legacy single-DB data into the cells (idempotent, non-destructive)"
+docker run --rm --network "$NET" -v "$API_DIR":/app -w /app \
+  -e LEGACY_DATABASE_URL="$LEGACY_URL" -e COMMON_DATABASE_URL="$COMMON_URL" \
+  -e DATABASE_URL_IN="$DB_URL_IN" -e DATABASE_URL_UK="$DB_URL_UK" -e DATABASE_URL_US="$DB_URL_US" \
+  "$NODE_IMAGE" node dist/db/split.js || { echo "WARN: data split reported an issue (legacy DB untouched)"; }
 
 echo "==> API ($API_CTR)"
 docker rm -f "$API_CTR" >/dev/null 2>&1 || true
 docker run -d --name "$API_CTR" --restart unless-stopped --network "$NET" \
   -v "$API_DIR":/app -w /app \
   -e NODE_ENV=production -e PORT="$PORT" \
-  -e DATABASE_URL="$PG_URL" -e DEFAULT_REGION=IN \
+  -e COMMON_DATABASE_URL="$COMMON_URL" \
+  -e DATABASE_URL_IN="$DB_URL_IN" -e DATABASE_URL_UK="$DB_URL_UK" -e DATABASE_URL_US="$DB_URL_US" \
+  -e DATABASE_URL="$LEGACY_URL" -e DEFAULT_REGION=IN \
   -e NEO4J_URI="$NEO_URI" -e NEO4J_USER=neo4j -e NEO4J_PASSWORD="$NEO4J_PASSWORD" \
-  -e SESSION_SECRET="$SESSION_SECRET" -e DATA_KEK="$DATA_KEK" \
+  -e SESSION_SECRET="$SESSION_SECRET" \
+  -e DATA_KEK="$DATA_KEK" -e DATA_KEK_IN="$DATA_KEK_IN" -e DATA_KEK_UK="$DATA_KEK_UK" -e DATA_KEK_US="$DATA_KEK_US" \
   "$NODE_IMAGE" node dist/main.js
 
 echo "==> Wait for $API_CTR health (from inside Shital's nginx, by name)"

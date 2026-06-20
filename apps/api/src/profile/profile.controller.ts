@@ -21,7 +21,8 @@ export class ProfileController {
   @Get('me')
   async me(@CurrentUser() p: Principal) {
     const db = this.router.db(p.region);
-    const user = (await db.select().from(s.users).where(eq(s.users.id, p.userId)))[0];
+    // Identity is in the Common DB; the person row lives in the country cell.
+    const user = (await this.router.common().select().from(s.users).where(eq(s.users.id, p.userId)))[0];
     if (!user) throw new NotFoundException();
     const person = user.personId ? (await db.select().from(s.persons).where(eq(s.persons.id, user.personId)))[0] : undefined;
     const circleId = person?.circleId ?? null;

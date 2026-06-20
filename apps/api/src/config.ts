@@ -18,6 +18,13 @@ export interface AppConfig {
   regions: RegionDbConfig[];
   /** Default home region for new tenants when not specified. */
   defaultRegion: RegionCode;
+  /**
+   * Control-plane (Common) DB — global identity (users) + account→country routing
+   * (user_accounts), owned by Anvaya One Fabric. Distinct from the per-country cells.
+   * Falls back to DATABASE_URL so a single-DB deployment keeps working until the Common
+   * DB is provisioned.
+   */
+  commonUrl: string | null;
 }
 
 function regionFromEnv(region: RegionCode): RegionDbConfig | null {
@@ -47,5 +54,6 @@ export function loadConfig(): AppConfig {
     sessionSecret: process.env.SESSION_SECRET ?? 'dev-insecure-session-secret-change-me',
     regions,
     defaultRegion,
+    commonUrl: process.env.COMMON_DATABASE_URL ?? process.env.DATABASE_URL ?? null,
   };
 }

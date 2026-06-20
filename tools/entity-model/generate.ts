@@ -25,7 +25,7 @@ const byId = new Map<string, Row>();
 for (const region of REGIONS) {
   for (const e of infoLibraryEntities(region)) {
     if (byId.has(e.id)) continue;
-    byId.set(e.id, { entity: e, fields: infoLibraryFields(e.name, region), region });
+    byId.set(e.id, { entity: e, fields: infoLibraryFields(e.id, region), region });
   }
 }
 const rows = [...byId.values()].sort((a, b) =>
@@ -73,8 +73,12 @@ const mermaid = `erDiagram
   }`;
 
 const entitySections = rows.map((r) => {
-  const tagged = isJurisdictionalType(r.entity.name);
-  const head = `<h3>${esc(r.entity.displayName)} <span class="eid">${esc(r.entity.id)}</span>${tagged ? '<span class="jbadge">per-country entity</span>' : ''}</h3>
+  const isCountry = Boolean(r.entity.parentId);
+  const isBase = isJurisdictionalType(r.entity.name) && !isCountry;
+  const badge = isCountry
+    ? `<span class="jbadge">inherits ${esc(r.entity.parentId ?? '')}</span>`
+    : isBase ? '<span class="jbadge">base entity</span>' : '';
+  const head = `<h3>${esc(r.entity.displayName)} <span class="eid">${esc(r.entity.id)}</span>${badge}</h3>
     <div class="meta">${esc(CATEGORY[r.entity.name] ?? '—')} · ${r.fields.length} fields · default ${esc(r.entity.defaultClassification.securityLevel)}</div>`;
   const fieldRows = r.fields.map((f) => `<tr>
       <td><b>${esc(f.displayName)}</b><br><span class="fname">${esc(f.name)}</span></td>
@@ -89,7 +93,7 @@ const entitySections = rows.map((r) => {
 }).join('\n');
 
 const catalogIndex = rows.map((r) =>
-  `<tr><td><b>${esc(r.entity.displayName)}</b></td><td>${esc(CATEGORY[r.entity.name] ?? '—')}</td><td><code>${esc(r.entity.id)}</code></td><td style="text-align:right">${r.fields.length}</td><td>${isJurisdictionalType(r.entity.name) ? 'yes' : '—'}</td></tr>`,
+  `<tr><td><b>${esc(r.entity.displayName)}</b></td><td>${esc(CATEGORY[r.entity.name] ?? '—')}</td><td><code>${esc(r.entity.id)}</code></td><td style="text-align:right">${r.fields.length}</td><td>${r.entity.parentId ? `inherits ${esc(r.entity.parentId)}` : (isJurisdictionalType(r.entity.name) ? 'base' : '—')}</td></tr>`,
 ).join('');
 
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -124,7 +128,7 @@ Generated from the live catalog — ${rows.length} entities.</p>
 <div class="card"><pre class="mermaid">${mermaid}</pre></div>
 
 <h2>Entity catalog (${rows.length})</h2>
-<div class="card"><table><thead><tr><th>Entity</th><th>Category</th><th>Catalog id</th><th style="text-align:right">Fields</th><th>Per-country</th></tr></thead>
+<div class="card"><table><thead><tr><th>Entity</th><th>Category</th><th>Catalog id</th><th style="text-align:right">Fields</th><th>Inheritance</th></tr></thead>
 <tbody>${catalogIndex}</tbody></table></div>
 
 <h2>Entities &amp; fields</h2>

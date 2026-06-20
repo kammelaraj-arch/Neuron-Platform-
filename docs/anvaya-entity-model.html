@@ -24,7 +24,7 @@
 jurisdiction-aware <b>fields</b>. Documents whose official form differs by country (passport,
 driving licence, vehicle registration, bank account, certificates, MOT/PUC, birth certificate,
 visa) are catalogued as a <b>separate entity per country</b>. Uniform documents share one entity.
-Generated from the live catalog — 67 entities.</p>
+Generated from the live catalog — 75 entities.</p>
 
 <h2>Relationships</h2>
 <div class="card"><pre class="mermaid">erDiagram
@@ -66,13 +66,13 @@ Generated from the live catalog — 67 entities.</p>
     string jurisdiction
   }</pre></div>
 
-<h2>Entity catalog (67)</h2>
-<div class="card"><table><thead><tr><th>Entity</th><th>Category</th><th>Catalog id</th><th style="text-align:right">Fields</th><th>Per-country</th></tr></thead>
-<tbody><tr><td><b>Certificates &amp; degrees (IN)</b></td><td>Education &amp; work</td><td><code>e_certificates_in</code></td><td style="text-align:right">9</td><td>yes</td></tr><tr><td><b>Certificates &amp; degrees (UK)</b></td><td>Education &amp; work</td><td><code>e_certificates_uk</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Certificates &amp; degrees (US)</b></td><td>Education &amp; work</td><td><code>e_certificates_us</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Employment &amp; contracts</b></td><td>Education &amp; work</td><td><code>e_employment</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>School / college enrolments</b></td><td>Education &amp; work</td><td><code>e_enrolments</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Bank accounts (IN)</b></td><td>Finance &amp; banking</td><td><code>e_bank_accounts_in</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Bank accounts (UK)</b></td><td>Finance &amp; banking</td><td><code>e_bank_accounts_uk</code></td><td style="text-align:right">7</td><td>yes</td></tr><tr><td><b>Bank accounts (US)</b></td><td>Finance &amp; banking</td><td><code>e_bank_accounts_us</code></td><td style="text-align:right">6</td><td>yes</td></tr><tr><td><b>Cards</b></td><td>Finance &amp; banking</td><td><code>e_credit_cards</code></td><td style="text-align:right">10</td><td>—</td></tr><tr><td><b>Crypto &amp; digital assets</b></td><td>Finance &amp; banking</td><td><code>e_crypto</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Investments</b></td><td>Finance &amp; banking</td><td><code>e_investments</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Loans</b></td><td>Finance &amp; banking</td><td><code>e_loans</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Pensions</b></td><td>Finance &amp; banking</td><td><code>e_pensions</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Tax returns</b></td><td>Finance &amp; banking</td><td><code>e_tax</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>GP &amp; dental</b></td><td>Health</td><td><code>e_gp_dental</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Medical records</b></td><td>Health</td><td><code>e_medical_records</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Prescriptions</b></td><td>Health</td><td><code>e_prescriptions</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Vaccinations</b></td><td>Health</td><td><code>e_vaccinations</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Aadhaar</b></td><td>Identity &amp; personal</td><td><code>e_aadhaar</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Birth certificate (IN)</b></td><td>Identity &amp; personal</td><td><code>e_birth_certificate_in</code></td><td style="text-align:right">11</td><td>yes</td></tr><tr><td><b>Birth certificate (UK)</b></td><td>Identity &amp; personal</td><td><code>e_birth_certificate_uk</code></td><td style="text-align:right">16</td><td>yes</td></tr><tr><td><b>Birth certificate (US)</b></td><td>Identity &amp; personal</td><td><code>e_birth_certificate_us</code></td><td style="text-align:right">13</td><td>yes</td></tr><tr><td><b>Driving licence (IN)</b></td><td>Identity &amp; personal</td><td><code>e_driving_licence_in</code></td><td style="text-align:right">12</td><td>yes</td></tr><tr><td><b>Driving licence (UK)</b></td><td>Identity &amp; personal</td><td><code>e_driving_licence_uk</code></td><td style="text-align:right">12</td><td>yes</td></tr><tr><td><b>Driving licence (US)</b></td><td>Identity &amp; personal</td><td><code>e_driving_licence_us</code></td><td style="text-align:right">15</td><td>yes</td></tr><tr><td><b>Marriage certificate</b></td><td>Identity &amp; personal</td><td><code>e_marriage_certificate</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>National Insurance</b></td><td>Identity &amp; personal</td><td><code>e_ni_number</code></td><td style="text-align:right">2</td><td>—</td></tr><tr><td><b>OCI card</b></td><td>Identity &amp; personal</td><td><code>e_oci</code></td><td style="text-align:right">11</td><td>—</td></tr><tr><td><b>PAN card</b></td><td>Identity &amp; personal</td><td><code>e_pan</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Passport (IN)</b></td><td>Identity &amp; personal</td><td><code>e_passport_in</code></td><td style="text-align:right">18</td><td>yes</td></tr><tr><td><b>Passport (UK)</b></td><td>Identity &amp; personal</td><td><code>e_passport_uk</code></td><td style="text-align:right">13</td><td>yes</td></tr><tr><td><b>Passport (US)</b></td><td>Identity &amp; personal</td><td><code>e_passport_us</code></td><td style="text-align:right">14</td><td>yes</td></tr><tr><td><b>Social Security</b></td><td>Identity &amp; personal</td><td><code>e_ssn</code></td><td style="text-align:right">2</td><td>—</td></tr><tr><td><b>Visa &amp; immigration (IN)</b></td><td>Identity &amp; personal</td><td><code>e_visa_immigration_in</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Visa &amp; immigration (UK)</b></td><td>Identity &amp; personal</td><td><code>e_visa_immigration_uk</code></td><td style="text-align:right">11</td><td>yes</td></tr><tr><td><b>Visa &amp; immigration (US)</b></td><td>Identity &amp; personal</td><td><code>e_visa_immigration_us</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Voter ID (EPIC)</b></td><td>Identity &amp; personal</td><td><code>e_voter_id</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Health / medical</b></td><td>Insurance</td><td><code>e_health_insurance</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Home &amp; contents</b></td><td>Insurance</td><td><code>e_home_insurance</code></td><td style="text-align:right">5</td><td>—</td></tr><tr><td><b>Life</b></td><td>Insurance</td><td><code>e_life_insurance</code></td><td style="text-align:right">5</td><td>—</td></tr><tr><td><b>Travel</b></td><td>Insurance</td><td><code>e_travel_insurance</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Vehicle / motor</b></td><td>Insurance</td><td><code>e_motor_insurance</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Nominations &amp; beneficiaries</b></td><td>Legal &amp; estate</td><td><code>e_nominations</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Power of attorney</b></td><td>Legal &amp; estate</td><td><code>e_power_of_attorney</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Trusts</b></td><td>Legal &amp; estate</td><td><code>e_trusts</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Will</b></td><td>Legal &amp; estate</td><td><code>e_will</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Council tax / property tax</b></td><td>Property &amp; home</td><td><code>e_property_tax</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Home improvements &amp; warranties</b></td><td>Property &amp; home</td><td><code>e_home_improvements</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Mortgage</b></td><td>Property &amp; home</td><td><code>e_mortgage</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Tenancy / rental agreement</b></td><td>Property &amp; home</td><td><code>e_tenancy</code></td><td style="text-align:right">6</td><td>—</td></tr><tr><td><b>Title deeds / ownership</b></td><td>Property &amp; home</td><td><code>e_title_deeds</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Clubs &amp; associations</b></td><td>Subscriptions &amp; memberships</td><td><code>e_clubs</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Gym &amp; wellbeing</b></td><td>Subscriptions &amp; memberships</td><td><code>e_gym</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Streaming &amp; media</b></td><td>Subscriptions &amp; memberships</td><td><code>e_streaming</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Broadband / internet</b></td><td>Utilities</td><td><code>e_broadband</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Electricity</b></td><td>Utilities</td><td><code>e_electricity</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Gas</b></td><td>Utilities</td><td><code>e_gas</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Mobile &amp; phone</b></td><td>Utilities</td><td><code>e_mobile</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>TV &amp; streaming</b></td><td>Utilities</td><td><code>e_tv</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Water</b></td><td>Utilities</td><td><code>e_water</code></td><td style="text-align:right">2</td><td>—</td></tr><tr><td><b>Finance / lease</b></td><td>Vehicles</td><td><code>e_vehicle_finance</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>MOT / PUC / inspection (IN)</b></td><td>Vehicles</td><td><code>e_mot_service_in</code></td><td style="text-align:right">7</td><td>yes</td></tr><tr><td><b>MOT / PUC / inspection (UK)</b></td><td>Vehicles</td><td><code>e_mot_service_uk</code></td><td style="text-align:right">7</td><td>yes</td></tr><tr><td><b>MOT / PUC / inspection (US)</b></td><td>Vehicles</td><td><code>e_mot_service_us</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Registration &amp; ownership (IN)</b></td><td>Vehicles</td><td><code>e_registration_in</code></td><td style="text-align:right">22</td><td>yes</td></tr><tr><td><b>Registration &amp; ownership (UK)</b></td><td>Vehicles</td><td><code>e_registration_uk</code></td><td style="text-align:right">15</td><td>yes</td></tr><tr><td><b>Registration &amp; ownership (US)</b></td><td>Vehicles</td><td><code>e_registration_us</code></td><td style="text-align:right">12</td><td>yes</td></tr></tbody></table></div>
+<h2>Entity catalog (75)</h2>
+<div class="card"><table><thead><tr><th>Entity</th><th>Category</th><th>Catalog id</th><th style="text-align:right">Fields</th><th>Inheritance</th></tr></thead>
+<tbody><tr><td><b>Certificates &amp; degrees</b></td><td>Education &amp; work</td><td><code>e_certificates</code></td><td style="text-align:right">2</td><td>base</td></tr><tr><td><b>Certificates &amp; degrees (IN)</b></td><td>Education &amp; work</td><td><code>e_certificates_in</code></td><td style="text-align:right">7</td><td>inherits e_certificates</td></tr><tr><td><b>Certificates &amp; degrees (UK)</b></td><td>Education &amp; work</td><td><code>e_certificates_uk</code></td><td style="text-align:right">6</td><td>inherits e_certificates</td></tr><tr><td><b>Certificates &amp; degrees (US)</b></td><td>Education &amp; work</td><td><code>e_certificates_us</code></td><td style="text-align:right">6</td><td>inherits e_certificates</td></tr><tr><td><b>Employment &amp; contracts</b></td><td>Education &amp; work</td><td><code>e_employment</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>School / college enrolments</b></td><td>Education &amp; work</td><td><code>e_enrolments</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Bank accounts</b></td><td>Finance &amp; banking</td><td><code>e_bank_accounts</code></td><td style="text-align:right">4</td><td>base</td></tr><tr><td><b>Bank accounts (IN)</b></td><td>Finance &amp; banking</td><td><code>e_bank_accounts_in</code></td><td style="text-align:right">4</td><td>inherits e_bank_accounts</td></tr><tr><td><b>Bank accounts (UK)</b></td><td>Finance &amp; banking</td><td><code>e_bank_accounts_uk</code></td><td style="text-align:right">3</td><td>inherits e_bank_accounts</td></tr><tr><td><b>Bank accounts (US)</b></td><td>Finance &amp; banking</td><td><code>e_bank_accounts_us</code></td><td style="text-align:right">2</td><td>inherits e_bank_accounts</td></tr><tr><td><b>Cards</b></td><td>Finance &amp; banking</td><td><code>e_credit_cards</code></td><td style="text-align:right">10</td><td>—</td></tr><tr><td><b>Crypto &amp; digital assets</b></td><td>Finance &amp; banking</td><td><code>e_crypto</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Investments</b></td><td>Finance &amp; banking</td><td><code>e_investments</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Loans</b></td><td>Finance &amp; banking</td><td><code>e_loans</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Pensions</b></td><td>Finance &amp; banking</td><td><code>e_pensions</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Tax returns</b></td><td>Finance &amp; banking</td><td><code>e_tax</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>GP &amp; dental</b></td><td>Health</td><td><code>e_gp_dental</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Medical records</b></td><td>Health</td><td><code>e_medical_records</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Prescriptions</b></td><td>Health</td><td><code>e_prescriptions</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Vaccinations</b></td><td>Health</td><td><code>e_vaccinations</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Aadhaar</b></td><td>Identity &amp; personal</td><td><code>e_aadhaar</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Birth certificate</b></td><td>Identity &amp; personal</td><td><code>e_birth_certificate</code></td><td style="text-align:right">3</td><td>base</td></tr><tr><td><b>Birth certificate (IN)</b></td><td>Identity &amp; personal</td><td><code>e_birth_certificate_in</code></td><td style="text-align:right">8</td><td>inherits e_birth_certificate</td></tr><tr><td><b>Birth certificate (UK)</b></td><td>Identity &amp; personal</td><td><code>e_birth_certificate_uk</code></td><td style="text-align:right">13</td><td>inherits e_birth_certificate</td></tr><tr><td><b>Birth certificate (US)</b></td><td>Identity &amp; personal</td><td><code>e_birth_certificate_us</code></td><td style="text-align:right">10</td><td>inherits e_birth_certificate</td></tr><tr><td><b>Driving licence</b></td><td>Identity &amp; personal</td><td><code>e_driving_licence</code></td><td style="text-align:right">4</td><td>base</td></tr><tr><td><b>Driving licence (IN)</b></td><td>Identity &amp; personal</td><td><code>e_driving_licence_in</code></td><td style="text-align:right">8</td><td>inherits e_driving_licence</td></tr><tr><td><b>Driving licence (UK)</b></td><td>Identity &amp; personal</td><td><code>e_driving_licence_uk</code></td><td style="text-align:right">8</td><td>inherits e_driving_licence</td></tr><tr><td><b>Driving licence (US)</b></td><td>Identity &amp; personal</td><td><code>e_driving_licence_us</code></td><td style="text-align:right">11</td><td>inherits e_driving_licence</td></tr><tr><td><b>Marriage certificate</b></td><td>Identity &amp; personal</td><td><code>e_marriage_certificate</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>National Insurance</b></td><td>Identity &amp; personal</td><td><code>e_ni_number</code></td><td style="text-align:right">2</td><td>—</td></tr><tr><td><b>OCI card</b></td><td>Identity &amp; personal</td><td><code>e_oci</code></td><td style="text-align:right">11</td><td>—</td></tr><tr><td><b>PAN card</b></td><td>Identity &amp; personal</td><td><code>e_pan</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Passport</b></td><td>Identity &amp; personal</td><td><code>e_passport</code></td><td style="text-align:right">12</td><td>base</td></tr><tr><td><b>Passport (IN)</b></td><td>Identity &amp; personal</td><td><code>e_passport_in</code></td><td style="text-align:right">6</td><td>inherits e_passport</td></tr><tr><td><b>Passport (UK)</b></td><td>Identity &amp; personal</td><td><code>e_passport_uk</code></td><td style="text-align:right">1</td><td>inherits e_passport</td></tr><tr><td><b>Passport (US)</b></td><td>Identity &amp; personal</td><td><code>e_passport_us</code></td><td style="text-align:right">2</td><td>inherits e_passport</td></tr><tr><td><b>Social Security</b></td><td>Identity &amp; personal</td><td><code>e_ssn</code></td><td style="text-align:right">2</td><td>—</td></tr><tr><td><b>Visa &amp; immigration</b></td><td>Identity &amp; personal</td><td><code>e_visa_immigration</code></td><td style="text-align:right">2</td><td>base</td></tr><tr><td><b>Visa &amp; immigration (IN)</b></td><td>Identity &amp; personal</td><td><code>e_visa_immigration_in</code></td><td style="text-align:right">6</td><td>inherits e_visa_immigration</td></tr><tr><td><b>Visa &amp; immigration (UK)</b></td><td>Identity &amp; personal</td><td><code>e_visa_immigration_uk</code></td><td style="text-align:right">9</td><td>inherits e_visa_immigration</td></tr><tr><td><b>Visa &amp; immigration (US)</b></td><td>Identity &amp; personal</td><td><code>e_visa_immigration_us</code></td><td style="text-align:right">6</td><td>inherits e_visa_immigration</td></tr><tr><td><b>Voter ID (EPIC)</b></td><td>Identity &amp; personal</td><td><code>e_voter_id</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Health / medical</b></td><td>Insurance</td><td><code>e_health_insurance</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Home &amp; contents</b></td><td>Insurance</td><td><code>e_home_insurance</code></td><td style="text-align:right">5</td><td>—</td></tr><tr><td><b>Life</b></td><td>Insurance</td><td><code>e_life_insurance</code></td><td style="text-align:right">5</td><td>—</td></tr><tr><td><b>Travel</b></td><td>Insurance</td><td><code>e_travel_insurance</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Vehicle / motor</b></td><td>Insurance</td><td><code>e_motor_insurance</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Nominations &amp; beneficiaries</b></td><td>Legal &amp; estate</td><td><code>e_nominations</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Power of attorney</b></td><td>Legal &amp; estate</td><td><code>e_power_of_attorney</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Trusts</b></td><td>Legal &amp; estate</td><td><code>e_trusts</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Will</b></td><td>Legal &amp; estate</td><td><code>e_will</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Council tax / property tax</b></td><td>Property &amp; home</td><td><code>e_property_tax</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Home improvements &amp; warranties</b></td><td>Property &amp; home</td><td><code>e_home_improvements</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Mortgage</b></td><td>Property &amp; home</td><td><code>e_mortgage</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Tenancy / rental agreement</b></td><td>Property &amp; home</td><td><code>e_tenancy</code></td><td style="text-align:right">6</td><td>—</td></tr><tr><td><b>Title deeds / ownership</b></td><td>Property &amp; home</td><td><code>e_title_deeds</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Clubs &amp; associations</b></td><td>Subscriptions &amp; memberships</td><td><code>e_clubs</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Gym &amp; wellbeing</b></td><td>Subscriptions &amp; memberships</td><td><code>e_gym</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Streaming &amp; media</b></td><td>Subscriptions &amp; memberships</td><td><code>e_streaming</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Broadband / internet</b></td><td>Utilities</td><td><code>e_broadband</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Electricity</b></td><td>Utilities</td><td><code>e_electricity</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Gas</b></td><td>Utilities</td><td><code>e_gas</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Mobile &amp; phone</b></td><td>Utilities</td><td><code>e_mobile</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>TV &amp; streaming</b></td><td>Utilities</td><td><code>e_tv</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Water</b></td><td>Utilities</td><td><code>e_water</code></td><td style="text-align:right">2</td><td>—</td></tr><tr><td><b>Finance / lease</b></td><td>Vehicles</td><td><code>e_vehicle_finance</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>MOT / PUC / inspection</b></td><td>Vehicles</td><td><code>e_mot_service</code></td><td style="text-align:right">1</td><td>base</td></tr><tr><td><b>MOT / PUC / inspection (IN)</b></td><td>Vehicles</td><td><code>e_mot_service_in</code></td><td style="text-align:right">6</td><td>inherits e_mot_service</td></tr><tr><td><b>MOT / PUC / inspection (UK)</b></td><td>Vehicles</td><td><code>e_mot_service_uk</code></td><td style="text-align:right">6</td><td>inherits e_mot_service</td></tr><tr><td><b>MOT / PUC / inspection (US)</b></td><td>Vehicles</td><td><code>e_mot_service_us</code></td><td style="text-align:right">7</td><td>inherits e_mot_service</td></tr><tr><td><b>Registration &amp; ownership</b></td><td>Vehicles</td><td><code>e_registration</code></td><td style="text-align:right">1</td><td>base</td></tr><tr><td><b>Registration &amp; ownership (IN)</b></td><td>Vehicles</td><td><code>e_registration_in</code></td><td style="text-align:right">21</td><td>inherits e_registration</td></tr><tr><td><b>Registration &amp; ownership (UK)</b></td><td>Vehicles</td><td><code>e_registration_uk</code></td><td style="text-align:right">14</td><td>inherits e_registration</td></tr><tr><td><b>Registration &amp; ownership (US)</b></td><td>Vehicles</td><td><code>e_registration_us</code></td><td style="text-align:right">11</td><td>inherits e_registration</td></tr></tbody></table></div>
 
 <h2>Entities &amp; fields</h2>
-<section class="entity"><h3>Certificates &amp; degrees (IN) <span class="eid">e_certificates_in</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Education &amp; work · 9 fields · default personal</div>
+<section class="entity"><h3>Certificates &amp; degrees <span class="eid">e_certificates</span><span class="jbadge">base entity</span></h3>
+    <div class="meta">Education &amp; work · 2 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>Qualification (SSC / HSC / B.Tech / …)</b><br><span class="fname">qualification</span></td>
@@ -81,13 +81,17 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr><tr>
-      <td><b>Board / University</b><br><span class="fname">boardUniversity</span></td>
+      <td><b>School / College</b><br><span class="fname">institution</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
-    </tr><tr>
-      <td><b>School / College</b><br><span class="fname">institution</span></td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Certificates &amp; degrees (IN) <span class="eid">e_certificates_in</span><span class="jbadge">inherits e_certificates</span></h3>
+    <div class="meta">Education &amp; work · 7 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Board / University</b><br><span class="fname">boardUniversity</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
@@ -129,23 +133,11 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Certificates &amp; degrees (UK) <span class="eid">e_certificates_uk</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Education &amp; work · 8 fields · default personal</div>
+<section class="entity"><h3>Certificates &amp; degrees (UK) <span class="eid">e_certificates_uk</span><span class="jbadge">inherits e_certificates</span></h3>
+    <div class="meta">Education &amp; work · 6 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
-      <td><b>Qualification (GCSE / A-Level / BSc Hons / …)</b><br><span class="fname">qualification</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
       <td><b>Awarding body (exam board / university)</b><br><span class="fname">awardingBody</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>School / College / University</b><br><span class="fname">institution</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
@@ -181,22 +173,10 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Certificates &amp; degrees (US) <span class="eid">e_certificates_us</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Education &amp; work · 8 fields · default personal</div>
+<section class="entity"><h3>Certificates &amp; degrees (US) <span class="eid">e_certificates_us</span><span class="jbadge">inherits e_certificates</span></h3>
+    <div class="meta">Education &amp; work · 6 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
-      <td><b>Degree (HS Diploma / Associate / Bachelor / Master / …)</b><br><span class="fname">qualification</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Institution</b><br><span class="fname">institution</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
       <td><b>Major / field of study</b><br><span class="fname">major</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
@@ -277,8 +257,8 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Bank accounts (IN) <span class="eid">e_bank_accounts_in</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Finance &amp; banking · 8 fields · default secret</div>
+<section class="entity"><h3>Bank accounts <span class="eid">e_bank_accounts</span><span class="jbadge">base entity</span></h3>
+    <div class="meta">Finance &amp; banking · 4 fields · default secret</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>Bank</b><br><span class="fname">bank</span></td>
@@ -304,7 +284,11 @@ Generated from the live catalog — 67 entities.</p>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
       <td>IN</td>
-    </tr><tr>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Bank accounts (IN) <span class="eid">e_bank_accounts_in</span><span class="jbadge">inherits e_bank_accounts</span></h3>
+    <div class="meta">Finance &amp; banking · 4 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
       <td><b>IFSC code</b><br><span class="fname">ifsc</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
@@ -329,35 +313,11 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
       <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Bank accounts (UK) <span class="eid">e_bank_accounts_uk</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Finance &amp; banking · 7 fields · default secret</div>
+<section class="entity"><h3>Bank accounts (UK) <span class="eid">e_bank_accounts_uk</span><span class="jbadge">inherits e_bank_accounts</span></h3>
+    <div class="meta">Finance &amp; banking · 3 fields · default secret</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
-      <td><b>Bank</b><br><span class="fname">bank</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Account name</b><br><span class="fname">accountName</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Account type</b><br><span class="fname">accountType</span></td>
-      <td><code>string</code></td>
-      <td><code>dropdown</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
       <td><b>Sort code (XX-XX-XX)</b><br><span class="fname">sortCode</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Account number (8 digits)</b><br><span class="fname">accountNo</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
@@ -375,35 +335,11 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
       <td>UK</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Bank accounts (US) <span class="eid">e_bank_accounts_us</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Finance &amp; banking · 6 fields · default secret</div>
+<section class="entity"><h3>Bank accounts (US) <span class="eid">e_bank_accounts_us</span><span class="jbadge">inherits e_bank_accounts</span></h3>
+    <div class="meta">Finance &amp; banking · 2 fields · default secret</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
-      <td><b>Bank</b><br><span class="fname">bank</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Account name</b><br><span class="fname">accountName</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Account type</b><br><span class="fname">accountType</span></td>
-      <td><code>string</code></td>
-      <td><code>dropdown</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
       <td><b>Routing number (ABA, 9 digits)</b><br><span class="fname">routingNo</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Account number</b><br><span class="fname">accountNo</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
@@ -747,16 +683,10 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
       <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Birth certificate (IN) <span class="eid">e_birth_certificate_in</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 11 fields · default personal</div>
+<section class="entity"><h3>Birth certificate <span class="eid">e_birth_certificate</span><span class="jbadge">base entity</span></h3>
+    <div class="meta">Identity &amp; personal · 3 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
-      <td><b>Name</b><br><span class="fname">name</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>IN</td>
-    </tr><tr>
       <td><b>Sex</b><br><span class="fname">sex</span></td>
       <td><code>string</code></td>
       <td><code>dropdown</code></td>
@@ -769,13 +699,23 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr><tr>
-      <td><b>Time of birth</b><br><span class="fname">timeOfBirth</span></td>
+      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Birth certificate (IN) <span class="eid">e_birth_certificate_in</span><span class="jbadge">inherits e_birth_certificate</span></h3>
+    <div class="meta">Identity &amp; personal · 8 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Name</b><br><span class="fname">name</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr><tr>
-      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
+      <td><b>Time of birth</b><br><span class="fname">timeOfBirth</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
@@ -817,8 +757,8 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Birth certificate (UK) <span class="eid">e_birth_certificate_uk</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 16 fields · default personal</div>
+<section class="entity"><h3>Birth certificate (UK) <span class="eid">e_birth_certificate_uk</span><span class="jbadge">inherits e_birth_certificate</span></h3>
+    <div class="meta">Identity &amp; personal · 13 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>Entry number</b><br><span class="fname">entryNo</span></td>
@@ -851,27 +791,9 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr><tr>
-      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
       <td><b>Child — name &amp; surname</b><br><span class="fname">childName</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Sex</b><br><span class="fname">sex</span></td>
-      <td><code>string</code></td>
-      <td><code>dropdown</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr><tr>
@@ -917,8 +839,8 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Birth certificate (US) <span class="eid">e_birth_certificate_us</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 13 fields · default personal</div>
+<section class="entity"><h3>Birth certificate (US) <span class="eid">e_birth_certificate_us</span><span class="jbadge">inherits e_birth_certificate</span></h3>
+    <div class="meta">Identity &amp; personal · 10 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>State file number</b><br><span class="fname">stateFileNumber</span></td>
@@ -939,25 +861,7 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>US</td>
     </tr><tr>
-      <td><b>Sex</b><br><span class="fname">sex</span></td>
-      <td><code>string</code></td>
-      <td><code>dropdown</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
       <td><b>Time of birth</b><br><span class="fname">timeOfBirth</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Place of birth (hospital / facility)</b><br><span class="fname">placeOfBirth</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
@@ -999,8 +903,8 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>US</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Driving licence (IN) <span class="eid">e_driving_licence_in</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 12 fields · default personal</div>
+<section class="entity"><h3>Driving licence <span class="eid">e_driving_licence</span><span class="jbadge">base entity</span></h3>
+    <div class="meta">Identity &amp; personal · 4 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>Licence number</b><br><span class="fname">licenceNo</span></td>
@@ -1009,6 +913,28 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of issue</b><br><span class="fname">dateOfIssue</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Present address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Driving licence (IN) <span class="eid">e_driving_licence_in</span><span class="jbadge">inherits e_driving_licence</span></h3>
+    <div class="meta">Identity &amp; personal · 8 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
       <td><b>Name</b><br><span class="fname">name</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
@@ -1021,21 +947,9 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr><tr>
-      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>IN</td>
-    </tr><tr>
       <td><b>Blood group</b><br><span class="fname">bloodGroup</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>IN</td>
-    </tr><tr>
-      <td><b>Date of issue</b><br><span class="fname">dateOfIssue</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr><tr>
@@ -1068,15 +982,9 @@ Generated from the live catalog — 67 entities.</p>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
-    </tr><tr>
-      <td><b>Present address</b><br><span class="fname">address</span></td>
-      <td><code>text</code></td>
-      <td><code>multilineText</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Driving licence (UK) <span class="eid">e_driving_licence_uk</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 12 fields · default personal</div>
+<section class="entity"><h3>Driving licence (UK) <span class="eid">e_driving_licence_uk</span><span class="jbadge">inherits e_driving_licence</span></h3>
+    <div class="meta">Identity &amp; personal · 8 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>1. Surname</b><br><span class="fname">surname</span></td>
@@ -1097,21 +1005,9 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr><tr>
-      <td><b>3. Date of birth</b><br><span class="fname">dateOfBirth</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
       <td><b>3. Place of birth</b><br><span class="fname">placeOfBirth</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>4a. Date of issue</b><br><span class="fname">dateOfIssue</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr><tr>
@@ -1127,18 +1023,6 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr><tr>
-      <td><b>5. Licence number</b><br><span class="fname">licenceNo</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>8. Address</b><br><span class="fname">address</span></td>
-      <td><code>text</code></td>
-      <td><code>multilineText</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
       <td><b>9. Categories (e.g. AM/A/B1/B/BE)</b><br><span class="fname">entitlements</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
@@ -1151,16 +1035,10 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Driving licence (US) <span class="eid">e_driving_licence_us</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 15 fields · default personal</div>
+<section class="entity"><h3>Driving licence (US) <span class="eid">e_driving_licence_us</span><span class="jbadge">inherits e_driving_licence</span></h3>
+    <div class="meta">Identity &amp; personal · 11 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
-      <td><b>DL / ID number</b><br><span class="fname">licenceNo</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
       <td><b>Name</b><br><span class="fname">name</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
@@ -1173,12 +1051,6 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>US</td>
     </tr><tr>
-      <td><b>Date of birth (DOB)</b><br><span class="fname">dateOfBirth</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
       <td><b>Sex</b><br><span class="fname">sex</span></td>
       <td><code>string</code></td>
       <td><code>dropdown</code></td>
@@ -1188,12 +1060,6 @@ Generated from the live catalog — 67 entities.</p>
       <td><b>Issuing state</b><br><span class="fname">issueState</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Issue date (ISS)</b><br><span class="fname">dateOfIssue</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>US</td>
     </tr><tr>
@@ -1236,12 +1102,6 @@ Generated from the live catalog — 67 entities.</p>
       <td><b>REAL ID / veteran / donor</b><br><span class="fname">realId</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Address</b><br><span class="fname">address</span></td>
-      <td><code>text</code></td>
-      <td><code>multilineText</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>US</td>
     </tr></tbody></table></section>
@@ -1381,8 +1241,8 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
       <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Passport (IN) <span class="eid">e_passport_in</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 18 fields · default secret</div>
+<section class="entity"><h3>Passport <span class="eid">e_passport</span><span class="jbadge">base entity</span></h3>
+    <div class="meta">Identity &amp; personal · 12 fields · default secret</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>Type</b><br><span class="fname">type</span></td>
@@ -1439,12 +1299,6 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
       <td>IN</td>
     </tr><tr>
-      <td><b>Place of issue</b><br><span class="fname">placeOfIssue</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>IN</td>
-    </tr><tr>
       <td><b>Date of issue</b><br><span class="fname">dateOfIssue</span></td>
       <td><code>date</code></td>
       <td><code>date</code></td>
@@ -1454,6 +1308,22 @@ Generated from the live catalog — 67 entities.</p>
       <td><b>Date of expiry</b><br><span class="fname">dateOfExpiry</span></td>
       <td><code>date</code></td>
       <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Machine-readable zone (MRZ)</b><br><span class="fname">mrz</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Passport (IN) <span class="eid">e_passport_in</span><span class="jbadge">inherits e_passport</span></h3>
+    <div class="meta">Identity &amp; personal · 6 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Place of issue</b><br><span class="fname">placeOfIssue</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
       <td>IN</td>
     </tr><tr>
@@ -1486,165 +1356,21 @@ Generated from the live catalog — 67 entities.</p>
       <td><code>multilineText</code></td>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
       <td>IN</td>
-    </tr><tr>
-      <td><b>Machine-readable zone (MRZ)</b><br><span class="fname">mrz</span></td>
-      <td><code>text</code></td>
-      <td><code>multilineText</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Passport (UK) <span class="eid">e_passport_uk</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 13 fields · default secret</div>
+<section class="entity"><h3>Passport (UK) <span class="eid">e_passport_uk</span><span class="jbadge">inherits e_passport</span></h3>
+    <div class="meta">Identity &amp; personal · 1 fields · default secret</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
-      <td><b>Type</b><br><span class="fname">type</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Country code</b><br><span class="fname">countryCode</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Passport No.</b><br><span class="fname">passportNo</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Surname</b><br><span class="fname">surname</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Given names</b><br><span class="fname">givenNames</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Sex</b><br><span class="fname">sex</span></td>
-      <td><code>string</code></td>
-      <td><code>dropdown</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Date of issue</b><br><span class="fname">dateOfIssue</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Date of expiry</b><br><span class="fname">dateOfExpiry</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
-    </tr><tr>
       <td><b>Authority</b><br><span class="fname">issuingAuthority</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
       <td>UK</td>
-    </tr><tr>
-      <td><b>Machine-readable zone (MRZ)</b><br><span class="fname">mrz</span></td>
-      <td><code>text</code></td>
-      <td><code>multilineText</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>UK</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Passport (US) <span class="eid">e_passport_us</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 14 fields · default secret</div>
+<section class="entity"><h3>Passport (US) <span class="eid">e_passport_us</span><span class="jbadge">inherits e_passport</span></h3>
+    <div class="meta">Identity &amp; personal · 2 fields · default secret</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
-      <td><b>Type</b><br><span class="fname">type</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Code</b><br><span class="fname">countryCode</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Passport No.</b><br><span class="fname">passportNo</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Surname</b><br><span class="fname">surname</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Given names</b><br><span class="fname">givenNames</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Sex</b><br><span class="fname">sex</span></td>
-      <td><code>string</code></td>
-      <td><code>dropdown</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Date of issue</b><br><span class="fname">dateOfIssue</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Date of expiry</b><br><span class="fname">dateOfExpiry</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
       <td><b>Authority</b><br><span class="fname">issuingAuthority</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
@@ -1654,12 +1380,6 @@ Generated from the live catalog — 67 entities.</p>
       <td><b>Endorsements</b><br><span class="fname">endorsements</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
-      <td><span class="sec" style="background:#dc2626">secret</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Machine-readable zone (MRZ)</b><br><span class="fname">mrz</span></td>
-      <td><code>text</code></td>
-      <td><code>multilineText</code></td>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
       <td>US</td>
     </tr></tbody></table></section>
@@ -1679,8 +1399,24 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#dc2626">secret</span></td>
       <td>US</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Visa &amp; immigration (IN) <span class="eid">e_visa_immigration_in</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 8 fields · default personal</div>
+<section class="entity"><h3>Visa &amp; immigration <span class="eid">e_visa_immigration</span><span class="jbadge">base entity</span></h3>
+    <div class="meta">Identity &amp; personal · 2 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Valid until</b><br><span class="fname">validUntil</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Visa &amp; immigration (IN) <span class="eid">e_visa_immigration_in</span><span class="jbadge">inherits e_visa_immigration</span></h3>
+    <div class="meta">Identity &amp; personal · 6 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>Document type</b><br><span class="fname">documentType</span></td>
@@ -1701,12 +1437,6 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr><tr>
-      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>IN</td>
-    </tr><tr>
       <td><b>Issuing country</b><br><span class="fname">issuingCountry</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
@@ -1719,20 +1449,14 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr><tr>
-      <td><b>Valid until</b><br><span class="fname">validUntil</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>IN</td>
-    </tr><tr>
       <td><b>Conditions</b><br><span class="fname">conditions</span></td>
       <td><code>text</code></td>
       <td><code>multilineText</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Visa &amp; immigration (UK) <span class="eid">e_visa_immigration_uk</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 11 fields · default personal</div>
+<section class="entity"><h3>Visa &amp; immigration (UK) <span class="eid">e_visa_immigration_uk</span><span class="jbadge">inherits e_visa_immigration</span></h3>
+    <div class="meta">Identity &amp; personal · 9 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>Permit number</b><br><span class="fname">permitNumber</span></td>
@@ -1765,18 +1489,6 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr><tr>
-      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Valid until</b><br><span class="fname">validUntil</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
       <td><b>Place &amp; date of issue</b><br><span class="fname">placeDateOfIssue</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
@@ -1801,8 +1513,8 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Visa &amp; immigration (US) <span class="eid">e_visa_immigration_us</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Identity &amp; personal · 8 fields · default personal</div>
+<section class="entity"><h3>Visa &amp; immigration (US) <span class="eid">e_visa_immigration_us</span><span class="jbadge">inherits e_visa_immigration</span></h3>
+    <div class="meta">Identity &amp; personal · 6 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>Document type</b><br><span class="fname">documentType</span></td>
@@ -1823,12 +1535,6 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>US</td>
     </tr><tr>
-      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
       <td><b>Issuing country</b><br><span class="fname">issuingCountry</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
@@ -1836,12 +1542,6 @@ Generated from the live catalog — 67 entities.</p>
       <td>US</td>
     </tr><tr>
       <td><b>Valid from</b><br><span class="fname">validFrom</span></td>
-      <td><code>date</code></td>
-      <td><code>date</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Valid until</b><br><span class="fname">validUntil</span></td>
       <td><code>date</code></td>
       <td><code>date</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
@@ -2523,17 +2223,21 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>MOT / PUC / inspection (IN) <span class="eid">e_mot_service_in</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Vehicles · 7 fields · default personal</div>
+<section class="entity"><h3>MOT / PUC / inspection <span class="eid">e_mot_service</span><span class="jbadge">base entity</span></h3>
+    <div class="meta">Vehicles · 1 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
-      <td><b>PUC certificate number</b><br><span class="fname">certificateNo</span></td>
+      <td><b>Vehicle registration</b><br><span class="fname">vehicleReg</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
-    </tr><tr>
-      <td><b>Vehicle registration</b><br><span class="fname">vehicleReg</span></td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>MOT / PUC / inspection (IN) <span class="eid">e_mot_service_in</span><span class="jbadge">inherits e_mot_service</span></h3>
+    <div class="meta">Vehicles · 6 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>PUC certificate number</b><br><span class="fname">certificateNo</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
@@ -2569,17 +2273,11 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>MOT / PUC / inspection (UK) <span class="eid">e_mot_service_uk</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Vehicles · 7 fields · default personal</div>
+<section class="entity"><h3>MOT / PUC / inspection (UK) <span class="eid">e_mot_service_uk</span><span class="jbadge">inherits e_mot_service</span></h3>
+    <div class="meta">Vehicles · 6 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>MOT test number</b><br><span class="fname">testNumber</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Vehicle registration</b><br><span class="fname">vehicleReg</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
@@ -2615,8 +2313,8 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>MOT / PUC / inspection (US) <span class="eid">e_mot_service_us</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Vehicles · 8 fields · default personal</div>
+<section class="entity"><h3>MOT / PUC / inspection (US) <span class="eid">e_mot_service_us</span><span class="jbadge">inherits e_mot_service</span></h3>
+    <div class="meta">Vehicles · 7 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>State</b><br><span class="fname">state</span></td>
@@ -2626,12 +2324,6 @@ Generated from the live catalog — 67 entities.</p>
       <td>US</td>
     </tr><tr>
       <td><b>Certificate / sticker number</b><br><span class="fname">certificateNo</span></td>
-      <td><code>string</code></td>
-      <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Plate</b><br><span class="fname">vehicleReg</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
@@ -2667,8 +2359,18 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>US</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Registration &amp; ownership (IN) <span class="eid">e_registration_in</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Vehicles · 22 fields · default personal</div>
+<section class="entity"><h3>Registration &amp; ownership <span class="eid">e_registration</span><span class="jbadge">base entity</span></h3>
+    <div class="meta">Vehicles · 1 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Registration &amp; ownership (IN) <span class="eid">e_registration_in</span><span class="jbadge">inherits e_registration</span></h3>
+    <div class="meta">Vehicles · 21 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>Regn. number</b><br><span class="fname">registrationNo</span></td>
@@ -2796,15 +2498,9 @@ Generated from the live catalog — 67 entities.</p>
       <td><code>text</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>IN</td>
-    </tr><tr>
-      <td><b>Address</b><br><span class="fname">address</span></td>
-      <td><code>text</code></td>
-      <td><code>multilineText</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>IN</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Registration &amp; ownership (UK) <span class="eid">e_registration_uk</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Vehicles · 15 fields · default personal</div>
+<section class="entity"><h3>Registration &amp; ownership (UK) <span class="eid">e_registration_uk</span><span class="jbadge">inherits e_registration</span></h3>
+    <div class="meta">Vehicles · 14 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>Registration mark</b><br><span class="fname">registrationNo</span></td>
@@ -2822,12 +2518,6 @@ Generated from the live catalog — 67 entities.</p>
       <td><b>Registered keeper</b><br><span class="fname">registeredKeeper</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>UK</td>
-    </tr><tr>
-      <td><b>Keeper address</b><br><span class="fname">address</span></td>
-      <td><code>text</code></td>
-      <td><code>multilineText</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr><tr>
@@ -2897,8 +2587,8 @@ Generated from the live catalog — 67 entities.</p>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>UK</td>
     </tr></tbody></table></section>
-<section class="entity"><h3>Registration &amp; ownership (US) <span class="eid">e_registration_us</span><span class="jbadge">per-country entity</span></h3>
-    <div class="meta">Vehicles · 12 fields · default personal</div>
+<section class="entity"><h3>Registration &amp; ownership (US) <span class="eid">e_registration_us</span><span class="jbadge">inherits e_registration</span></h3>
+    <div class="meta">Vehicles · 11 fields · default personal</div>
     <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
     <tbody><tr>
       <td><b>Plate number</b><br><span class="fname">plateNumber</span></td>
@@ -2964,12 +2654,6 @@ Generated from the live catalog — 67 entities.</p>
       <td><b>Owner(s)</b><br><span class="fname">ownerName</span></td>
       <td><code>string</code></td>
       <td><code>text</code></td>
-      <td><span class="sec" style="background:#2563eb">personal</span></td>
-      <td>US</td>
-    </tr><tr>
-      <td><b>Address</b><br><span class="fname">address</span></td>
-      <td><code>text</code></td>
-      <td><code>multilineText</code></td>
       <td><span class="sec" style="background:#2563eb">personal</span></td>
       <td>US</td>
     </tr></tbody></table></section>

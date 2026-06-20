@@ -5,10 +5,11 @@
 // jurisdiction all derived from metadata), not hand-rolled <input> elements.
 
 import type {
-  CatalogField, ControlContract, ControlType, FieldDataType, Jurisdiction, RegionCode,
+  CatalogField, ControlContract, ControlType, FieldDataType, Jurisdiction, RegionCode, ValidationPattern,
 } from '@anvaya/contracts';
 import { resolveControl } from '@anvaya/metadata-renderer';
 import type { RecordField } from './record-fields';
+import { fieldRegex } from './field-validation';
 
 const PRIVACY_REGIME: Record<RegionCode, string> = { IN: 'DPDP_2023', UK: 'UK_GDPR', US: 'CCPA' };
 const LOCALE: Record<RegionCode, string> = { IN: 'en-IN', UK: 'en-GB', US: 'en-US' };
@@ -19,19 +20,25 @@ const controlFor = (t: RecordField['type']): ControlType =>
 const dataTypeFor = (t: RecordField['type']): FieldDataType =>
   t === 'date' ? 'date' : t === 'textarea' ? 'text' : 'string';
 
-/** Project one Information-Library field into a render-ready ControlContract. */
+/** Project one Information-Library field into a render-ready ControlContract — including its
+ *  mandatory validation regex, so the capture form validates exactly as the catalog declares. */
 export function recordFieldContract(field: RecordField, country: RegionCode, value: string): ControlContract {
   const now = Date.now();
   const controlType = controlFor(field.type);
+  const regex = fieldRegex(field);
   const catalogField: CatalogField = {
     id: `f_${field.key}`, isActive: true, status: 'active', createdAt: now, updatedAt: now,
     entityId: 'e_record', name: field.key, displayName: field.label,
     dataType: dataTypeFor(field.type), controlType,
     nullable: true, isPrimaryKey: false, isForeignKey: false,
+    validationPatternId: regex.id,
     classification: { securityLevel: 'personal', scope: 'family', category: 'primary', retention: 'lifetime', temporal: 'current' },
     isRequired: false, isReadOnly: false, criticality: 'medium',
     search: { quickSearchable: false, advancedSearchable: true, quickView: false },
   };
+  const validationPatterns: ValidationPattern[] = [
+    { id: regex.id, isActive: true, status: 'active', createdAt: now, updatedAt: now, pattern: regex.pattern, title: regex.title, description: regex.title },
+  ];
   const jurisdiction: Jurisdiction = {
     code: country, privacyRegime: PRIVACY_REGIME[country] ?? 'UK_GDPR', defaultRetention: 'lifetime',
   };
@@ -44,5 +51,5 @@ export function recordFieldContract(field: RecordField, country: RegionCode, val
     localeContext: { locale: LOCALE[country] ?? 'en-GB', direction: 'ltr' },
     onAudit: () => {},
     onRevealRequest: async () => ({ status: 'denied', reason: 'not-required' }),
-  });
+  }, { validationPatterns });
 }

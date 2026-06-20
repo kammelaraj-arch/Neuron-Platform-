@@ -25,6 +25,28 @@ export class GraphRepo {
     }
   }
 
+  /** Mirror a record as a Document node + a (Person)-[:HOLDS]->(Document) edge. Generic
+   *  over entity type (passport, aadhaar, …) — the start of the per-country knowledge graph.
+   *  Stores only non-sensitive metadata (id/entity/type/title), never the sealed field data. */
+  async upsertRecord(rec: { id: string; circleId: string; personId?: string | null; entity: string; type: string; title: string }): Promise<void> {
+    if (!this.driver) return;
+    const session = this.driver.session();
+    try {
+      await session.run(
+        'MERGE (d:Document {id:$id}) SET d.entity=$entity, d.type=$type, d.title=$title, d.circleId=$circleId',
+        { id: rec.id, entity: rec.entity, type: rec.type, title: rec.title, circleId: rec.circleId },
+      );
+      if (rec.personId) {
+        await session.run(
+          'MATCH (p:Person {id:$personId}), (d:Document {id:$id}) MERGE (p)-[:HOLDS]->(d)',
+          { personId: rec.personId, id: rec.id },
+        );
+      }
+    } finally {
+      await session.close();
+    }
+  }
+
   /** Typed, temporal relationship edge (e.g. spouse_of) between two persons. */
   async relate(fromId: string, toId: string, type: string, validFrom: number): Promise<void> {
     if (!this.driver) return;

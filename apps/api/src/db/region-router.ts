@@ -23,15 +23,33 @@ interface Cell {
 
 export class RegionRouter {
   private readonly cells = new Map<RegionCode, Cell>();
+  private readonly commonUrl: string | null;
+  private commonDb?: Db;
+  private commonPool?: pgPkg.Pool;
   readonly defaultRegion: RegionCode;
 
   constructor(config: AppConfig) {
     this.defaultRegion = config.defaultRegion;
+    this.commonUrl = config.commonUrl;
     for (const c of config.regions) this.cells.set(c.region, { config: c });
   }
 
   hasRegion(region: RegionCode): boolean {
     return this.cells.has(region);
+  }
+
+  /**
+   * The Common (control-plane) DB — global identity (users) + account→country routing
+   * (user_accounts), owned by Anvaya One Fabric. Falls back to the default region cell's
+   * Postgres when COMMON_DATABASE_URL isn't set (single-DB deployments). Lazy.
+   */
+  common(): Db {
+    if (!this.commonDb) {
+      const url = this.commonUrl ?? this.cell(this.defaultRegion).config.postgresUrl;
+      this.commonPool = new Pool({ connectionString: url });
+      this.commonDb = drizzle(this.commonPool, { schema });
+    }
+    return this.commonDb;
   }
 
   /** Configured region cells (control-plane: used to locate a user across cells). */
@@ -65,6 +83,7 @@ export class RegionRouter {
       await cell.pool?.end().catch(() => undefined);
       await cell.graph?.close().catch(() => undefined);
     }
+    await this.commonPool?.end().catch(() => undefined);
   }
 
   private cell(region: RegionCode): Cell {

@@ -1,10 +1,33 @@
-// Idempotent schema migration — creates the control-plane + per-region tables. Run per
-// region cell: `DATABASE_URL=... tsx src/db/migrate.ts`. Uses raw SQL (no engine binary)
-// so it runs anywhere a Postgres connection is available.
+// Idempotent schema migration — split into the CONTROL-PLANE (Common) schema and the
+// per-country (region cell) schema, matching the architecture: Anvaya One Fabric owns the
+// Common DB (global identity + account→country routing); each One Fabric <country> owns its
+// country DB (all personal data). Run per target:
+//   COMMON_DATABASE_URL=...   → migrateCommon   (users, user_accounts)
+//   DATABASE_URL_UK=...       → migrateRegion   (organisations, circles, persons, records …)
+// Uses raw SQL (no engine binary) so it runs anywhere a Postgres connection is available.
+// Single-DB deployments (only DATABASE_URL) get BOTH schemas on the one database.
 
 import pgPkg from 'pg';
 
-const DDL = `
+// --- CONTROL-PLANE (Common DB): global identity + account→country routing. No personal data.
+const COMMON_DDL = `
+CREATE TABLE IF NOT EXISTS users (
+  id varchar(64) PRIMARY KEY, organisation_id varchar(64) NOT NULL, person_id varchar(64),
+  username varchar(160) NOT NULL UNIQUE, email varchar(200) NOT NULL, password_hash text NOT NULL,
+  display_name text, region varchar(4) NOT NULL, must_change_password boolean NOT NULL DEFAULT false,
+  created_at bigint NOT NULL, last_login bigint
+);
+CREATE TABLE IF NOT EXISTS user_accounts (
+  user_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL, organisation_id varchar(64) NOT NULL,
+  person_id varchar(64) NOT NULL, region varchar(4) NOT NULL, label text NOT NULL,
+  is_default boolean NOT NULL DEFAULT false, created_at bigint NOT NULL,
+  PRIMARY KEY (user_id, circle_id)
+);
+CREATE INDEX IF NOT EXISTS user_accounts_user_idx ON user_accounts (user_id);
+`;
+
+// --- PER-COUNTRY (region cell): all personal data. Lives only in its home-country DB.
+const REGION_DDL = `
 CREATE TABLE IF NOT EXISTS organisations (
   id varchar(64) PRIMARY KEY, name text NOT NULL, home_region varchar(4) NOT NULL,
   status varchar(24) NOT NULL DEFAULT 'active', created_at bigint NOT NULL, updated_at bigint NOT NULL
@@ -24,12 +47,6 @@ ALTER TABLE persons ADD COLUMN IF NOT EXISTS preferred_language varchar(12);
 CREATE TABLE IF NOT EXISTS memberships (
   id varchar(80) PRIMARY KEY, person_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL,
   role varchar(24) NOT NULL, scope text[] NOT NULL, relationship varchar(32), since bigint NOT NULL
-);
-CREATE TABLE IF NOT EXISTS users (
-  id varchar(64) PRIMARY KEY, organisation_id varchar(64) NOT NULL, person_id varchar(64),
-  username varchar(160) NOT NULL UNIQUE, email varchar(200) NOT NULL, password_hash text NOT NULL,
-  display_name text, region varchar(4) NOT NULL, must_change_password boolean NOT NULL DEFAULT false,
-  created_at bigint NOT NULL, last_login bigint
 );
 CREATE TABLE IF NOT EXISTS connections (
   id varchar(64) PRIMARY KEY, circle_id varchar(64) NOT NULL, region varchar(4) NOT NULL,
@@ -59,13 +76,7 @@ ALTER TABLE records ADD COLUMN IF NOT EXISTS valid_to bigint;
 ALTER TABLE records ADD COLUMN IF NOT EXISTS country varchar(4);
 ALTER TABLE records ADD COLUMN IF NOT EXISTS zone varchar(16);
 ALTER TABLE records ADD COLUMN IF NOT EXISTS entity_id varchar(64);
-CREATE TABLE IF NOT EXISTS user_accounts (
-  user_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL, organisation_id varchar(64) NOT NULL,
-  person_id varchar(64) NOT NULL, region varchar(4) NOT NULL, label text NOT NULL,
-  is_default boolean NOT NULL DEFAULT false, created_at bigint NOT NULL,
-  PRIMARY KEY (user_id, circle_id)
-);
-CREATE INDEX IF NOT EXISTS user_accounts_user_idx ON user_accounts (user_id);
+CREATE INDEX IF NOT EXISTS records_entity_idx ON records (entity_id);
 CREATE TABLE IF NOT EXISTS record_files (
   id varchar(64) PRIMARY KEY, record_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL,
   region varchar(4) NOT NULL, name text NOT NULL, mime varchar(120) NOT NULL, size bigint NOT NULL,
@@ -74,25 +85,49 @@ CREATE TABLE IF NOT EXISTS record_files (
 CREATE INDEX IF NOT EXISTS record_files_record_idx ON record_files (record_id);
 `;
 
-export async function migrate(connectionString: string): Promise<void> {
+async function run(connectionString: string, ddl: string): Promise<void> {
   const client = new pgPkg.Client({ connectionString });
   await client.connect();
   try {
-    await client.query(DDL);
+    await client.query(ddl);
   } finally {
     await client.end();
   }
 }
 
-// Direct invocation: migrate the DATABASE_URL given in env.
+/** Control-plane schema (Common DB): global identity + account routing. */
+export async function migrateCommon(connectionString: string): Promise<void> {
+  await run(connectionString, COMMON_DDL);
+}
+
+/** Per-country schema (a region cell DB): all personal data. */
+export async function migrateRegion(connectionString: string): Promise<void> {
+  await run(connectionString, REGION_DDL);
+}
+
+/** Apply BOTH schemas to one DB — used by single-DB deployments. */
+export async function migrate(connectionString: string): Promise<void> {
+  await run(connectionString, COMMON_DDL + REGION_DDL);
+}
+
+// Direct invocation: migrate the Common DB + every configured region cell. With only
+// DATABASE_URL set, common + all regions resolve to the same DB (both schemas applied once).
 if (require.main === module) {
-  const url = process.env.DATABASE_URL;
-  if (!url) {
-    console.error('DATABASE_URL is required');
+  const base = process.env.DATABASE_URL;
+  const commonUrl = process.env.COMMON_DATABASE_URL ?? base;
+  const regionUrls = ['IN', 'UK', 'US']
+    .map((r) => process.env[`DATABASE_URL_${r}`] ?? base)
+    .filter((u): u is string => Boolean(u));
+  if (!commonUrl && regionUrls.length === 0) {
+    console.error('Set COMMON_DATABASE_URL and/or DATABASE_URL[_IN|_UK|_US]');
     process.exit(1);
   }
-  migrate(url).then(
-    () => { console.log('migration complete'); process.exit(0); },
-    (err) => { console.error(err); process.exit(1); },
-  );
+  (async () => {
+    if (commonUrl) await migrateCommon(commonUrl);
+    // Region DDL is idempotent (IF NOT EXISTS), so applying it per cell — including when a
+    // cell shares the Common DB in single-DB mode — is safe.
+    for (const url of [...new Set(regionUrls)]) await migrateRegion(url);
+    console.log('migration complete');
+    process.exit(0);
+  })().catch((err) => { console.error(err); process.exit(1); });
 }
