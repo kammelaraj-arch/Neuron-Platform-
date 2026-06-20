@@ -54,7 +54,7 @@ export class ProfileController {
       ...(body.surname !== undefined ? { surname: body.surname } : {}),
       ...(body.maritalName !== undefined ? { maritalName: body.maritalName } : {}),
       ...(body.attributes !== undefined ? { attributes: { ...(person.attributes as object), ...body.attributes } } : {}),
-      updatedAt: now,
+      updatedBy: p.userId, updatedAt: now,
     }).where(eq(s.persons.id, id));
     const name = body.displayName ?? person.displayName ?? `${person.legalFirstName ?? ''} ${person.surname ?? ''}`.trim();
     if (name) await new GraphRepo(this.router.graph(p.region)).upsertPerson({ id, circleId: person.circleId, name });

@@ -35,8 +35,8 @@ export class FamilyController {
     const db = this.router.db(p.region);
     const now = Date.now();
     const personId = `p_${rid()}`;
-    await db.insert(s.persons).values({ id: personId, circleId, region: p.region, displayName: b.name, createdAt: now, updatedAt: now });
-    await db.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: b.role, scope: ['identity'], relationship: b.relationship, since: now });
+    await db.insert(s.persons).values({ id: personId, circleId, region: p.region, displayName: b.name, status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now });
+    await db.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: b.role, scope: ['identity'], relationship: b.relationship, since: now, status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now });
     await new GraphRepo(this.router.graph(p.region)).upsertPerson({ id: personId, circleId, name: b.name });
     return { personId, name: b.name, role: b.role, relationship: b.relationship };
   }

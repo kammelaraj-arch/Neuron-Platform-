@@ -24,6 +24,14 @@ CREATE TABLE IF NOT EXISTS user_accounts (
   PRIMARY KEY (user_id, circle_id)
 );
 CREATE INDEX IF NOT EXISTS user_accounts_user_idx ON user_accounts (user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL DEFAULT 'active';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by varchar(64);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_by varchar(64);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at bigint;
+ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL DEFAULT 'active';
+ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS created_by varchar(64);
+ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS updated_by varchar(64);
+ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS updated_at bigint;
 `;
 
 // --- PER-COUNTRY (region cell): all personal data. Lives only in its home-country DB.
@@ -83,6 +91,29 @@ CREATE TABLE IF NOT EXISTS record_files (
   data_base64 text NOT NULL, created_by varchar(64) NOT NULL, created_at bigint NOT NULL
 );
 CREATE INDEX IF NOT EXISTS record_files_record_idx ON record_files (record_id);
+-- Standard audit/lifecycle columns on every personal entity table (createdBy/updatedBy +
+-- status to manage old/current). Additive + idempotent.
+ALTER TABLE organisations ADD COLUMN IF NOT EXISTS created_by varchar(64);
+ALTER TABLE organisations ADD COLUMN IF NOT EXISTS updated_by varchar(64);
+ALTER TABLE circles ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL DEFAULT 'active';
+ALTER TABLE circles ADD COLUMN IF NOT EXISTS created_by varchar(64);
+ALTER TABLE circles ADD COLUMN IF NOT EXISTS updated_by varchar(64);
+ALTER TABLE circles ADD COLUMN IF NOT EXISTS updated_at bigint;
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL DEFAULT 'active';
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS created_by varchar(64);
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS updated_by varchar(64);
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL DEFAULT 'active';
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS created_by varchar(64);
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS updated_by varchar(64);
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS created_at bigint;
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS updated_at bigint;
+ALTER TABLE connections ADD COLUMN IF NOT EXISTS created_by varchar(64);
+ALTER TABLE connections ADD COLUMN IF NOT EXISTS updated_by varchar(64);
+ALTER TABLE connections ADD COLUMN IF NOT EXISTS updated_at bigint;
+ALTER TABLE records ADD COLUMN IF NOT EXISTS updated_by varchar(64);
+ALTER TABLE record_files ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL DEFAULT 'active';
+ALTER TABLE record_files ADD COLUMN IF NOT EXISTS updated_by varchar(64);
+ALTER TABLE record_files ADD COLUMN IF NOT EXISTS updated_at bigint;
 `;
 
 async function run(connectionString: string, ddl: string): Promise<void> {

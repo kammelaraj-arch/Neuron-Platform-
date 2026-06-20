@@ -52,14 +52,15 @@ export class AuthService {
     const secret = input.password ?? `nologin_${rid()}${rid()}`;
     const passwordHash = await bcrypt.hash(secret, 10);
 
-    // Personal rows → the home-country cell (residency).
-    await db.insert(s.organisations).values({ id: acct.organisation.id, name: acct.organisation.name, homeRegion: region, status: 'active', createdAt: now, updatedAt: now });
-    await db.insert(s.circles).values({ circleId: acct.circle.circleId, organisationId: acct.organisation.id, circleType: 'family', region, createdAt: now });
-    await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, displayName: input.displayName, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, createdAt: now, updatedAt: now });
-    await db.insert(s.memberships).values({ id: `m_${rid()}`, personId: acct.ownerPersonId, circleId: acct.circle.circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now });
+    // Personal rows → the home-country cell (residency). The owner authors their own account.
+    const by = acct.user.id;
+    await db.insert(s.organisations).values({ id: acct.organisation.id, name: acct.organisation.name, homeRegion: region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await db.insert(s.circles).values({ circleId: acct.circle.circleId, organisationId: acct.organisation.id, circleType: 'family', region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, displayName: input.displayName, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await db.insert(s.memberships).values({ id: `m_${rid()}`, personId: acct.ownerPersonId, circleId: acct.circle.circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     // Identity + routing → the Common DB (global control plane).
-    await common.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, username: input.email, email: input.email, passwordHash, displayName: input.displayName, region, mustChangePassword: input.password === undefined, createdAt: now });
-    await common.insert(s.userAccounts).values({ userId: acct.user.id, circleId: acct.circle.circleId, organisationId: acct.organisation.id, personId: acct.ownerPersonId, region, label: orgName, isDefault: true, createdAt: now });
+    await common.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, username: input.email, email: input.email, passwordHash, displayName: input.displayName, region, mustChangePassword: input.password === undefined, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await common.insert(s.userAccounts).values({ userId: acct.user.id, circleId: acct.circle.circleId, organisationId: acct.organisation.id, personId: acct.ownerPersonId, region, label: orgName, isDefault: true, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
 
     // Mirror to the knowledge graph — best-effort. Postgres is the source of truth, so a
     // Neo4j hiccup (e.g. still starting up) must never fail a registration.
@@ -101,7 +102,8 @@ export class AuthService {
     if (!ms) return;
     await common.insert(s.userAccounts).values({
       userId, circleId: ms.circleId, organisationId: user.organisationId, personId: user.personId,
-      region: user.region as RegionCode, label: user.displayName ?? 'My family', isDefault: true, createdAt: Date.now(),
+      region: user.region as RegionCode, label: user.displayName ?? 'My family', isDefault: true,
+      status: 'active', createdBy: userId, updatedBy: userId, createdAt: Date.now(),
     }).onConflictDoNothing();
   }
 
@@ -134,11 +136,12 @@ export class AuthService {
     const orgId = `org_${rid()}`;
     const circleId = `c_${rid()}`;
     const personId = `p_${rid()}`;
-    await cell.insert(s.organisations).values({ id: orgId, name: label, homeRegion: region, status: 'active', createdAt: now, updatedAt: now });
-    await cell.insert(s.circles).values({ circleId, organisationId: orgId, circleType: 'family', region, createdAt: now });
-    await cell.insert(s.persons).values({ id: personId, circleId, region, displayName: user.displayName, attributes: { email: user.email }, createdAt: now, updatedAt: now });
-    await cell.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now });
-    await common.insert(s.userAccounts).values({ userId: p.userId, circleId, organisationId: orgId, personId, region, label, isDefault: false, createdAt: now });
+    const by = p.userId;
+    await cell.insert(s.organisations).values({ id: orgId, name: label, homeRegion: region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await cell.insert(s.circles).values({ circleId, organisationId: orgId, circleType: 'family', region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await cell.insert(s.persons).values({ id: personId, circleId, region, displayName: user.displayName, attributes: { email: user.email }, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await cell.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await common.insert(s.userAccounts).values({ userId: p.userId, circleId, organisationId: orgId, personId, region, label, isDefault: false, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     // Mirror the new account's owner into the country's knowledge graph (best-effort).
     try {
       await new GraphRepo(this.router.graph(region)).upsertPerson({ id: personId, circleId, name: user.displayName ?? user.email });

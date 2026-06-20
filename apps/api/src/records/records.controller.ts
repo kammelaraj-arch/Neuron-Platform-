@@ -127,7 +127,7 @@ export class RecordsController {
       id, circleId, region: p.region, personId: body.personId ?? null,
       category: body.category, type: body.type, entityId, country, zone, title: body.title.trim(),
       data: sealed, status: 'current', version, supersedesId: body.supersedesId ?? null,
-      validFrom: now, validTo: null, createdBy: p.userId, createdAt: now, updatedAt: now,
+      validFrom: now, validTo: null, createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
     });
     // Mirror into the country knowledge graph (best-effort): a Document node + HOLDS edge.
     // Non-sensitive metadata only — the sealed field data never leaves Postgres.
