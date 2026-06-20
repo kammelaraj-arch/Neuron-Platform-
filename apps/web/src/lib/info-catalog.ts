@@ -148,7 +148,7 @@ export function infoLibrarySnapshot(region: RegionCode): CatalogSnapshot {
         for (const f of recordFields(t.type, region)) if (common.has(f.key)) add(f, baseId, t.sensitive);
       }
       const countryId = entityIdForType(t.type, region);
-      entities.push(entity(countryId, t.type, `${t.label} (${region})`, t.sensitive, baseId));
+      entities.push(entity(countryId, t.type, t.label, t.sensitive, baseId));
       for (const f of recordFields(t.type, region)) if (!common.has(f.key)) add(f, countryId, t.sensitive);
     } else {
       const id = entityIdForType(t.type, region); // e_<type>
