@@ -9,6 +9,7 @@
 import { useMemo, useState } from 'react';
 import { Icon, TextControl, DateFieldControl, DropdownControl, MultiLineTextControl } from '@anvaya/ui-web';
 import type { RegionCode } from '@anvaya/contracts';
+import { parseTd3 } from '@anvaya/domain';
 import { api, apiEnabled, ApiError } from '@/lib/api';
 import { recordFields, type RecordField } from '@/lib/record-fields';
 import { recordFieldContract } from '@/lib/record-contracts';
@@ -54,8 +55,25 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
   const [camera, setCamera] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [mrz, setMrz] = useState('');
+  const [mrzMsg, setMrzMsg] = useState('');
 
   const set = (k: string, v: string) => setValues((s) => ({ ...s, [k]: v }));
+
+  // Passport MRZ → auto-fill. Deterministic parse of the two machine-readable lines (no AI):
+  // surname, given names, passport no., nationality, DOB, sex, expiry. Always review before save.
+  const applyMrz = () => {
+    const r = parseTd3(mrz);
+    if (!r) { setMrzMsg('Could not read an MRZ — paste the two lines from the bottom of the passport.'); return; }
+    setValues((s) => ({
+      ...s,
+      type: r.documentType, countryCode: r.issuingCountry, passportNo: r.passportNumber,
+      surname: r.surname, givenNames: r.givenNames, nationality: r.nationality,
+      dateOfBirth: r.dateOfBirth, sex: r.sex, dateOfExpiry: r.dateOfExpiry,
+      mrz: mrz.replace(/\r?\n/g, '\n').trim(),
+    }));
+    setMrzMsg(r.valid ? 'Auto-filled from MRZ ✓ (check digits valid) — please review.' : 'Auto-filled — but a check digit didn’t validate; please verify the fields.');
+  };
 
   const onPick = async (list: FileList | null) => {
     if (!list) return;
@@ -105,6 +123,25 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
               <CountryControl country={country} onChange={setCountry} />
             </Field>
           </div>
+          {type === 'passport' && (
+            <div style={{ background: '#F4F7FF', border: '1px solid #E0E7FF', borderRadius: 10, padding: 12 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#3538CD' }}>Auto-fill from passport MRZ</span>
+              <p style={{ margin: '2px 0 8px', fontSize: 11.5, color: '#667085' }}>
+                Paste the two machine-readable lines from the bottom of the passport — the fields fill in automatically. (Photo scanning coming next.)
+              </p>
+              <textarea
+                className="anv-input" rows={2} value={mrz} onChange={(e) => setMrz(e.target.value)}
+                placeholder={'P<GBRSMITH<<JOHN<<<<<<<<<<<<<<<<<<<<<<<<<<<\n1234567890GBR8001019M3001017<<<<<<<<<<<<<<04'}
+                style={{ fontFamily: 'monospace', fontSize: 12, resize: 'vertical' }}
+              />
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+                <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={applyMrz} disabled={!mrz.trim()}>
+                  <Icon name="fact_check" size={14} color="#fff" /> Auto-fill
+                </button>
+                {mrzMsg && <span style={{ fontSize: 11.5, color: '#475467' }}>{mrzMsg}</span>}
+              </div>
+            </div>
+          )}
           <div className="anv-field-grid">
             {fields.map((f) => (
               <Field key={f.key} label={f.label} wide={f.wide}>
