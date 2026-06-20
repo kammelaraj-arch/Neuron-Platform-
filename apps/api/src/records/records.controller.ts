@@ -6,6 +6,7 @@ import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { CircleAccess } from '../access/circle-access';
 import { EncryptionService } from '../crypto/encryption.service';
 import { GraphRepo } from '../graph/graph-repo';
+import { regimesFor } from '../db/regime';
 import type { Principal } from '../auth/auth.service';
 import type { EnvelopeEnvelope } from '@anvaya/contracts';
 import * as s from '../db/schema';
@@ -125,7 +126,8 @@ export class RecordsController {
     const sealed: SealedData = { __sealed: this.crypto.sealJson(body.data ?? {}, p.region, `record:${id}:${p.region}`) };
     await db.insert(s.records).values({
       id, circleId, region: p.region, personId: body.personId ?? null,
-      category: body.category, type: body.type, entityId, country, zone, title: body.title.trim(),
+      category: body.category, type: body.type, entityId, country, zone, compliance: regimesFor(country),
+      title: body.title.trim(),
       data: sealed, status: 'current', version, supersedesId: body.supersedesId ?? null,
       validFrom: now, validTo: null, createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
     });

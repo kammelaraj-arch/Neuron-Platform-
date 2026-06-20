@@ -48,6 +48,8 @@ export const persons = pgTable('persons', {
   preferredLanguage: varchar('preferred_language', { length: 12 }),
   /** Extended metadata-driven fields (encrypted at rest for sensitive ones). */
   attributes: jsonb('attributes').notNull().default({}),
+  /** Data-protection regime(s) this person's data falls under (DPDP / UK-GDPR / CCPA). */
+  compliance: text('compliance').array(),
   ...audit,
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
@@ -140,6 +142,9 @@ export const records = pgTable('records', {
   /** Security zone derived from sensitivity (standard | sensitive | restricted) — drives
    *  which encryption key + access policy applies; the most sensitive can be isolated. */
   zone: varchar('zone', { length: 16 }),
+  /** Data-protection regime(s) this record falls under — one or more of DPDP / UK-GDPR /
+   *  CCPA / GDPR (derived from its jurisdiction). Drives consent/retention/erasure handling. */
+  compliance: text('compliance').array(),
   title: text('title').notNull(),
   data: jsonb('data').notNull().default({}),
   /** current = in force; historic = superseded by a newer version (kept for history). */

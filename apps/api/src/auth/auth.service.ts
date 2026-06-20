@@ -6,6 +6,7 @@ import type { RegionCode, EnvelopeEnvelope } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { GraphRepo } from '../graph/graph-repo';
 import { EncryptionService } from '../crypto/encryption.service';
+import { regimesFor } from '../db/regime';
 import * as s from '../db/schema';
 
 // Simple registration: display name, email, country (region), mobile, preferred language.
@@ -56,7 +57,7 @@ export class AuthService {
     const by = acct.user.id;
     await db.insert(s.organisations).values({ id: acct.organisation.id, name: acct.organisation.name, homeRegion: region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await db.insert(s.circles).values({ circleId: acct.circle.circleId, organisationId: acct.organisation.id, circleType: 'family', region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
-    await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, displayName: input.displayName, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, displayName: input.displayName, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await db.insert(s.memberships).values({ id: `m_${rid()}`, personId: acct.ownerPersonId, circleId: acct.circle.circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     // Identity + routing → the Common DB (global control plane).
     await common.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, username: input.email, email: input.email, passwordHash, displayName: input.displayName, region, mustChangePassword: input.password === undefined, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
@@ -139,7 +140,7 @@ export class AuthService {
     const by = p.userId;
     await cell.insert(s.organisations).values({ id: orgId, name: label, homeRegion: region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await cell.insert(s.circles).values({ circleId, organisationId: orgId, circleType: 'family', region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
-    await cell.insert(s.persons).values({ id: personId, circleId, region, displayName: user.displayName, attributes: { email: user.email }, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await cell.insert(s.persons).values({ id: personId, circleId, region, displayName: user.displayName, attributes: { email: user.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await cell.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await common.insert(s.userAccounts).values({ userId: p.userId, circleId, organisationId: orgId, personId, region, label, isDefault: false, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     // Mirror the new account's owner into the country's knowledge graph (best-effort).

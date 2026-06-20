@@ -111,6 +111,8 @@ ALTER TABLE connections ADD COLUMN IF NOT EXISTS created_by varchar(64);
 ALTER TABLE connections ADD COLUMN IF NOT EXISTS updated_by varchar(64);
 ALTER TABLE connections ADD COLUMN IF NOT EXISTS updated_at bigint;
 ALTER TABLE records ADD COLUMN IF NOT EXISTS updated_by varchar(64);
+ALTER TABLE records ADD COLUMN IF NOT EXISTS compliance text[];
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS compliance text[];
 ALTER TABLE record_files ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL DEFAULT 'active';
 ALTER TABLE record_files ADD COLUMN IF NOT EXISTS updated_by varchar(64);
 ALTER TABLE record_files ADD COLUMN IF NOT EXISTS updated_at bigint;
