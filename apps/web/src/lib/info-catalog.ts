@@ -14,7 +14,12 @@ import { recordFields, isJurisdictionalType, jurisdictionsForType, type RecordFi
 import { fieldRegex } from './field-validation';
 
 const T = 1_700_000_000_000;
-const base = (id: string) => ({ id, isActive: true, status: 'active' as const, createdAt: T, updatedAt: T });
+// Every catalog record carries the full auditable base: lifecycle status + who/when created
+// & updated (CatalogRecordBase). Generated entries are authored by the catalog generator.
+const base = (id: string) => ({
+  id, isActive: true, status: 'active' as const,
+  createdAt: T, createdBy: 'system:catalog', updatedAt: T, updatedBy: 'system:catalog',
+});
 
 /** The Information Library, treated as one internal OneFabric data source. */
 export const INFO_SOURCE_ID = 'ds_info_library';

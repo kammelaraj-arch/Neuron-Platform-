@@ -36,13 +36,22 @@ export default function EntityModelPage() {
   const patternById = useMemo(() => new Map(snapshot.validationPatterns.map((v) => [v.id, v])), [snapshot]);
   const regexOf = (f: CatalogField) => (f.validationPatternId ? patternById.get(f.validationPatternId)?.pattern ?? '' : '');
 
+  const yn = (b: boolean) => (b ? 'Yes' : '—');
   const columns: GridDataSource<CatalogField>['columns'] = [
-    { key: 'displayName', header: 'Field' },
+    { key: 'name', header: 'Name' },
+    { key: 'displayName', header: 'Label' },
     { key: 'dataType', header: 'Type' },
     { key: 'controlType', header: 'Control' },
     { key: 'validation', header: 'Validation (regex)', value: (f) => regexOf(f), sortable: false },
+    { key: 'required', header: 'Required', value: (f) => yn(f.isRequired) },
+    { key: 'readOnly', header: 'Read-only', value: (f) => yn(f.isReadOnly) },
+    { key: 'nullable', header: 'Nullable', value: (f) => yn(f.nullable) },
     { key: 'securityLevel', header: 'Sensitivity', value: (f) => f.classification.securityLevel },
+    { key: 'temporal', header: 'Temporal', value: (f) => f.classification.temporal },
     { key: 'criticality', header: 'Criticality' },
+    { key: 'jurisdiction', header: 'Jurisdiction', value: (f) => f.jurisdiction ?? '' },
+    { key: 'status', header: 'Status', value: (f) => f.status },
+    { key: 'updated', header: 'Updated', value: (f) => `${f.updatedBy ?? ''} ${new Date(f.updatedAt).toISOString().slice(0, 10)}` },
   ];
   const src: GridDataSource<CatalogField> = useMemo(() => ({ columns, rows: ownFields }), [ownFields]);
 
@@ -113,6 +122,10 @@ export default function EntityModelPage() {
                   ? <Fact label="Inherits from" value={`${parent.displayName} (+${parentFields.length} fields)`} />
                   : <Fact label="Inherited by" value={kids.length ? `${kids.length} country entit${kids.length === 1 ? 'y' : 'ies'}` : '—'} />}
                 <Fact label="Effective fields" value={String(ownFields.length + parentFields.length)} />
+                <Fact label="Status" value={`${selected.status}${selected.isActive ? ' · active' : ''}`} />
+                <Fact label="Temporal" value={selected.defaultClassification.temporal} />
+                <Fact label="Created" value={`${selected.createdBy ?? '—'} · ${new Date(selected.createdAt).toISOString().slice(0, 10)}`} />
+                <Fact label="Updated" value={`${selected.updatedBy ?? '—'} · ${new Date(selected.updatedAt).toISOString().slice(0, 10)}`} />
               </div>
               {/* Relationships */}
               <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
