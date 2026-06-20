@@ -83,6 +83,7 @@ export interface RecordItem {
   circleId: string;
   category: string;
   type: string;
+  entityId?: string | null;
   country?: string | null;
   zone?: string | null;
   title: string;
@@ -102,6 +103,7 @@ export interface CreateRecordInput {
   title: string;
   data?: Record<string, unknown>;
   personId?: string;
+  entityId?: string;
   country?: string;
   zone?: string;
   supersedesId?: string;

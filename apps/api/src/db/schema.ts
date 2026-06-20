@@ -106,6 +106,10 @@ export const records = pgTable('records', {
   personId: varchar('person_id', { length: 64 }),
   category: varchar('category', { length: 48 }).notNull(),
   type: varchar('type', { length: 48 }).notNull(),
+  /** OneFabric catalog entity this record instantiates (e.g. e_passport_uk). Documents
+   *  that differ by country are catalogued as SEPARATE entities; this is the addressing
+   *  key. Storage stays one table — the entity is the logical, catalogued model. */
+  entityId: varchar('entity_id', { length: 64 }),
   /** Jurisdiction the record PERTAINS to (e.g. an India property for a UK resident).
    *  Distinct from `region` (residency / where the bytes are stored). */
   country: varchar('country', { length: 4 }),

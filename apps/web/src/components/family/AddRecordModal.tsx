@@ -12,6 +12,7 @@ import type { RegionCode } from '@anvaya/contracts';
 import { api, apiEnabled, ApiError } from '@/lib/api';
 import { recordFields, type RecordField } from '@/lib/record-fields';
 import { recordFieldContract } from '@/lib/record-contracts';
+import { entityIdForType } from '@/lib/info-catalog';
 import { useOnboarding } from '@/context/onboarding';
 import { CameraCapture } from './CameraCapture';
 
@@ -75,7 +76,7 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
     if (notes.trim()) data.notes = notes.trim();
     try {
       if (apiEnabled()) {
-        const rec = await api.records.create({ category, type, title: title.trim(), data, country, ...(supersedesId ? { supersedesId } : {}) });
+        const rec = await api.records.create({ category, type, title: title.trim(), data, country, entityId: entityIdForType(type, country), ...(supersedesId ? { supersedesId } : {}) });
         for (const f of files) await api.records.addFile(rec.id, f);
       }
       onSaved(category, type);

@@ -1,0 +1,2976 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anvaya — Information Library entity model</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({startOnLoad:true, theme:'neutral'});</script>
+<style>
+  :root{--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f8fafc}
+  *{box-sizing:border-box} body{margin:0;font:14px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 22px 80px}
+  h1{font-size:26px;margin:0 0 4px} .lead{color:var(--muted);margin:0 0 26px;max-width:760px}
+  h2{font-size:18px;margin:34px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  table{border-collapse:collapse;width:100%;font-size:13px} th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  code{font:12px ui-monospace,Menlo,monospace;background:#f1f5f9;padding:1px 6px;border-radius:5px}
+  .entity{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .entity h3{margin:0;font-size:15px} .eid{font:11px ui-monospace,monospace;color:var(--muted);font-weight:400;margin-left:8px}
+  .jbadge{font-size:10.5px;font-weight:700;color:#3730a3;background:#e0e7ff;border-radius:999px;padding:2px 8px;margin-left:8px;text-transform:uppercase;letter-spacing:.04em}
+  .meta{color:var(--muted);font-size:12px;margin:3px 0 10px} .fname{font:11px ui-monospace,monospace;color:var(--muted)}
+  .sec{color:#fff;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700}
+  .grid{columns:2;column-gap:14px} @media(max-width:760px){.grid{columns:1}}
+</style></head><body><div class="wrap">
+<h1>Anvaya — Information Library entity model</h1>
+<p class="lead">Each record type is catalogued in OneFabric as its own <b>entity</b> with typed,
+jurisdiction-aware <b>fields</b>. Documents whose official form differs by country (passport,
+driving licence, vehicle registration, bank account, certificates, MOT/PUC, birth certificate,
+visa) are catalogued as a <b>separate entity per country</b>. Uniform documents share one entity.
+Generated from the live catalog — 67 entities.</p>
+
+<h2>Relationships</h2>
+<div class="card"><pre class="mermaid">erDiagram
+  ORGANISATION ||--o{ CIRCLE : owns
+  CIRCLE ||--o{ PERSON : has
+  CIRCLE ||--o{ MEMBERSHIP : grants
+  PERSON ||--o{ MEMBERSHIP : in
+  CIRCLE ||--o{ RECORD : files
+  PERSON ||--o{ RECORD : concerns
+  RECORD ||--o{ RECORD_FILE : "scan/photo"
+  CATALOG_ENTITY ||--o{ CATALOG_FIELD : defines
+  CATALOG_ENTITY ||--o{ RECORD : "instance of"
+  DATA_SOURCE ||--o{ CATALOG_ENTITY : catalogues
+  USER ||--o{ USER_ACCOUNT : "switches between"
+  USER_ACCOUNT }o--|| CIRCLE : "points to"
+  RECORD {
+    string id PK
+    string entity_id FK
+    string circle_id FK
+    string type
+    string country
+    string zone
+    jsonb data "encrypted at rest"
+  }
+  CATALOG_ENTITY {
+    string id PK
+    string name
+    string display_name
+    string data_source_id FK
+    string default_classification
+  }
+  CATALOG_FIELD {
+    string id PK
+    string entity_id FK
+    string name
+    string data_type
+    string control_type
+    string classification
+    string jurisdiction
+  }</pre></div>
+
+<h2>Entity catalog (67)</h2>
+<div class="card"><table><thead><tr><th>Entity</th><th>Category</th><th>Catalog id</th><th style="text-align:right">Fields</th><th>Per-country</th></tr></thead>
+<tbody><tr><td><b>Certificates &amp; degrees (IN)</b></td><td>Education &amp; work</td><td><code>e_certificates_in</code></td><td style="text-align:right">9</td><td>yes</td></tr><tr><td><b>Certificates &amp; degrees (UK)</b></td><td>Education &amp; work</td><td><code>e_certificates_uk</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Certificates &amp; degrees (US)</b></td><td>Education &amp; work</td><td><code>e_certificates_us</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Employment &amp; contracts</b></td><td>Education &amp; work</td><td><code>e_employment</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>School / college enrolments</b></td><td>Education &amp; work</td><td><code>e_enrolments</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Bank accounts (IN)</b></td><td>Finance &amp; banking</td><td><code>e_bank_accounts_in</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Bank accounts (UK)</b></td><td>Finance &amp; banking</td><td><code>e_bank_accounts_uk</code></td><td style="text-align:right">7</td><td>yes</td></tr><tr><td><b>Bank accounts (US)</b></td><td>Finance &amp; banking</td><td><code>e_bank_accounts_us</code></td><td style="text-align:right">6</td><td>yes</td></tr><tr><td><b>Cards</b></td><td>Finance &amp; banking</td><td><code>e_credit_cards</code></td><td style="text-align:right">10</td><td>—</td></tr><tr><td><b>Crypto &amp; digital assets</b></td><td>Finance &amp; banking</td><td><code>e_crypto</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Investments</b></td><td>Finance &amp; banking</td><td><code>e_investments</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Loans</b></td><td>Finance &amp; banking</td><td><code>e_loans</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Pensions</b></td><td>Finance &amp; banking</td><td><code>e_pensions</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Tax returns</b></td><td>Finance &amp; banking</td><td><code>e_tax</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>GP &amp; dental</b></td><td>Health</td><td><code>e_gp_dental</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Medical records</b></td><td>Health</td><td><code>e_medical_records</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Prescriptions</b></td><td>Health</td><td><code>e_prescriptions</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Vaccinations</b></td><td>Health</td><td><code>e_vaccinations</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Aadhaar</b></td><td>Identity &amp; personal</td><td><code>e_aadhaar</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Birth certificate (IN)</b></td><td>Identity &amp; personal</td><td><code>e_birth_certificate_in</code></td><td style="text-align:right">11</td><td>yes</td></tr><tr><td><b>Birth certificate (UK)</b></td><td>Identity &amp; personal</td><td><code>e_birth_certificate_uk</code></td><td style="text-align:right">16</td><td>yes</td></tr><tr><td><b>Birth certificate (US)</b></td><td>Identity &amp; personal</td><td><code>e_birth_certificate_us</code></td><td style="text-align:right">13</td><td>yes</td></tr><tr><td><b>Driving licence (IN)</b></td><td>Identity &amp; personal</td><td><code>e_driving_licence_in</code></td><td style="text-align:right">12</td><td>yes</td></tr><tr><td><b>Driving licence (UK)</b></td><td>Identity &amp; personal</td><td><code>e_driving_licence_uk</code></td><td style="text-align:right">12</td><td>yes</td></tr><tr><td><b>Driving licence (US)</b></td><td>Identity &amp; personal</td><td><code>e_driving_licence_us</code></td><td style="text-align:right">15</td><td>yes</td></tr><tr><td><b>Marriage certificate</b></td><td>Identity &amp; personal</td><td><code>e_marriage_certificate</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>National Insurance</b></td><td>Identity &amp; personal</td><td><code>e_ni_number</code></td><td style="text-align:right">2</td><td>—</td></tr><tr><td><b>OCI card</b></td><td>Identity &amp; personal</td><td><code>e_oci</code></td><td style="text-align:right">11</td><td>—</td></tr><tr><td><b>PAN card</b></td><td>Identity &amp; personal</td><td><code>e_pan</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Passport (IN)</b></td><td>Identity &amp; personal</td><td><code>e_passport_in</code></td><td style="text-align:right">18</td><td>yes</td></tr><tr><td><b>Passport (UK)</b></td><td>Identity &amp; personal</td><td><code>e_passport_uk</code></td><td style="text-align:right">13</td><td>yes</td></tr><tr><td><b>Passport (US)</b></td><td>Identity &amp; personal</td><td><code>e_passport_us</code></td><td style="text-align:right">14</td><td>yes</td></tr><tr><td><b>Social Security</b></td><td>Identity &amp; personal</td><td><code>e_ssn</code></td><td style="text-align:right">2</td><td>—</td></tr><tr><td><b>Visa &amp; immigration (IN)</b></td><td>Identity &amp; personal</td><td><code>e_visa_immigration_in</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Visa &amp; immigration (UK)</b></td><td>Identity &amp; personal</td><td><code>e_visa_immigration_uk</code></td><td style="text-align:right">11</td><td>yes</td></tr><tr><td><b>Visa &amp; immigration (US)</b></td><td>Identity &amp; personal</td><td><code>e_visa_immigration_us</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Voter ID (EPIC)</b></td><td>Identity &amp; personal</td><td><code>e_voter_id</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Health / medical</b></td><td>Insurance</td><td><code>e_health_insurance</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Home &amp; contents</b></td><td>Insurance</td><td><code>e_home_insurance</code></td><td style="text-align:right">5</td><td>—</td></tr><tr><td><b>Life</b></td><td>Insurance</td><td><code>e_life_insurance</code></td><td style="text-align:right">5</td><td>—</td></tr><tr><td><b>Travel</b></td><td>Insurance</td><td><code>e_travel_insurance</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Vehicle / motor</b></td><td>Insurance</td><td><code>e_motor_insurance</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Nominations &amp; beneficiaries</b></td><td>Legal &amp; estate</td><td><code>e_nominations</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Power of attorney</b></td><td>Legal &amp; estate</td><td><code>e_power_of_attorney</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Trusts</b></td><td>Legal &amp; estate</td><td><code>e_trusts</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Will</b></td><td>Legal &amp; estate</td><td><code>e_will</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Council tax / property tax</b></td><td>Property &amp; home</td><td><code>e_property_tax</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Home improvements &amp; warranties</b></td><td>Property &amp; home</td><td><code>e_home_improvements</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Mortgage</b></td><td>Property &amp; home</td><td><code>e_mortgage</code></td><td style="text-align:right">7</td><td>—</td></tr><tr><td><b>Tenancy / rental agreement</b></td><td>Property &amp; home</td><td><code>e_tenancy</code></td><td style="text-align:right">6</td><td>—</td></tr><tr><td><b>Title deeds / ownership</b></td><td>Property &amp; home</td><td><code>e_title_deeds</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Clubs &amp; associations</b></td><td>Subscriptions &amp; memberships</td><td><code>e_clubs</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Gym &amp; wellbeing</b></td><td>Subscriptions &amp; memberships</td><td><code>e_gym</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Streaming &amp; media</b></td><td>Subscriptions &amp; memberships</td><td><code>e_streaming</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Broadband / internet</b></td><td>Utilities</td><td><code>e_broadband</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Electricity</b></td><td>Utilities</td><td><code>e_electricity</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Gas</b></td><td>Utilities</td><td><code>e_gas</code></td><td style="text-align:right">4</td><td>—</td></tr><tr><td><b>Mobile &amp; phone</b></td><td>Utilities</td><td><code>e_mobile</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>TV &amp; streaming</b></td><td>Utilities</td><td><code>e_tv</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>Water</b></td><td>Utilities</td><td><code>e_water</code></td><td style="text-align:right">2</td><td>—</td></tr><tr><td><b>Finance / lease</b></td><td>Vehicles</td><td><code>e_vehicle_finance</code></td><td style="text-align:right">3</td><td>—</td></tr><tr><td><b>MOT / PUC / inspection (IN)</b></td><td>Vehicles</td><td><code>e_mot_service_in</code></td><td style="text-align:right">7</td><td>yes</td></tr><tr><td><b>MOT / PUC / inspection (UK)</b></td><td>Vehicles</td><td><code>e_mot_service_uk</code></td><td style="text-align:right">7</td><td>yes</td></tr><tr><td><b>MOT / PUC / inspection (US)</b></td><td>Vehicles</td><td><code>e_mot_service_us</code></td><td style="text-align:right">8</td><td>yes</td></tr><tr><td><b>Registration &amp; ownership (IN)</b></td><td>Vehicles</td><td><code>e_registration_in</code></td><td style="text-align:right">22</td><td>yes</td></tr><tr><td><b>Registration &amp; ownership (UK)</b></td><td>Vehicles</td><td><code>e_registration_uk</code></td><td style="text-align:right">15</td><td>yes</td></tr><tr><td><b>Registration &amp; ownership (US)</b></td><td>Vehicles</td><td><code>e_registration_us</code></td><td style="text-align:right">12</td><td>yes</td></tr></tbody></table></div>
+
+<h2>Entities &amp; fields</h2>
+<section class="entity"><h3>Certificates &amp; degrees (IN) <span class="eid">e_certificates_in</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Education &amp; work · 9 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Qualification (SSC / HSC / B.Tech / …)</b><br><span class="fname">qualification</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Board / University</b><br><span class="fname">boardUniversity</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>School / College</b><br><span class="fname">institution</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Stream / specialisation</b><br><span class="fname">stream</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Registration number</b><br><span class="fname">registrationNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Roll / seat number</b><br><span class="fname">rollNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Year of passing</b><br><span class="fname">yearOfPassing</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Percentage / CGPA</b><br><span class="fname">result</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Division / class</b><br><span class="fname">division</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Certificates &amp; degrees (UK) <span class="eid">e_certificates_uk</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Education &amp; work · 8 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Qualification (GCSE / A-Level / BSc Hons / …)</b><br><span class="fname">qualification</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Awarding body (exam board / university)</b><br><span class="fname">awardingBody</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>School / College / University</b><br><span class="fname">institution</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Subject(s)</b><br><span class="fname">subjects</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Grade(s)</b><br><span class="fname">grade</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Classification (e.g. First, 2:1)</b><br><span class="fname">classification</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Candidate / certificate number</b><br><span class="fname">candidateNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Year awarded</b><br><span class="fname">yearAwarded</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Certificates &amp; degrees (US) <span class="eid">e_certificates_us</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Education &amp; work · 8 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Degree (HS Diploma / Associate / Bachelor / Master / …)</b><br><span class="fname">qualification</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Institution</b><br><span class="fname">institution</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Major / field of study</b><br><span class="fname">major</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Minor</b><br><span class="fname">minor</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>GPA</b><br><span class="fname">gpa</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Honors (cum laude…)</b><br><span class="fname">honors</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Graduation date</b><br><span class="fname">graduationDate</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Certificate / diploma number</b><br><span class="fname">certificateNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Employment &amp; contracts <span class="eid">e_employment</span></h3>
+    <div class="meta">Education &amp; work · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>School / college enrolments <span class="eid">e_enrolments</span></h3>
+    <div class="meta">Education &amp; work · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Bank accounts (IN) <span class="eid">e_bank_accounts_in</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Finance &amp; banking · 8 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Bank</b><br><span class="fname">bank</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Account holder name</b><br><span class="fname">accountName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Account type</b><br><span class="fname">accountType</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Account number</b><br><span class="fname">accountNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>IFSC code</b><br><span class="fname">ifsc</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Branch</b><br><span class="fname">branch</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>MICR code</b><br><span class="fname">micr</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>UPI ID</b><br><span class="fname">upiId</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Bank accounts (UK) <span class="eid">e_bank_accounts_uk</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Finance &amp; banking · 7 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Bank</b><br><span class="fname">bank</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Account name</b><br><span class="fname">accountName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Account type</b><br><span class="fname">accountType</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Sort code (XX-XX-XX)</b><br><span class="fname">sortCode</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Account number (8 digits)</b><br><span class="fname">accountNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>IBAN</b><br><span class="fname">iban</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>BIC / SWIFT</b><br><span class="fname">bic</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Bank accounts (US) <span class="eid">e_bank_accounts_us</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Finance &amp; banking · 6 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Bank</b><br><span class="fname">bank</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Account name</b><br><span class="fname">accountName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Account type</b><br><span class="fname">accountType</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Routing number (ABA, 9 digits)</b><br><span class="fname">routingNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Account number</b><br><span class="fname">accountNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>SWIFT (international)</b><br><span class="fname">swift</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Cards <span class="eid">e_credit_cards</span></h3>
+    <div class="meta">Finance &amp; banking · 10 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Card type</b><br><span class="fname">cardType</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Network</b><br><span class="fname">network</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Issuing bank</b><br><span class="fname">issuer</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Name on card</b><br><span class="fname">nameOnCard</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Card number</b><br><span class="fname">cardNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Last 4 digits</b><br><span class="fname">last4</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Expiry (MM/YY)</b><br><span class="fname">expiry</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Linked sort code / account</b><br><span class="fname">sortCode</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Credit limit</b><br><span class="fname">creditLimit</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Statement day</b><br><span class="fname">statementDate</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Crypto &amp; digital assets <span class="eid">e_crypto</span></h3>
+    <div class="meta">Finance &amp; banking · 7 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Exchange / wallet name</b><br><span class="fname">holding</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Type</b><br><span class="fname">kind</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Assets held (BTC, ETH…)</b><br><span class="fname">assets</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Public wallet address</b><br><span class="fname">walletAddress</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Network (chain)</b><br><span class="fname">network</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>2FA method</b><br><span class="fname">twoFactor</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Where recovery info is kept (NOT the seed)</b><br><span class="fname">recoveryLocation</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Investments <span class="eid">e_investments</span></h3>
+    <div class="meta">Finance &amp; banking · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Loans <span class="eid">e_loans</span></h3>
+    <div class="meta">Finance &amp; banking · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Pensions <span class="eid">e_pensions</span></h3>
+    <div class="meta">Finance &amp; banking · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Tax returns <span class="eid">e_tax</span></h3>
+    <div class="meta">Finance &amp; banking · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>GP &amp; dental <span class="eid">e_gp_dental</span></h3>
+    <div class="meta">Health · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Medical records <span class="eid">e_medical_records</span></h3>
+    <div class="meta">Health · 3 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Prescriptions <span class="eid">e_prescriptions</span></h3>
+    <div class="meta">Health · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Vaccinations <span class="eid">e_vaccinations</span></h3>
+    <div class="meta">Health · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Aadhaar <span class="eid">e_aadhaar</span></h3>
+    <div class="meta">Identity &amp; personal · 7 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Aadhaar number</b><br><span class="fname">aadhaarNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Name</b><br><span class="fname">name</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / year of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Gender</b><br><span class="fname">sex</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Enrolment number</b><br><span class="fname">enrolmentNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>VID (virtual ID)</b><br><span class="fname">vid</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Birth certificate (IN) <span class="eid">e_birth_certificate_in</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 11 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Name</b><br><span class="fname">name</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Sex</b><br><span class="fname">sex</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Time of birth</b><br><span class="fname">timeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Registration No.</b><br><span class="fname">registrationNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of registration</b><br><span class="fname">dateOfRegistration</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Father's name</b><br><span class="fname">fathersName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Mother's name</b><br><span class="fname">mothersName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Issuing authority (Nagarpalika / Municipality)</b><br><span class="fname">issuingAuthority</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Birth certificate (UK) <span class="eid">e_birth_certificate_uk</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 16 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Entry number</b><br><span class="fname">entryNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Application / certificate number</b><br><span class="fname">applicationNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Registration district</b><br><span class="fname">registrationDistrict</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Sub-district</b><br><span class="fname">subDistrict</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Administrative area</b><br><span class="fname">adminArea</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Child — name &amp; surname</b><br><span class="fname">childName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Sex</b><br><span class="fname">sex</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Father — name &amp; surname</b><br><span class="fname">fatherName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Father's occupation</b><br><span class="fname">fatherOccupation</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Mother — name &amp; surname</b><br><span class="fname">motherName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Mother's maiden surname</b><br><span class="fname">motherMaidenName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Usual address</b><br><span class="fname">usualAddress</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Date of registration</b><br><span class="fname">dateOfRegistration</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Registrar</b><br><span class="fname">registrar</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Birth certificate (US) <span class="eid">e_birth_certificate_us</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 13 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>State file number</b><br><span class="fname">stateFileNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Local registration number</b><br><span class="fname">localRegistrationNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Child — full name</b><br><span class="fname">childName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Sex</b><br><span class="fname">sex</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Time of birth</b><br><span class="fname">timeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Place of birth (hospital / facility)</b><br><span class="fname">placeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>City</b><br><span class="fname">city</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>County</b><br><span class="fname">county</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>State</b><br><span class="fname">state</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Parent 1 — name</b><br><span class="fname">parent1</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Parent 2 — name</b><br><span class="fname">parent2</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Date registered</b><br><span class="fname">dateRegistered</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Driving licence (IN) <span class="eid">e_driving_licence_in</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 12 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Licence number</b><br><span class="fname">licenceNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Name</b><br><span class="fname">name</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Father's / Husband's name</b><br><span class="fname">fathersName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Blood group</b><br><span class="fname">bloodGroup</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of issue</b><br><span class="fname">dateOfIssue</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Validity (non-transport)</b><br><span class="fname">validTill</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Validity (transport)</b><br><span class="fname">validTillTransport</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Class of vehicle (e.g. LMV, MCWG)</b><br><span class="fname">vehicleClasses</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Issuing authority (RTO)</b><br><span class="fname">issuingAuthority</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Mobile no.</b><br><span class="fname">mobile</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Present address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Driving licence (UK) <span class="eid">e_driving_licence_uk</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 12 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>1. Surname</b><br><span class="fname">surname</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>2. First names</b><br><span class="fname">firstNames</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Title</b><br><span class="fname">title</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>3. Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>3. Place of birth</b><br><span class="fname">placeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>4a. Date of issue</b><br><span class="fname">dateOfIssue</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>4b. Date of expiry</b><br><span class="fname">dateOfExpiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>4c. Issued by</b><br><span class="fname">issuingAuthority</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>5. Licence number</b><br><span class="fname">licenceNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>8. Address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>9. Categories (e.g. AM/A/B1/B/BE)</b><br><span class="fname">entitlements</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Category valid-from / valid-to / codes</b><br><span class="fname">categoryDates</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Driving licence (US) <span class="eid">e_driving_licence_us</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 15 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>DL / ID number</b><br><span class="fname">licenceNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Name</b><br><span class="fname">name</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Class</b><br><span class="fname">class</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Date of birth (DOB)</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Sex</b><br><span class="fname">sex</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Issuing state</b><br><span class="fname">issueState</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Issue date (ISS)</b><br><span class="fname">dateOfIssue</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Expiry date (EXP)</b><br><span class="fname">dateOfExpiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Height (HGT)</b><br><span class="fname">height</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Weight (WGT)</b><br><span class="fname">weight</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Eyes</b><br><span class="fname">eyes</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Restrictions</b><br><span class="fname">restrictions</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Endorsements</b><br><span class="fname">endorsements</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>REAL ID / veteran / donor</b><br><span class="fname">realId</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Marriage certificate <span class="eid">e_marriage_certificate</span></h3>
+    <div class="meta">Identity &amp; personal · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>National Insurance <span class="eid">e_ni_number</span></h3>
+    <div class="meta">Identity &amp; personal · 2 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>National Insurance number</b><br><span class="fname">niNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Name as on record</b><br><span class="fname">nameOnRecord</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>OCI card <span class="eid">e_oci</span></h3>
+    <div class="meta">Identity &amp; personal · 11 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>OCI registration / card no.</b><br><span class="fname">ociNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Surname</b><br><span class="fname">surname</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Given name(s)</b><br><span class="fname">givenNames</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Sex</b><br><span class="fname">sex</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Present nationality</b><br><span class="fname">nationality</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Occupation</b><br><span class="fname">occupation</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of issue</b><br><span class="fname">dateOfIssue</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Linked passport no.</b><br><span class="fname">linkedPassportNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Machine-readable zone (MRZ)</b><br><span class="fname">mrz</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>PAN card <span class="eid">e_pan</span></h3>
+    <div class="meta">Identity &amp; personal · 4 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Permanent Account Number (PAN)</b><br><span class="fname">panNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Name</b><br><span class="fname">name</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Father's name</b><br><span class="fname">fathersName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Passport (IN) <span class="eid">e_passport_in</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 18 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Type</b><br><span class="fname">type</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Code</b><br><span class="fname">countryCode</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Passport No.</b><br><span class="fname">passportNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Surname</b><br><span class="fname">surname</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Given name(s)</b><br><span class="fname">givenNames</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Sex</b><br><span class="fname">sex</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Place of issue</b><br><span class="fname">placeOfIssue</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of issue</b><br><span class="fname">dateOfIssue</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of expiry</b><br><span class="fname">dateOfExpiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>File number</b><br><span class="fname">fileNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Father's / legal guardian's name</b><br><span class="fname">fathersName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Mother's name</b><br><span class="fname">mothersName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Spouse's name</b><br><span class="fname">spouseName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Machine-readable zone (MRZ)</b><br><span class="fname">mrz</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Passport (UK) <span class="eid">e_passport_uk</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 13 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Type</b><br><span class="fname">type</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Country code</b><br><span class="fname">countryCode</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Passport No.</b><br><span class="fname">passportNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Surname</b><br><span class="fname">surname</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Given names</b><br><span class="fname">givenNames</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Sex</b><br><span class="fname">sex</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Date of issue</b><br><span class="fname">dateOfIssue</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Date of expiry</b><br><span class="fname">dateOfExpiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Authority</b><br><span class="fname">issuingAuthority</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Machine-readable zone (MRZ)</b><br><span class="fname">mrz</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>UK</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Passport (US) <span class="eid">e_passport_us</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 14 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Type</b><br><span class="fname">type</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Code</b><br><span class="fname">countryCode</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Passport No.</b><br><span class="fname">passportNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Surname</b><br><span class="fname">surname</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Given names</b><br><span class="fname">givenNames</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Sex</b><br><span class="fname">sex</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Date of issue</b><br><span class="fname">dateOfIssue</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Date of expiry</b><br><span class="fname">dateOfExpiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Authority</b><br><span class="fname">issuingAuthority</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Endorsements</b><br><span class="fname">endorsements</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Machine-readable zone (MRZ)</b><br><span class="fname">mrz</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Social Security <span class="eid">e_ssn</span></h3>
+    <div class="meta">Identity &amp; personal · 2 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Social Security Number</b><br><span class="fname">ssn</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Name as on card</b><br><span class="fname">nameOnCard</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>US</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Visa &amp; immigration (IN) <span class="eid">e_visa_immigration_in</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 8 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Document type</b><br><span class="fname">documentType</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Number</b><br><span class="fname">number</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Holder name</b><br><span class="fname">holderName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Issuing country</b><br><span class="fname">issuingCountry</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Valid from</b><br><span class="fname">validFrom</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Valid until</b><br><span class="fname">validUntil</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Conditions</b><br><span class="fname">conditions</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Visa &amp; immigration (UK) <span class="eid">e_visa_immigration_uk</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 11 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Permit number</b><br><span class="fname">permitNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Name</b><br><span class="fname">name</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Place of birth</b><br><span class="fname">placeOfBirth</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Sex</b><br><span class="fname">sex</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Valid until</b><br><span class="fname">validUntil</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Place &amp; date of issue</b><br><span class="fname">placeDateOfIssue</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Type of permit / leave</b><br><span class="fname">typeOfPermit</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Remarks / conditions</b><br><span class="fname">remarks</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Machine-readable zone (MRZ)</b><br><span class="fname">mrz</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Visa &amp; immigration (US) <span class="eid">e_visa_immigration_us</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Identity &amp; personal · 8 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Document type</b><br><span class="fname">documentType</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Number</b><br><span class="fname">number</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Holder name</b><br><span class="fname">holderName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Nationality</b><br><span class="fname">nationality</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Issuing country</b><br><span class="fname">issuingCountry</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Valid from</b><br><span class="fname">validFrom</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Valid until</b><br><span class="fname">validUntil</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Conditions</b><br><span class="fname">conditions</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Voter ID (EPIC) <span class="eid">e_voter_id</span></h3>
+    <div class="meta">Identity &amp; personal · 7 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>EPIC number</b><br><span class="fname">epicNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Elector's name</b><br><span class="fname">electorName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Father's / Husband's name</b><br><span class="fname">fathersName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Sex</b><br><span class="fname">sex</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of birth</b><br><span class="fname">dateOfBirth</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Assembly constituency</b><br><span class="fname">constituency</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Health / medical <span class="eid">e_health_insurance</span></h3>
+    <div class="meta">Insurance · 4 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Insurer</b><br><span class="fname">insurer</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Policy number</b><br><span class="fname">policyNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Cover</b><br><span class="fname">cover</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Renewal date</b><br><span class="fname">renewal</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Home &amp; contents <span class="eid">e_home_insurance</span></h3>
+    <div class="meta">Insurance · 5 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Insurer</b><br><span class="fname">insurer</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Policy number</b><br><span class="fname">policyNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Cover / sum insured</b><br><span class="fname">cover</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Renewal date</b><br><span class="fname">renewal</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Insured address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Life <span class="eid">e_life_insurance</span></h3>
+    <div class="meta">Insurance · 5 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Insurer</b><br><span class="fname">insurer</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Policy number</b><br><span class="fname">policyNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Sum assured</b><br><span class="fname">sumAssured</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Beneficiary</b><br><span class="fname">beneficiary</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Premium / renewal date</b><br><span class="fname">renewal</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Travel <span class="eid">e_travel_insurance</span></h3>
+    <div class="meta">Insurance · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Vehicle / motor <span class="eid">e_motor_insurance</span></h3>
+    <div class="meta">Insurance · 4 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Insurer</b><br><span class="fname">insurer</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Policy number</b><br><span class="fname">policyNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Vehicle reg</b><br><span class="fname">vehicle</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Renewal date</b><br><span class="fname">renewal</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Nominations &amp; beneficiaries <span class="eid">e_nominations</span></h3>
+    <div class="meta">Legal &amp; estate · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Power of attorney <span class="eid">e_power_of_attorney</span></h3>
+    <div class="meta">Legal &amp; estate · 3 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Trusts <span class="eid">e_trusts</span></h3>
+    <div class="meta">Legal &amp; estate · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Will <span class="eid">e_will</span></h3>
+    <div class="meta">Legal &amp; estate · 4 fields · default secret</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Where it is kept</b><br><span class="fname">location</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Executor</b><br><span class="fname">executor</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Solicitor</b><br><span class="fname">solicitor</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date executed</b><br><span class="fname">dated</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#dc2626">secret</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Council tax / property tax <span class="eid">e_property_tax</span></h3>
+    <div class="meta">Property &amp; home · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Home improvements &amp; warranties <span class="eid">e_home_improvements</span></h3>
+    <div class="meta">Property &amp; home · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Mortgage <span class="eid">e_mortgage</span></h3>
+    <div class="meta">Property &amp; home · 7 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Lender</b><br><span class="fname">lender</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Account number</b><br><span class="fname">accountNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Balance</b><br><span class="fname">balance</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Interest rate %</b><br><span class="fname">rate</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Term</b><br><span class="fname">term</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Renewal / review date</b><br><span class="fname">renewal</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Property address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Tenancy / rental agreement <span class="eid">e_tenancy</span></h3>
+    <div class="meta">Property &amp; home · 6 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Landlord / agent</b><br><span class="fname">landlord</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Start date</b><br><span class="fname">start</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>End date</b><br><span class="fname">end</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Rent</b><br><span class="fname">rent</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Deposit</b><br><span class="fname">deposit</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Property address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Title deeds / ownership <span class="eid">e_title_deeds</span></h3>
+    <div class="meta">Property &amp; home · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Clubs &amp; associations <span class="eid">e_clubs</span></h3>
+    <div class="meta">Subscriptions &amp; memberships · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Gym &amp; wellbeing <span class="eid">e_gym</span></h3>
+    <div class="meta">Subscriptions &amp; memberships · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Streaming &amp; media <span class="eid">e_streaming</span></h3>
+    <div class="meta">Subscriptions &amp; memberships · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Broadband / internet <span class="eid">e_broadband</span></h3>
+    <div class="meta">Utilities · 4 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Provider</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Account number</b><br><span class="fname">accountNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Package / speed</b><br><span class="fname">speed</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Renewal date</b><br><span class="fname">renewal</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Electricity <span class="eid">e_electricity</span></h3>
+    <div class="meta">Utilities · 4 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Provider</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Account number</b><br><span class="fname">accountNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>MPAN / meter</b><br><span class="fname">mpan</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Tariff</b><br><span class="fname">tariff</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Gas <span class="eid">e_gas</span></h3>
+    <div class="meta">Utilities · 4 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Provider</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Account number</b><br><span class="fname">accountNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>MPRN / meter</b><br><span class="fname">mprn</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Tariff</b><br><span class="fname">tariff</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Mobile &amp; phone <span class="eid">e_mobile</span></h3>
+    <div class="meta">Utilities · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>TV &amp; streaming <span class="eid">e_tv</span></h3>
+    <div class="meta">Utilities · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Water <span class="eid">e_water</span></h3>
+    <div class="meta">Utilities · 2 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Provider</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Account number</b><br><span class="fname">accountNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Finance / lease <span class="eid">e_vehicle_finance</span></h3>
+    <div class="meta">Vehicles · 3 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Reference / number</b><br><span class="fname">reference</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Provider / issuer</b><br><span class="fname">provider</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date / expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>MOT / PUC / inspection (IN) <span class="eid">e_mot_service_in</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Vehicles · 7 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>PUC certificate number</b><br><span class="fname">certificateNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Vehicle registration</b><br><span class="fname">vehicleReg</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Test date</b><br><span class="fname">testDate</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Valid until</b><br><span class="fname">validUntil</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Emission reading</b><br><span class="fname">reading</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Test centre</b><br><span class="fname">testCentre</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Fitness certificate no. (commercial)</b><br><span class="fname">fitnessNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>MOT / PUC / inspection (UK) <span class="eid">e_mot_service_uk</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Vehicles · 7 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>MOT test number</b><br><span class="fname">testNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Vehicle registration</b><br><span class="fname">vehicleReg</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Test date</b><br><span class="fname">testDate</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Expiry date</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Mileage at test</b><br><span class="fname">mileage</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Result</b><br><span class="fname">result</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Testing station</b><br><span class="fname">testStation</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>MOT / PUC / inspection (US) <span class="eid">e_mot_service_us</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Vehicles · 8 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>State</b><br><span class="fname">state</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Certificate / sticker number</b><br><span class="fname">certificateNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Plate</b><br><span class="fname">vehicleReg</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Inspection date</b><br><span class="fname">inspectionDate</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Expiry</b><br><span class="fname">expiry</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Type</b><br><span class="fname">kind</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Inspection station</b><br><span class="fname">station</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Result</b><br><span class="fname">result</span></td>
+      <td><code>string</code></td>
+      <td><code>dropdown</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Registration &amp; ownership (IN) <span class="eid">e_registration_in</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Vehicles · 22 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Regn. number</b><br><span class="fname">registrationNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Date of regn.</b><br><span class="fname">dateOfRegistration</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Regn. validity</b><br><span class="fname">regnValidity</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Owner name</b><br><span class="fname">ownerName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Son / Wife / Daughter of</b><br><span class="fname">sonWifeDaughterOf</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Owner serial</b><br><span class="fname">ownerSerial</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Chassis number</b><br><span class="fname">chassisNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Engine / motor number</b><br><span class="fname">engineNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Maker's name</b><br><span class="fname">makersName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Model name</b><br><span class="fname">modelName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Vehicle class</b><br><span class="fname">vehicleClass</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Fuel</b><br><span class="fname">fuelUsed</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Emission norms</b><br><span class="fname">emissionNorms</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Month/Year of mfg</b><br><span class="fname">mfgDate</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Colour</b><br><span class="fname">colour</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Cubic capacity</b><br><span class="fname">cubicCapacity</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Seating capacity</b><br><span class="fname">seatingCapacity</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Unladen weight (ULW)</b><br><span class="fname">unladenWeight</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Tax up to</b><br><span class="fname">taxUpto</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Card issue date</b><br><span class="fname">cardIssueDate</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Registering authority</b><br><span class="fname">registeringAuthority</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr><tr>
+      <td><b>Address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>IN</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Registration &amp; ownership (UK) <span class="eid">e_registration_uk</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Vehicles · 15 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Registration mark</b><br><span class="fname">registrationNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Document reference number</b><br><span class="fname">documentRefNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Registered keeper</b><br><span class="fname">registeredKeeper</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Keeper address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Make</b><br><span class="fname">make</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Model</b><br><span class="fname">model</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Colour</b><br><span class="fname">colour</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>VIN / chassis number</b><br><span class="fname">vin</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Engine number</b><br><span class="fname">engineNo</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Cylinder capacity (cc)</b><br><span class="fname">cylinderCapacity</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Fuel type</b><br><span class="fname">fuelType</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>CO₂ emissions</b><br><span class="fname">co2</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Date first registered</b><br><span class="fname">dateFirstRegistered</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>Date acquired</b><br><span class="fname">dateOfAcquisition</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr><tr>
+      <td><b>No. of former keepers</b><br><span class="fname">formerKeepers</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>UK</td>
+    </tr></tbody></table></section>
+<section class="entity"><h3>Registration &amp; ownership (US) <span class="eid">e_registration_us</span><span class="jbadge">per-country entity</span></h3>
+    <div class="meta">Vehicles · 12 fields · default personal</div>
+    <table class="fields"><thead><tr><th>Field</th><th>Data type</th><th>Control</th><th>Sensitivity</th><th>Jurisdiction</th></tr></thead>
+    <tbody><tr>
+      <td><b>Plate number</b><br><span class="fname">plateNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>State</b><br><span class="fname">state</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Class</b><br><span class="fname">class</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>VIN</b><br><span class="fname">vin</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Make / body</b><br><span class="fname">make</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Model year</b><br><span class="fname">modelYear</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Weight / length</b><br><span class="fname">weightLength</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Title number</b><br><span class="fname">titleNumber</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Title date</b><br><span class="fname">titleDate</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Expiration date</b><br><span class="fname">expirationDate</span></td>
+      <td><code>date</code></td>
+      <td><code>date</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Owner(s)</b><br><span class="fname">ownerName</span></td>
+      <td><code>string</code></td>
+      <td><code>text</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr><tr>
+      <td><b>Address</b><br><span class="fname">address</span></td>
+      <td><code>text</code></td>
+      <td><code>multilineText</code></td>
+      <td><span class="sec" style="background:#2563eb">personal</span></td>
+      <td>US</td>
+    </tr></tbody></table></section>
+</div></body></html>

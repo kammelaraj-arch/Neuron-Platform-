@@ -108,10 +108,10 @@ describe('resolveControl — CatalogField → ControlContract mapping', () => {
     expect(resolveControl(field({}), input()).reference).toBeUndefined();
   });
 
-  it('derives address manual-entry config centrally from the jurisdiction (IN on, UK/US off)', () => {
+  it('addresses are always search-and-select only — no manual entry in any jurisdiction', () => {
     const manual = (j: 'IN' | 'UK' | 'US') =>
       resolveControl(field({ controlType: 'address', jurisdiction: j }), input()).addressConfig?.allowManualEntry;
-    expect(manual('IN')).toBe(true);
+    expect(manual('IN')).toBe(false);
     expect(manual('UK')).toBe(false);
     expect(manual('US')).toBe(false);
     // non-address fields carry no address config

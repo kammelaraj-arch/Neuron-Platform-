@@ -7,22 +7,39 @@
 import { useMemo, useState } from 'react';
 import { ThemeProvider, DataGrid } from '@anvaya/ui-web';
 import type { GridDataSource } from '@anvaya/ui-core';
-import type { CatalogField } from '@anvaya/contracts';
+import type { CatalogField, CatalogSnapshot, RegionCode } from '@anvaya/contracts';
 import { entitiesForSource, fieldsForEntity, summariseSource } from '@anvaya/domain';
 import { Pill, Chips, type Tone } from '../../../../components/cells';
 import { DEMO_SNAPSHOT } from '../fabric-demo';
+import { infoLibrarySnapshot } from '../../../../lib/info-catalog';
 
 const SEC_TONE: Record<string, Tone> = { public: 'grey', personal: 'blue', confidential: 'amber', secret: 'red', sensitive: 'red' };
 const CRIT_TONE: Record<string, Tone> = { low: 'grey', medium: 'blue', high: 'amber', critical: 'red' };
+const REGIONS: RegionCode[] = ['IN', 'UK', 'US'];
 
 export default function CatalogPage() {
-  const sources = DEMO_SNAPSHOT.dataSources;
+  // The Information Library is catalogued as separate entities per record type, per
+  // jurisdiction. Browse it alongside the platform's other sources.
+  const [region, setRegion] = useState<RegionCode>('UK');
+  const snapshot: CatalogSnapshot = useMemo(() => {
+    const info = infoLibrarySnapshot(region);
+    return {
+      organisation: DEMO_SNAPSHOT.organisation,
+      dataSources: [...DEMO_SNAPSHOT.dataSources, ...info.dataSources],
+      entities: [...DEMO_SNAPSHOT.entities, ...info.entities],
+      fields: [...DEMO_SNAPSHOT.fields, ...info.fields],
+      relationships: [...DEMO_SNAPSHOT.relationships, ...info.relationships],
+      validationPatterns: [...DEMO_SNAPSHOT.validationPatterns, ...info.validationPatterns],
+    };
+  }, [region]);
+
+  const sources = snapshot.dataSources;
   const [sourceId, setSourceId] = useState(sources[0]!.id);
-  const entities = useMemo(() => entitiesForSource(DEMO_SNAPSHOT, sourceId), [sourceId]);
+  const entities = useMemo(() => entitiesForSource(snapshot, sourceId), [snapshot, sourceId]);
   const [entityId, setEntityId] = useState(entities[0]?.id ?? '');
   const activeEntityId = entities.some((e) => e.id === entityId) ? entityId : (entities[0]?.id ?? '');
-  const fields = useMemo(() => fieldsForEntity(DEMO_SNAPSHOT, activeEntityId), [activeEntityId]);
-  const summary = summariseSource(DEMO_SNAPSHOT, sourceId);
+  const fields = useMemo(() => fieldsForEntity(snapshot, activeEntityId), [snapshot, activeEntityId]);
+  const summary = summariseSource(snapshot, sourceId);
 
   const columns: GridDataSource<CatalogField>['columns'] = [
     { key: 'displayName', header: 'Field' },
@@ -46,15 +63,23 @@ export default function CatalogPage() {
       <p className="admin-lead">
         Browse the OneFabric catalog — every data source’s <strong>entities</strong> and
         <strong> fields</strong>, with the governance each field carries (sensitivity, jurisdiction,
-        criticality, searchability). This is the metadata the whole app renders from.
+        criticality, searchability). The <strong>Information Library</strong> source catalogues each
+        record type (Passport, Aadhaar, Electricity, Mortgage…) as its own entity with typed,
+        jurisdiction-aware fields — switch jurisdiction to see how the schema varies by country.
       </p>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
         {sources.map((s) => (
-          <button key={s.id} type="button" style={chipBtn(s.id === sourceId)} onClick={() => { setSourceId(s.id); const es = entitiesForSource(DEMO_SNAPSHOT, s.id); setEntityId(es[0]?.id ?? ''); }}>
+          <button key={s.id} type="button" style={chipBtn(s.id === sourceId)} onClick={() => { setSourceId(s.id); const es = entitiesForSource(snapshot, s.id); setEntityId(es[0]?.id ?? ''); }}>
             {s.displayName}
           </button>
         ))}
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+          <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>Jurisdiction</span>
+          {REGIONS.map((r) => (
+            <button key={r} type="button" style={chipBtn(r === region)} onClick={() => setRegion(r)}>{r}</button>
+          ))}
+        </span>
       </div>
       <p className="admin-note" style={{ marginTop: -2 }}>{summary.entities} entit{summary.entities === 1 ? 'y' : 'ies'} · {summary.fields} field{summary.fields === 1 ? '' : 's'} in this source.</p>
 

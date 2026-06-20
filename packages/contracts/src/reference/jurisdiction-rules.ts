@@ -115,9 +115,14 @@ export function jurisdictionRuleSet(code: JurisdictionCode): JurisdictionRuleSet
   return JURISDICTION_RULESETS[code];
 }
 
-/** Whether the address control offers a manual-entry fallback in this jurisdiction. */
-export function addressManualEntryAllowed(code: JurisdictionCode): boolean {
-  return JURISDICTION_RULESETS[code]?.addressManualEntry ?? false;
+/**
+ * Whether the address control offers a manual-entry fallback. Product rule: addresses are
+ * ALWAYS search-and-select only (no free typing) in every jurisdiction — enforced centrally
+ * here, so it holds everywhere the AddressControl renders. (The per-jurisdiction ruleset flag
+ * is retained for reference but the rule overrides it.)
+ */
+export function addressManualEntryAllowed(_code: JurisdictionCode): boolean {
+  return false;
 }
 
 /** Configurable age of legal majority for a jurisdiction (default 18 if unknown). */

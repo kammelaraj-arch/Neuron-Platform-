@@ -490,3 +490,14 @@ export function recordFields(type: string, region: RegionCode): RecordField[] {
   if (byRegion) return byRegion[region] ?? byRegion.UK ?? byRegion.IN ?? DEFAULT_FIELDS;
   return BY_TYPE[type] ?? DEFAULT_FIELDS;
 }
+
+/** Types whose OFFICIAL document differs by country → catalogued as a SEPARATE entity per
+ *  country (e.g. Passport (UK) vs Passport (IN)). Other types share one entity. */
+export const JURISDICTIONAL_TYPES: ReadonlySet<string> = new Set(Object.keys(BY_TYPE_REGION));
+export const isJurisdictionalType = (type: string): boolean => JURISDICTIONAL_TYPES.has(type);
+
+/** Which jurisdictions a jurisdictional type is catalogued for (the countries it varies across). */
+export function jurisdictionsForType(type: string): RegionCode[] {
+  const byRegion = BY_TYPE_REGION[type];
+  return byRegion ? (Object.keys(byRegion) as RegionCode[]) : [];
+}

@@ -58,6 +58,7 @@ ALTER TABLE records ADD COLUMN IF NOT EXISTS valid_from bigint;
 ALTER TABLE records ADD COLUMN IF NOT EXISTS valid_to bigint;
 ALTER TABLE records ADD COLUMN IF NOT EXISTS country varchar(4);
 ALTER TABLE records ADD COLUMN IF NOT EXISTS zone varchar(16);
+ALTER TABLE records ADD COLUMN IF NOT EXISTS entity_id varchar(64);
 CREATE TABLE IF NOT EXISTS user_accounts (
   user_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL, organisation_id varchar(64) NOT NULL,
   person_id varchar(64) NOT NULL, region varchar(4) NOT NULL, label text NOT NULL,

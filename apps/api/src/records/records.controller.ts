@@ -25,6 +25,8 @@ interface CreateRecordBody {
   title: string;
   data?: Record<string, unknown>;
   personId?: string;
+  /** OneFabric catalog entity this record instantiates (e.g. e_passport_uk). */
+  entityId?: string;
   /** Jurisdiction the record pertains to (defaults to the caller's residency region). */
   country?: string;
   /** Security zone (standard | sensitive | restricted); defaults from the type. */
@@ -115,15 +117,18 @@ export class RecordsController {
     const id = `rec_${rid()}`;
     const country = body.country ?? p.region;
     const zone = body.zone ?? 'standard';
+    // The catalogued entity this record instantiates (separate per country where the
+    // document differs); fall back to a plain per-type id if the client didn't supply one.
+    const entityId = body.entityId ?? `e_${body.type}`;
     // Seal the field values at rest (envelope: per-record DEK wrapped by the master KEK).
     const sealed: SealedData = { __sealed: this.crypto.sealJson(body.data ?? {}, p.region, `record:${id}:${p.region}`) };
     await db.insert(s.records).values({
       id, circleId, region: p.region, personId: body.personId ?? null,
-      category: body.category, type: body.type, country, zone, title: body.title.trim(),
+      category: body.category, type: body.type, entityId, country, zone, title: body.title.trim(),
       data: sealed, status: 'current', version, supersedesId: body.supersedesId ?? null,
       validFrom: now, validTo: null, createdBy: p.userId, createdAt: now, updatedAt: now,
     });
-    return { id, circleId, category: body.category, type: body.type, country, zone, title: body.title.trim(), data: body.data ?? {}, status: 'current', version, supersedesId: body.supersedesId ?? null, files: [], createdAt: now, updatedAt: now };
+    return { id, circleId, category: body.category, type: body.type, entityId, country, zone, title: body.title.trim(), data: body.data ?? {}, status: 'current', version, supersedesId: body.supersedesId ?? null, files: [], createdAt: now, updatedAt: now };
   }
 
   private async assertRecord(p: Principal, recordId: string, circleId: string) {
