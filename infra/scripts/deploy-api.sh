@@ -150,6 +150,7 @@ run_cell() {
     -e "DATABASE_URL_${region}=${cell_url}" -e DATABASE_URL="$cell_url" \
     -e NEO4J_URI="$NEO_URI" -e NEO4J_USER=neo4j -e NEO4J_PASSWORD="$NEO4J_PASSWORD" \
     -e SESSION_SECRET="$SESSION_SECRET" -e DATA_KEK="$DATA_KEK" -e "DATA_KEK_${region}=${kek}" \
+    -e OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-}" \
     "$NODE_IMAGE" node dist/main.js
 }
 run_cell "$FAB_IN" IN "$DB_URL_IN" "$DATA_KEK_IN"
@@ -170,6 +171,7 @@ docker run -d --name "$GW_CTR" --restart unless-stopped --network "$NET" \
   -e NEO4J_URI="$NEO_URI" -e NEO4J_USER=neo4j -e NEO4J_PASSWORD="$NEO4J_PASSWORD" \
   -e SESSION_SECRET="$SESSION_SECRET" \
   -e DATA_KEK="$DATA_KEK" -e DATA_KEK_IN="$DATA_KEK_IN" -e DATA_KEK_UK="$DATA_KEK_UK" -e DATA_KEK_US="$DATA_KEK_US" \
+  -e OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-}" \
   "$NODE_IMAGE" node dist/main.js
 
 echo "==> Wait for $API_CTR health (from inside Shital's nginx, by name)"

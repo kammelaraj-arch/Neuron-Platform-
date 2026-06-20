@@ -1,3 +1,4 @@
+import './observability/telemetry'; // MUST be first — instruments http/express before load
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
