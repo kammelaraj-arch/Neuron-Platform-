@@ -30,7 +30,12 @@ VHOST="$CONFD/anvaya-api.conf"
 
 PG_CTR=anvaya-postgres
 NEO_CTR=anvaya-neo4j
-API_CTR=anvaya-api
+# Service topology: a gateway ("Anvaya One Fabric") + one fabric service per country.
+GW_CTR=anvaya-fabric          # gateway — the only one nginx exposes at api.anvaya.one
+FAB_IN=anvaya-fabric-in
+FAB_UK=anvaya-fabric-uk
+FAB_US=anvaya-fabric-us
+API_CTR="$GW_CTR"             # nginx/health sections proxy to the gateway
 
 echo "==> Pre-flight: Shital nginx + host-mounted conf.d present"
 docker ps --format '{{.Names}}' | grep -qx "$NGINX_CTR" || { echo "ERROR: $NGINX_CTR not running; aborting"; exit 1; }
@@ -129,14 +134,39 @@ docker run --rm --network "$NET" -v "$API_DIR":/app -w /app \
   -e DATABASE_URL_IN="$DB_URL_IN" -e DATABASE_URL_UK="$DB_URL_UK" -e DATABASE_URL_US="$DB_URL_US" \
   "$NODE_IMAGE" node dist/db/split.js || { echo "WARN: data split reported an issue (legacy DB untouched)"; }
 
-echo "==> API ($API_CTR)"
-docker rm -f "$API_CTR" >/dev/null 2>&1 || true
-docker run -d --name "$API_CTR" --restart unless-stopped --network "$NET" \
+echo "==> Fabric services — one per country + a gateway (4 containers)"
+# Retire any previous single-process API.
+docker rm -f anvaya-api >/dev/null 2>&1 || true
+
+# A country fabric service: scoped to ONE cell (its DB + KEK + Neo4j) + the Common DB.
+run_cell() {
+  local name="$1" region="$2" cell_url="$3" kek="$4"
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker run -d --name "$name" --restart unless-stopped --network "$NET" \
+    -v "$API_DIR":/app -w /app \
+    -e NODE_ENV=production -e PORT="$PORT" \
+    -e FABRIC_REGION="$region" -e DEFAULT_REGION="$region" \
+    -e COMMON_DATABASE_URL="$COMMON_URL" \
+    -e "DATABASE_URL_${region}=${cell_url}" -e DATABASE_URL="$cell_url" \
+    -e NEO4J_URI="$NEO_URI" -e NEO4J_USER=neo4j -e NEO4J_PASSWORD="$NEO4J_PASSWORD" \
+    -e SESSION_SECRET="$SESSION_SECRET" -e DATA_KEK="$DATA_KEK" -e "DATA_KEK_${region}=${kek}" \
+    "$NODE_IMAGE" node dist/main.js
+}
+run_cell "$FAB_IN" IN "$DB_URL_IN" "$DATA_KEK_IN"
+run_cell "$FAB_UK" UK "$DB_URL_UK" "$DATA_KEK_UK"
+run_cell "$FAB_US" US "$DB_URL_US" "$DATA_KEK_US"
+
+# The gateway: Common DB + all cells (for auth/onboarding cross-cell writes) and proxies the
+# data plane to the country services. The only one nginx exposes.
+docker rm -f "$GW_CTR" >/dev/null 2>&1 || true
+docker run -d --name "$GW_CTR" --restart unless-stopped --network "$NET" \
   -v "$API_DIR":/app -w /app \
   -e NODE_ENV=production -e PORT="$PORT" \
+  -e FABRIC_ROLE=gateway -e DEFAULT_REGION=IN \
+  -e FABRIC_URL_IN="http://${FAB_IN}:${PORT}" -e FABRIC_URL_UK="http://${FAB_UK}:${PORT}" -e FABRIC_URL_US="http://${FAB_US}:${PORT}" \
   -e COMMON_DATABASE_URL="$COMMON_URL" \
   -e DATABASE_URL_IN="$DB_URL_IN" -e DATABASE_URL_UK="$DB_URL_UK" -e DATABASE_URL_US="$DB_URL_US" \
-  -e DATABASE_URL="$LEGACY_URL" -e DEFAULT_REGION=IN \
+  -e DATABASE_URL="$LEGACY_URL" \
   -e NEO4J_URI="$NEO_URI" -e NEO4J_USER=neo4j -e NEO4J_PASSWORD="$NEO4J_PASSWORD" \
   -e SESSION_SECRET="$SESSION_SECRET" \
   -e DATA_KEK="$DATA_KEK" -e DATA_KEK_IN="$DATA_KEK_IN" -e DATA_KEK_UK="$DATA_KEK_UK" -e DATA_KEK_US="$DATA_KEK_US" \

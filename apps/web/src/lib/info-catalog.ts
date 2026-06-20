@@ -62,6 +62,21 @@ export const dataTypeForFieldType = (t: RecordField['type']): FieldDataType =>
 const cls = (securityLevel: Classification['securityLevel']): Classification =>
   ({ securityLevel, scope: 'family', category: 'primary', retention: 'lifetime', temporal: 'current' });
 
+// Privacy regime per jurisdiction — what a regulated personal field falls under.
+const REGIME: Record<RegionCode, string> = { IN: 'DPDP', UK: 'UK-GDPR', US: 'CCPA' };
+
+/** Per-field data-protection flag derived from its sensitivity + jurisdiction. Anything above
+ *  'public' is personal data regulated under that country's regime; secret/sensitive is
+ *  special-category data needing extra protection. */
+function complianceFor(securityLevel: Classification['securityLevel'], region: RegionCode) {
+  const pii = securityLevel !== 'public';
+  return {
+    pii,
+    regimes: pii ? [REGIME[region] ?? 'GDPR'] : [],
+    special: securityLevel === 'secret' || securityLevel === 'sensitive',
+  };
+}
+
 /** Project one capture field into a catalogued CatalogField belonging to a specific entity.
  *  Every field carries a mandatory regex via validationPatternId (resolved in the snapshot). */
 export function recordFieldToCatalogField(rf: RecordField, entityId: string, region: RegionCode, sensitive: boolean): CatalogField {
@@ -76,6 +91,7 @@ export function recordFieldToCatalogField(rf: RecordField, entityId: string, reg
     isRequired: false, isReadOnly: false,
     criticality: (sensitive ? 'high' : 'medium') as Criticality,
     search: { quickSearchable: false, advancedSearchable: true, quickView: false },
+    compliance: complianceFor(sensitive ? 'secret' : 'personal', region),
   };
 }
 

@@ -25,6 +25,18 @@ export interface AppConfig {
    * DB is provisioned.
    */
   commonUrl: string | null;
+  /**
+   * Service topology role:
+   *  - 'gateway' = Anvaya One Fabric front: serves region-agnostic auth + proxies the rest
+   *    to the per-country fabric services.
+   *  - 'cell'    = a country fabric (FABRIC_REGION set): serves only its region's cell.
+   *  - 'mono'    = single all-region API (default; today's behaviour).
+   */
+  fabricRole: 'gateway' | 'cell' | 'mono';
+  /** When role='cell', the one region this service is scoped to. */
+  fabricRegion?: RegionCode;
+  /** Country fabric base URLs the gateway proxies to (internal container names). */
+  fabricUrls: Record<RegionCode, string>;
 }
 
 function regionFromEnv(region: RegionCode): RegionDbConfig | null {
@@ -49,11 +61,21 @@ export function loadConfig(): AppConfig {
   const regions = (['IN', 'UK', 'US'] as RegionCode[])
     .map(regionFromEnv)
     .filter((r): r is RegionDbConfig => r !== null);
+  const fabricRegion = process.env.FABRIC_REGION as RegionCode | undefined;
+  const fabricRole: AppConfig['fabricRole'] =
+    process.env.FABRIC_ROLE === 'gateway' ? 'gateway' : fabricRegion ? 'cell' : 'mono';
   return {
     port: Number(process.env.PORT ?? 4000),
     sessionSecret: process.env.SESSION_SECRET ?? 'dev-insecure-session-secret-change-me',
     regions,
     defaultRegion,
     commonUrl: process.env.COMMON_DATABASE_URL ?? process.env.DATABASE_URL ?? null,
+    fabricRole,
+    ...(fabricRegion ? { fabricRegion } : {}),
+    fabricUrls: {
+      IN: process.env.FABRIC_URL_IN ?? 'http://anvaya-fabric-in:4000',
+      UK: process.env.FABRIC_URL_UK ?? 'http://anvaya-fabric-uk:4000',
+      US: process.env.FABRIC_URL_US ?? 'http://anvaya-fabric-us:4000',
+    },
   };
 }

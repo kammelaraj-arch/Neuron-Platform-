@@ -47,6 +47,7 @@ export default function EntityModelPage() {
     { key: 'readOnly', header: 'Read-only', value: (f) => yn(f.isReadOnly) },
     { key: 'nullable', header: 'Nullable', value: (f) => yn(f.nullable) },
     { key: 'securityLevel', header: 'Sensitivity', value: (f) => f.classification.securityLevel },
+    { key: 'compliance', header: 'Compliance', value: (f) => (f.compliance?.pii ? `${f.compliance.regimes.join('+')}${f.compliance.special ? ' (special)' : ''}` : '—'), sortable: false },
     { key: 'temporal', header: 'Temporal', value: (f) => f.classification.temporal },
     { key: 'criticality', header: 'Criticality' },
     { key: 'jurisdiction', header: 'Jurisdiction', value: (f) => f.jurisdiction ?? '' },
@@ -153,6 +154,9 @@ export default function EntityModelPage() {
                   return re ? <code style={{ fontSize: 11.5, color: 'var(--text-secondary)' }} title={patternById.get(f.validationPatternId ?? '')?.title ?? ''}>{re}</code> : <span style={{ color: '#98A2B3' }}>—</span>;
                 },
                 securityLevel: (f) => <Pill label={f.classification.securityLevel} tone={SEC_TONE[f.classification.securityLevel] ?? 'grey'} />,
+                compliance: (f) => (f.compliance?.pii
+                  ? <Chips items={[...f.compliance.regimes, ...(f.compliance.special ? ['special'] : [])]} tone={f.compliance.special ? 'red' : 'amber'} />
+                  : <span style={{ color: '#98A2B3' }}>—</span>),
                 criticality: (f) => <Pill label={f.criticality} tone={CRIT_TONE[f.criticality] ?? 'grey'} />,
               }}
             />

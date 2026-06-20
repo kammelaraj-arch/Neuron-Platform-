@@ -3,14 +3,19 @@ import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { loadConfig } from './config';
+import { makeGatewayProxy, makeCellGuard } from './gateway/proxy.middleware';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.use(cookieParser());
   app.enableCors({ origin: true, credentials: true });
   const cfg = loadConfig();
+  // In gateway role, pipe the data plane to the per-country fabric services (cookie-parser
+  // first so the proxy can read the session region; body stream stays intact for piping).
+  if (cfg.fabricRole === 'gateway') app.use(makeGatewayProxy(cfg));
+  if (cfg.fabricRole === 'cell') app.use(makeCellGuard(cfg));
   await app.listen(cfg.port);
   // eslint-disable-next-line no-console
-  console.log(`anvaya-api listening on :${cfg.port} · regions=${cfg.regions.map((r) => r.region).join(',') || 'none'}`);
+  console.log(`anvaya-fabric [${cfg.fabricRole}${cfg.fabricRegion ? `:${cfg.fabricRegion}` : ''}] listening on :${cfg.port} · regions=${cfg.regions.map((r) => r.region).join(',') || 'none'}`);
 }
 void bootstrap();

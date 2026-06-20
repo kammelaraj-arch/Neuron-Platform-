@@ -205,6 +205,20 @@ export interface CatalogField extends CatalogRecordBase {
   criticality: Criticality;
   dataQuality?: DataQualityCheck;
   search: FieldSearchBehavior;
+  /** Data-protection flag — whether this field is regulated personal data and under which
+   *  privacy regime(s). Derived from classification + jurisdiction; drives consent,
+   *  retention, masking and DSAR/erasure handling. */
+  compliance?: FieldCompliance;
+}
+
+// --- Per-field data-protection / privacy-regime flag. ---
+export interface FieldCompliance {
+  /** Personal data (vs public / non-personal). */
+  pii: boolean;
+  /** Applicable privacy regime(s), e.g. 'UK-GDPR', 'DPDP', 'CCPA', 'GDPR'. */
+  regimes: string[];
+  /** Special-category / sensitive personal data (extra protection, e.g. GDPR Art. 9). */
+  special?: boolean;
 }
 
 // --- Relationship cardinality (NEW — legacy had none). ---
