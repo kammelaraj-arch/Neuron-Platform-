@@ -39,7 +39,7 @@ export const INFO_LIBRARY: InfoCategory[] = [
     blurb: 'Who you are — official identity and personal documents.',
     types: [
       { id: 'passport', label: 'Passport', hint: 'Number, country, expiry, scan', sensitive: true },
-      { id: 'oci', label: 'OCI card', hint: 'Overseas Citizen of India', sensitive: true },
+      { id: 'oci', label: 'OCI card', hint: 'Overseas Citizen of India', sensitive: true, regions: ['IN'] },
       { id: 'aadhaar', label: 'Aadhaar', hint: '12-digit UIDAI number', sensitive: true, regions: ['IN'] },
       { id: 'pan', label: 'PAN card', hint: 'Permanent Account Number', sensitive: true, regions: ['IN'] },
       { id: 'voter_id', label: 'Voter ID (EPIC)', hint: 'Electoral photo ID', sensitive: true, regions: ['IN'] },
