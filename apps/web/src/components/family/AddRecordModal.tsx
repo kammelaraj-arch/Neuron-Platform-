@@ -6,11 +6,12 @@
 // of birth/issue/expiry/authority/MRZ; a UK licence captures the DVLA fields incl.
 // entitlement categories. Saves to the backend (POST /records); no fake data.
 
-import { useState } from 'react';
-import { Icon } from '@anvaya/ui-web';
+import { useMemo, useState } from 'react';
+import { Icon, TextControl, DateFieldControl, DropdownControl, MultiLineTextControl } from '@anvaya/ui-web';
 import type { RegionCode } from '@anvaya/contracts';
 import { api, apiEnabled, ApiError } from '@/lib/api';
-import { recordFields } from '@/lib/record-fields';
+import { recordFields, type RecordField } from '@/lib/record-fields';
+import { recordFieldContract } from '@/lib/record-contracts';
 import { useOnboarding } from '@/context/onboarding';
 import { CameraCapture } from './CameraCapture';
 
@@ -97,32 +98,21 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
         <div className="anv-modal-body">
           <div className="anv-field-grid">
             <Field label="Title">
-              <input className="anv-input" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+              <LibraryControl field={TITLE_FIELD} country={country} value={title} onChange={setTitle} />
             </Field>
             <Field label="Country this document belongs to">
-              <select className="anv-select" value={country} onChange={(e) => setCountry(e.target.value as RegionCode)}>
-                {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
-              </select>
+              <CountryControl country={country} onChange={setCountry} />
             </Field>
           </div>
           <div className="anv-field-grid">
             {fields.map((f) => (
               <Field key={f.key} label={f.label} wide={f.wide}>
-                {f.type === 'textarea' ? (
-                  <textarea className="anv-input" rows={2} value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} style={{ resize: 'vertical' }} />
-                ) : f.type === 'select' ? (
-                  <select className="anv-select" value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)}>
-                    <option value="">—</option>
-                    {f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
-                  </select>
-                ) : (
-                  <input className="anv-input" type={f.type ?? 'text'} value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} />
-                )}
+                <LibraryControl field={f} country={country} value={values[f.key] ?? ''} onChange={(v) => set(f.key, v)} />
               </Field>
             ))}
           </div>
           <Field label="Notes" wide>
-            <textarea className="anv-input" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} style={{ resize: 'vertical' }} />
+            <LibraryControl field={NOTES_FIELD} country={country} value={notes} onChange={setNotes} />
           </Field>
 
           {/* Document scan / photo upload */}
@@ -179,4 +169,34 @@ function Field({ label, children, wide }: { label: string; children: React.React
       {children}
     </label>
   );
+}
+
+// The form's own meta-fields, expressed as RecordFields so they render through the SAME
+// library controls as the document fields (nothing hand-rolled).
+const TITLE_FIELD: RecordField = { key: 'title', label: 'Title' };
+const NOTES_FIELD: RecordField = { key: 'notes', label: 'Notes', type: 'textarea', wide: true };
+
+// Render one field through the OneFabric control library: a CatalogField → ControlContract
+// (recordFieldContract) projected into the right library control (text / date / dropdown /
+// multiline). Controlled — value/onChange flow through the contract-driven control.
+function LibraryControl({ field, country, value, onChange }: {
+  field: RecordField; country: RegionCode; value: string; onChange: (v: string) => void;
+}) {
+  // Contract carries the metadata (label, validation, format, jurisdiction); the live value
+  // is supplied separately so we don't rebuild the contract on every keystroke.
+  const contract = useMemo(() => recordFieldContract(field, country, ''), [field, country]);
+  const handle = (v: unknown) => onChange(String(v ?? ''));
+  if (field.type === 'date') return <DateFieldControl contract={contract} value={value} onChange={handle} />;
+  if (field.type === 'select') return <DropdownControl contract={contract} value={value} onChange={handle} />;
+  if (field.type === 'textarea') return <MultiLineTextControl contract={contract} value={value} onChange={handle} />;
+  return <TextControl contract={contract} value={value} onChange={handle} />;
+}
+
+// The country picker, also a library DropdownControl — options carry the flag labels.
+function CountryControl({ country, onChange }: { country: RegionCode; onChange: (c: RegionCode) => void }) {
+  const contract = useMemo(() => {
+    const base = recordFieldContract({ key: 'country', label: 'Country this document belongs to', type: 'select' }, country, '');
+    return { ...base, options: COUNTRIES.map((c) => ({ value: c.code, label: c.label })) };
+  }, [country]);
+  return <DropdownControl contract={contract} value={country} onChange={(v) => onChange(String(v) as RegionCode)} />;
 }

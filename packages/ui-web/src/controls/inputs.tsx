@@ -21,6 +21,24 @@ export interface ControlBodyProps {
 
 const str = (v: unknown): string => (v === undefined || v === null ? '' : String(v));
 
+// --- Single-line text: the everyday input (sleek anv-input). Controlled when an
+// onChange is supplied; otherwise an uncontrolled display. Numeric fields (decimal/
+// integer formatting from the contract) render a number input.
+export function TextControl({ contract, value, onChange }: ControlBodyProps) {
+  const controlled = onChange !== undefined;
+  // Currency/decimal fields carry decimalPlaces in their formatting → numeric input.
+  const isNumeric = contract.formatting?.decimalPlaces !== undefined;
+  return (
+    <input
+      type={isNumeric ? 'number' : 'text'}
+      aria-label={contract.label}
+      disabled={contract.readOnly}
+      className="anv-input"
+      {...(controlled ? { value: str(value ?? contract.value), onChange: (e) => onChange(e.target.value) } : { defaultValue: str(contract.value) })}
+    />
+  );
+}
+
 // --- Date: a single, modern native date input (sleek, locale-rendered by the browser).
 export function DateFieldControl({ contract, value, onChange }: ControlBodyProps) {
   const controlled = onChange !== undefined;

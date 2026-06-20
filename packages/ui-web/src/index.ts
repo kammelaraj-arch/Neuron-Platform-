@@ -38,8 +38,8 @@ export type { SensitivityFieldProps } from './sensitivity/SensitivityField';
 export { DataGrid, gridThemes } from './data/DataGrid';
 export type { DataGridProps, GridPalette, GridThemeName, RowAction } from './data/DataGrid';
 
-// Metadata-driven input controls (date with D/M/Y + year select, dropdown, checkbox, radio)
-export { DateFieldControl, DropdownControl, CheckboxControl, RadioGroupControl } from './controls/inputs';
+// Metadata-driven input controls (single-line text, date, dropdown, checkbox, radio)
+export { TextControl, DateFieldControl, DropdownControl, CheckboxControl, RadioGroupControl } from './controls/inputs';
 export type { ControlBodyProps } from './controls/inputs';
 // File / image upload + address (search + manual override + GPS)
 export { FileUploadControl, ImageUploadControl, AddressControl } from './controls/media';

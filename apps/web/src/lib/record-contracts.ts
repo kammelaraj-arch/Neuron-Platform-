@@ -1,0 +1,48 @@
+// Bridge the Information Library's jurisdiction-aware field definitions (record-fields.ts)
+// into the OneFabric control library. Each RecordField is projected into a CatalogField and
+// run through the real `resolveControl` pipeline — so the capture form renders with the SAME
+// metadata-driven controls as the rest of the app (label, validation, date/number format and
+// jurisdiction all derived from metadata), not hand-rolled <input> elements.
+
+import type {
+  CatalogField, ControlContract, ControlType, FieldDataType, Jurisdiction, RegionCode,
+} from '@anvaya/contracts';
+import { resolveControl } from '@anvaya/metadata-renderer';
+import type { RecordField } from './record-fields';
+
+const PRIVACY_REGIME: Record<RegionCode, string> = { IN: 'DPDP_2023', UK: 'UK_GDPR', US: 'CCPA' };
+const LOCALE: Record<RegionCode, string> = { IN: 'en-IN', UK: 'en-GB', US: 'en-US' };
+
+const controlFor = (t: RecordField['type']): ControlType =>
+  t === 'textarea' ? 'multilineText' : t === 'select' ? 'dropdown' : t === 'date' ? 'date' : 'text';
+
+const dataTypeFor = (t: RecordField['type']): FieldDataType =>
+  t === 'date' ? 'date' : t === 'textarea' ? 'text' : 'string';
+
+/** Project one Information-Library field into a render-ready ControlContract. */
+export function recordFieldContract(field: RecordField, country: RegionCode, value: string): ControlContract {
+  const now = Date.now();
+  const controlType = controlFor(field.type);
+  const catalogField: CatalogField = {
+    id: `f_${field.key}`, isActive: true, status: 'active', createdAt: now, updatedAt: now,
+    entityId: 'e_record', name: field.key, displayName: field.label,
+    dataType: dataTypeFor(field.type), controlType,
+    nullable: true, isPrimaryKey: false, isForeignKey: false,
+    classification: { securityLevel: 'personal', scope: 'family', category: 'primary', retention: 'lifetime', temporal: 'current' },
+    isRequired: false, isReadOnly: false, criticality: 'medium',
+    search: { quickSearchable: false, advancedSearchable: true, quickView: false },
+  };
+  const jurisdiction: Jurisdiction = {
+    code: country, privacyRegime: PRIVACY_REGIME[country] ?? 'UK_GDPR', defaultRetention: 'lifetime',
+  };
+  return resolveControl(catalogField, {
+    permissions: { canView: true, canEdit: true, canShare: false, canExport: false, requiresStepUp: false, requiredRevealMethod: 'none' },
+    value, displayValue: value,
+    ...(field.options ? { options: field.options.map((o) => ({ value: o, label: o })) } : {}),
+    provenance: { setBy: 'user', setAt: now, verificationState: 'unverified', assuranceLevel: 0 },
+    jurisdiction,
+    localeContext: { locale: LOCALE[country] ?? 'en-GB', direction: 'ltr' },
+    onAudit: () => {},
+    onRevealRequest: async () => ({ status: 'denied', reason: 'not-required' }),
+  });
+}
