@@ -4,9 +4,11 @@ import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { loadConfig } from './config';
 import { makeGatewayProxy, makeCellGuard } from './gateway/proxy.middleware';
+import { requestId } from './observability/request-id.middleware';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.use(requestId);
   app.use(cookieParser());
   app.enableCors({ origin: true, credentials: true });
   const cfg = loadConfig();
