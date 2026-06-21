@@ -3,10 +3,12 @@ import { loadConfig } from './config';
 import { RegionRouter } from './db/region-router';
 import { EncryptionService } from './crypto/encryption.service';
 import { SettingsService } from './settings/settings.service';
+import { APP_CONFIG } from './core.tokens';
 
 // Core providers shared app-wide: config + RegionRouter + EncryptionService (envelope
 // encryption at rest) + SettingsService (admin-managed integration secrets), one per process.
-export const APP_CONFIG = 'APP_CONFIG';
+// APP_CONFIG lives in core.tokens (a leaf) and is re-exported here for existing importers.
+export { APP_CONFIG };
 
 @Global()
 @Module({

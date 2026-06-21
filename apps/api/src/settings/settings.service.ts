@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { EnvelopeEnvelope } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { EncryptionService } from '../crypto/encryption.service';
-import { APP_CONFIG } from '../core.module';
+import { APP_CONFIG } from '../core.tokens';
 import type { AppConfig } from '../config';
 import * as s from '../db/schema';
 
