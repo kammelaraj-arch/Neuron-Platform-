@@ -15,7 +15,7 @@ import { api, apiEnabled, ApiError, type ProfileMe } from '@/lib/api';
 import { useOnboarding } from '@/context/onboarding';
 import { AlsoKnownAs } from '@/components/family/AlsoKnownAs';
 import { AUDIENCE_LABEL, AUDIENCE_OPTIONS, audienceFromLabel } from '@/lib/audiences';
-import { localeForLanguage } from '@/lib/locales';
+import { localeForLanguage, LANGUAGE_NAMES, FLUENCY_LEVELS } from '@/lib/locales';
 
 // Core identity, rendered via the control library. Names map to columns; the rest to attributes.
 // The date of birth uses the agreed 3-dropdown date control WITH a clickable calendar
@@ -50,8 +50,14 @@ const RESIDENTIAL_ADDR_FIELD: RecordField = { key: 'residentialAddress', label: 
 // A different profile photo shown to a specific audience.
 const PHOTO_AUDIENCE_FIELD: RecordField = { key: 'photoAudience', label: 'Shown to', type: 'select', options: AUDIENCE_OPTIONS };
 const AUDIENCE_PHOTO_FIELD: RecordField = { key: 'audiencePhoto', label: 'Photo', type: 'image' };
+// Languages — mother tongue (your first language) + the languages you know with a fluency
+// level. Each rendered through its assigned control-library control (dropdowns).
+const MOTHER_TONGUE_FIELD: RecordField = { key: 'motherTongue', label: 'Mother tongue', type: 'select', category: 'secondary', options: LANGUAGE_NAMES, info: 'Your first language — the one you grew up speaking at home.' };
+const KNOWN_LANGUAGE_FIELD: RecordField = { key: 'knownLanguage', label: 'Language', type: 'select', options: LANGUAGE_NAMES };
+const FLUENCY_FIELD: RecordField = { key: 'fluency', label: 'Fluency', type: 'select', options: FLUENCY_LEVELS };
 interface ContactPoint { id: string; kind: string; value: string }
 interface AudiencePhoto { id: string; audienceScope: AudienceScope; url: string }
+interface KnownLanguage { id: string; language: string; fluency: string }
 const cid = () => Math.random().toString(36).slice(2, 9);
 
 export default function ProfilePage() {
@@ -63,6 +69,8 @@ export default function ProfilePage() {
   const [permanentAddr, setPermanentAddr] = useState('');
   const [residentialAddr, setResidentialAddr] = useState('');
   const [photos, setPhotos] = useState<AudiencePhoto[]>([]);
+  const [motherTongue, setMotherTongue] = useState('');
+  const [languages, setLanguages] = useState<KnownLanguage[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
@@ -84,6 +92,8 @@ export default function ProfilePage() {
       setPermanentAddr(String(a.permanentAddress ?? ''));
       setResidentialAddr(String(a.residentialAddress ?? ''));
       setPhotos(Array.isArray(a.photos) ? (a.photos as AudiencePhoto[]) : []);
+      setMotherTongue(String(a.motherTongue ?? ''));
+      setLanguages(Array.isArray(a.languages) ? (a.languages as KnownLanguage[]) : []);
     } catch { /* not signed in */ } finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -95,6 +105,9 @@ export default function ProfilePage() {
   const addPhoto = () => setPhotos((p) => [...p, { id: cid(), audienceScope: 'family', url: '' }]);
   const setPhotoRow = (id: string, patch: Partial<AudiencePhoto>) => setPhotos((p) => p.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const removePhotoRow = (id: string) => setPhotos((p) => p.filter((x) => x.id !== id));
+  const addLanguage = () => setLanguages((l) => [...l, { id: cid(), language: '', fluency: 'Fluent' }]);
+  const setLanguageRow = (id: string, patch: Partial<KnownLanguage>) => setLanguages((l) => l.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const removeLanguageRow = (id: string) => setLanguages((l) => l.filter((x) => x.id !== id));
 
   // Merge imported contacts (from phone or a connected email account) into contact points.
   const mergeImported = useCallback((items: { emails: string[]; phones: string[] }[]) => {
@@ -161,6 +174,8 @@ export default function ProfilePage() {
           contacts: contacts.filter((c) => c.value.trim()),
           permanentAddress: permanentAddr, residentialAddress: residentialAddr,
           photos: photos.filter((p) => p.url),
+          motherTongue,
+          languages: languages.filter((l) => l.language.trim()),
         },
       });
       setMsg('Saved.');
@@ -243,6 +258,36 @@ export default function ProfilePage() {
               <LibraryField field={PERMANENT_ADDR_FIELD} country={region} locale={uiLocale} value={permanentAddr} onChange={setPermanentAddr} />
               <LibraryField field={RESIDENTIAL_ADDR_FIELD} country={region} locale={uiLocale} value={residentialAddr} onChange={setResidentialAddr} />
             </div>
+          </section>
+
+          {/* Languages — mother tongue + known languages with fluency */}
+          <section className="anv-card" style={{ padding: 20 }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Languages</h3>
+            <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#667085' }}>Your mother tongue and the other languages you know, each with how fluent you are.</p>
+            <div style={{ maxWidth: 360, marginBottom: 16 }}>
+              <LibraryField field={MOTHER_TONGUE_FIELD} country={region} locale={uiLocale} value={motherTongue} onChange={setMotherTongue} />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+              <h4 style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: '#1F2A3D', flex: 1 }}>Known languages</h4>
+              <button type="button" className="anv-btn" onClick={addLanguage}><Icon name="add" size={14} /> Add a language</button>
+            </div>
+            {languages.length === 0 ? (
+              <p style={{ fontSize: 12.5, color: '#8A94A6', margin: 0 }}>No languages added yet — add the languages you speak and your fluency in each.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {languages.map((l) => (
+                  <div key={l.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div style={{ flex: 1 }}>
+                      <LibraryField field={KNOWN_LANGUAGE_FIELD} country={region} locale={uiLocale} value={l.language} onChange={(v) => setLanguageRow(l.id, { language: v })} />
+                    </div>
+                    <div style={{ width: 200 }}>
+                      <LibraryField field={FLUENCY_FIELD} country={region} locale={uiLocale} value={l.fluency} onChange={(v) => setLanguageRow(l.id, { fluency: v })} />
+                    </div>
+                    <button type="button" className="anv-btn" onClick={() => removeLanguageRow(l.id)} aria-label="Remove"><Icon name="close" size={13} /></button>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* Per-audience photos — a different photo for specific people */}

@@ -48,6 +48,25 @@ export function localeByCode(code: string): LocaleOption {
   return LOCALES.find((l) => l.code === code) ?? LOCALES[0]!;
 }
 
+// Human language NAMES (English name + autonym) for the profile's mother-tongue and
+// known-languages selectors. Derived from LOCALES so there's one source of truth, with
+// English listed first. Used as plain option labels (the value stored is this label).
+export const LANGUAGE_NAMES: string[] = [
+  'English',
+  ...LOCALES.filter((l) => !l.code.startsWith('en'))
+    .map((l) => l.label)
+    .sort((a, b) => a.localeCompare(b)),
+];
+
+// Fluency levels for a known language (CEFR-inspired, plain language for families).
+export const FLUENCY_LEVELS: string[] = [
+  'Native',
+  'Fluent',
+  'Advanced',
+  'Intermediate',
+  'Basic',
+];
+
 // Map a user's preferred-language NAME (as shown in the profile dropdown) to a locale code,
 // so labels / help text / validation messages translate by the selected language — the same
 // for every country fabric. Falls back to English.
