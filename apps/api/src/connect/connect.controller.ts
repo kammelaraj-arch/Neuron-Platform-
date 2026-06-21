@@ -15,10 +15,11 @@ import { APP_CONFIG } from '../core.module';
 import type { AppConfig } from '../config';
 import type { Principal } from '../auth/auth.service';
 import { verifySession } from '../auth/session';
+import { SettingsService } from '../settings/settings.service';
 import * as s from '../db/schema';
 import {
-  PROVIDER_IDS, isProviderId, providerDef, providerConfigured, buildAuthUrl, signState, verifyState,
-  exchangeCode, refreshAccess, fetchContacts, type ProviderId, type TokenSet,
+  PROVIDER_IDS, isProviderId, providerDef, buildAuthUrl, signState, verifyState,
+  exchangeCode, refreshAccess, fetchContacts, type ProviderId, type TokenSet, type Creds,
 } from './oauth.providers';
 
 const COOKIE = 'anv_session';
@@ -28,11 +29,23 @@ export class ConnectController {
   constructor(
     private readonly router: RegionRouter,
     private readonly crypto: EncryptionService,
+    private readonly settings: SettingsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
-  private appBase(): string {
-    return (process.env.APP_BASE ?? 'https://anvaya.one').replace(/\/$/, '');
+  // OAuth credentials + bases come from the admin-managed settings store (env is the bootstrap
+  // fallback inside SettingsService.resolve), never read directly here.
+  private async credsFor(id: ProviderId): Promise<Creds | null> {
+    const prefix = id === 'google' ? 'GOOGLE' : 'MICROSOFT';
+    const clientId = await this.settings.resolve(`${prefix}_OAUTH_CLIENT_ID`);
+    const clientSecret = await this.settings.resolve(`${prefix}_OAUTH_CLIENT_SECRET`);
+    return clientId && clientSecret ? { clientId, clientSecret } : null;
+  }
+  private async redirectBase(): Promise<string> {
+    return (await this.settings.resolve('OAUTH_REDIRECT_BASE')) ?? 'https://api.anvaya.one';
+  }
+  private async appBase(): Promise<string> {
+    return ((await this.settings.resolve('APP_BASE')) ?? 'https://anvaya.one').replace(/\/$/, '');
   }
   private aad(provider: ProviderId, circleId: string): string {
     return `connect:${provider}:${circleId}`;
@@ -50,24 +63,24 @@ export class ConnectController {
     const rows = circleId
       ? await this.router.db(p.region).select().from(s.connections).where(eq(s.connections.circleId, circleId))
       : [];
-    return PROVIDER_IDS.map((id) => ({
+    return Promise.all(PROVIDER_IDS.map(async (id) => ({
       id,
       label: providerDef(id).label,
-      configured: providerConfigured(id),
+      configured: (await this.credsFor(id)) !== null,
       connected: rows.some((r) => r.providerId === id && r.status === 'active'),
-    }));
+    })));
   }
 
   // Begin the OAuth flow: returns the provider's consent URL (browser navigates to it).
   @Get(':provider/start')
   @UseGuards(AuthGuard)
-  start(@CurrentUser() p: Principal, @Param('provider') provider: string) {
+  async start(@CurrentUser() p: Principal, @Param('provider') provider: string) {
     if (!isProviderId(provider)) throw new BadRequestException('Unknown provider');
-    if (!providerConfigured(provider)) {
-      throw new BadRequestException(`${providerDef(provider).label} is not configured. Add its OAuth credentials to enable import.`);
+    const creds = await this.credsFor(provider);
+    if (!creds) {
+      throw new BadRequestException(`${providerDef(provider).label} is not configured. Add its OAuth credentials in Platform Admin → Integrations.`);
     }
-    const url = buildAuthUrl(provider, signState(provider, p.userId, this.cfg.sessionSecret));
-    if (!url) throw new BadRequestException('Provider not configured');
+    const url = buildAuthUrl(provider, signState(provider, p.userId, this.cfg.sessionSecret), creds, await this.redirectBase());
     return { url };
   }
 
@@ -81,13 +94,16 @@ export class ConnectController {
     @Query('code') code?: string,
     @Query('state') state?: string,
   ) {
-    const back = (status: string) => res.redirect(`${this.appBase()}/app/profile?connect=${status}`);
+    const appBase = await this.appBase();
+    const back = (status: string) => res.redirect(`${appBase}/app/profile?connect=${status}`);
     if (!isProviderId(provider)) return back('error');
     const userId = verifySession(req.cookies?.[COOKIE], this.cfg.sessionSecret);
     if (!userId) throw new UnauthorizedException();
     if (!code || !verifyState(state, provider, userId, this.cfg.sessionSecret)) return back('error');
 
-    const tokens = await exchangeCode(provider, code);
+    const creds = await this.credsFor(provider);
+    if (!creds) return back('error');
+    const tokens = await exchangeCode(provider, code, creds, await this.redirectBase());
     if (!tokens) return back('error');
 
     // Resolve the user's active account (region + circle) from the Common identity store.
@@ -119,7 +135,8 @@ export class ConnectController {
     let tokens = this.crypto.openJson<TokenSet>(stored, aad);
 
     if (tokens.expiresAt < Date.now() + 30_000 && tokens.refreshToken) {
-      const refreshed = await refreshAccess(provider, tokens.refreshToken);
+      const creds = await this.credsFor(provider);
+      const refreshed = creds ? await refreshAccess(provider, tokens.refreshToken, creds) : null;
       if (refreshed) {
         tokens = { ...refreshed, refreshToken: refreshed.refreshToken ?? tokens.refreshToken };
         await this.persistToken(provider, p.region, circleId, p.userId, tokens);

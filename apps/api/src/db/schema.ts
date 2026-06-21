@@ -85,6 +85,17 @@ export const users = pgTable('users', {
   lastLogin: bigint('last_login', { mode: 'number' }),
 });
 
+// Platform settings (control plane / Common DB) — operator-managed configuration, including
+// integration API keys & OAuth secrets entered via the admin UI. Secret values are stored
+// ENCRYPTED (envelope), never plaintext; only the sealed envelope lives here.
+export const settings = pgTable('settings', {
+  key: varchar('key', { length: 64 }).primaryKey(),
+  valueEnvelope: jsonb('value_envelope').notNull(),
+  secret: boolean('secret').notNull().default(true),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
 // One login (user) can own several region-ACCOUNTS — e.g. a UK account (data in the UK
 // cell) and an India account (data in the India cell) — and switch between them. Each
 // account is its own organisation + circle + person, all reachable by the same user.

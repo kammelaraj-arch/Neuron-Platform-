@@ -13,15 +13,19 @@ export interface AddressCandidate {
   country?: string;
 }
 
-export function providerInfo(region: RegionCode): { provider: string; configured: boolean } {
+// Keys are resolved by the controller from the admin-managed settings store (env is the
+// bootstrap fallback there) and passed in — these functions never read env themselves.
+export interface AddressKeys { googleMapsKey?: string; idealKey?: string }
+
+export function providerInfo(region: RegionCode, keys: AddressKeys): { provider: string; configured: boolean } {
   if (region === 'UK') {
     // Ideal Postcodes gives house-level addresses when keyed; postcodes.io (keyless) is the
     // area-level fallback so UK lookup always works.
-    return process.env.IDEAL_POSTCODES_KEY
+    return keys.idealKey
       ? { provider: 'ideal-postcodes', configured: true }
       : { provider: 'postcodes.io', configured: true };
   }
-  if (region === 'IN' || region === 'US') return { provider: 'google', configured: Boolean(process.env.GOOGLE_MAPS_API_KEY) };
+  if (region === 'IN' || region === 'US') return { provider: 'google', configured: Boolean(keys.googleMapsKey) };
   return { provider: 'none', configured: false };
 }
 
@@ -69,8 +73,7 @@ async function lookupIdeal(q: string, key: string): Promise<AddressCandidate[]> 
   return (data?.result?.hits ?? []).map(mapIdeal);
 }
 
-async function lookupUK(q: string): Promise<AddressCandidate[]> {
-  const idealKey = process.env.IDEAL_POSTCODES_KEY;
+async function lookupUK(q: string, idealKey?: string): Promise<AddressCandidate[]> {
   if (idealKey) return lookupIdeal(q, idealKey);
   const term = q.trim();
   if (UK_POSTCODE.test(term)) {
@@ -89,8 +92,7 @@ async function lookupUK(q: string): Promise<AddressCandidate[]> {
 }
 
 // India / US — Google Geocoding. Parses address_components into structured fields.
-async function lookupGoogle(q: string, region: RegionCode): Promise<AddressCandidate[]> {
-  const key = process.env.GOOGLE_MAPS_API_KEY;
+async function lookupGoogle(q: string, region: RegionCode, key?: string): Promise<AddressCandidate[]> {
   if (!key) return [];
   const cc = region === 'IN' ? 'in' : 'us';
   const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(q)}&region=${cc}&key=${key}`;
@@ -115,9 +117,9 @@ function mapGoogle(res: GoogleResult, region: RegionCode): AddressCandidate {
   return base;
 }
 
-export async function lookupAddress(region: RegionCode, q: string): Promise<AddressCandidate[]> {
+export async function lookupAddress(region: RegionCode, q: string, keys: AddressKeys): Promise<AddressCandidate[]> {
   if (!q || !q.trim()) return [];
-  if (region === 'UK') return lookupUK(q);
-  if (region === 'IN' || region === 'US') return lookupGoogle(q, region);
+  if (region === 'UK') return lookupUK(q, keys.idealKey);
+  if (region === 'IN' || region === 'US') return lookupGoogle(q, region, keys.googleMapsKey);
   return [];
 }

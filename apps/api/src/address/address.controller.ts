@@ -5,22 +5,34 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import type { Principal } from '../auth/auth.service';
-import { lookupAddress, providerInfo, type AddressCandidate } from './address.providers';
+import { SettingsService } from '../settings/settings.service';
+import { lookupAddress, providerInfo, type AddressCandidate, type AddressKeys } from './address.providers';
 
 @Controller('address')
 @UseGuards(AuthGuard)
 export class AddressController {
+  constructor(private readonly settings: SettingsService) {}
+
+  // Provider API keys come from the admin-managed settings store (env is the bootstrap
+  // fallback inside SettingsService.resolve).
+  private async keys(): Promise<AddressKeys> {
+    const googleMapsKey = await this.settings.resolve('GOOGLE_MAPS_API_KEY');
+    const idealKey = await this.settings.resolve('IDEAL_POSTCODES_KEY');
+    return { ...(googleMapsKey ? { googleMapsKey } : {}), ...(idealKey ? { idealKey } : {}) };
+  }
+
   /** Which address provider this region's fabric uses, and whether it's configured. */
   @Get('provider')
-  provider(@CurrentUser() p: Principal) {
-    return { region: p.region, ...providerInfo(p.region) };
+  async provider(@CurrentUser() p: Principal) {
+    return { region: p.region, ...providerInfo(p.region, await this.keys()) };
   }
 
   /** Search addresses for the caller's region. Empty candidates if the provider needs a key. */
   @Get('lookup')
   async lookup(@CurrentUser() p: Principal, @Query('q') q?: string): Promise<{ provider: string; configured: boolean; candidates: AddressCandidate[] }> {
-    const info = providerInfo(p.region);
-    const candidates = info.configured ? await lookupAddress(p.region, q ?? '') : [];
+    const keys = await this.keys();
+    const info = providerInfo(p.region, keys);
+    const candidates = info.configured ? await lookupAddress(p.region, q ?? '', keys) : [];
     return { ...info, candidates };
   }
 }

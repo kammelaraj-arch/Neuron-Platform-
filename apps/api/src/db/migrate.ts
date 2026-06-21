@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS user_accounts (
   PRIMARY KEY (user_id, circle_id)
 );
 CREATE INDEX IF NOT EXISTS user_accounts_user_idx ON user_accounts (user_id);
+CREATE TABLE IF NOT EXISTS settings (
+  key varchar(64) PRIMARY KEY, value_envelope jsonb NOT NULL, secret boolean NOT NULL DEFAULT true,
+  updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
+);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL DEFAULT 'active';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by varchar(64);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_by varchar(64);

@@ -45,17 +45,11 @@ export const PROVIDER_IDS: ProviderId[] = ['google', 'microsoft'];
 export const isProviderId = (s: string): s is ProviderId => s === 'google' || s === 'microsoft';
 export const providerDef = (id: ProviderId): OAuthProviderDef => PROVIDERS[id];
 
-function clientCreds(id: ProviderId): { clientId: string; clientSecret: string } | null {
-  const prefix = id === 'google' ? 'GOOGLE' : 'MICROSOFT';
-  const clientId = process.env[`${prefix}_OAUTH_CLIENT_ID`];
-  const clientSecret = process.env[`${prefix}_OAUTH_CLIENT_SECRET`];
-  return clientId && clientSecret ? { clientId, clientSecret } : null;
-}
+// Credentials are resolved by the controller from the admin-managed settings store (env is
+// only a bootstrap fallback there) and passed in — these helpers never read env themselves.
+export interface Creds { clientId: string; clientSecret: string }
 
-export const providerConfigured = (id: ProviderId): boolean => clientCreds(id) !== null;
-
-export function redirectUri(id: ProviderId): string {
-  const base = process.env.OAUTH_REDIRECT_BASE ?? 'https://api.anvaya.one';
+export function redirectUri(id: ProviderId, base: string): string {
   return `${base.replace(/\/$/, '')}/connect/${id}/callback`;
 }
 
@@ -81,13 +75,11 @@ export function verifyState(state: string | undefined, id: ProviderId, userId: s
   return Date.now() - Number(ts ?? 0) < 15 * 60 * 1000;
 }
 
-export function buildAuthUrl(id: ProviderId, state: string): string | null {
-  const creds = clientCreds(id);
-  if (!creds) return null;
+export function buildAuthUrl(id: ProviderId, state: string, creds: Creds, base: string): string {
   const def = providerDef(id);
   const params = new URLSearchParams({
     client_id: creds.clientId,
-    redirect_uri: redirectUri(id),
+    redirect_uri: redirectUri(id, base),
     response_type: 'code',
     scope: def.scopes.join(' '),
     state,
@@ -99,23 +91,19 @@ export function buildAuthUrl(id: ProviderId, state: string): string | null {
 
 export interface TokenSet { accessToken: string; refreshToken?: string; expiresAt: number }
 
-export async function exchangeCode(id: ProviderId, code: string): Promise<TokenSet | null> {
-  const creds = clientCreds(id);
-  if (!creds) return null;
+export async function exchangeCode(id: ProviderId, code: string, creds: Creds, base: string): Promise<TokenSet | null> {
   const def = providerDef(id);
   const body = new URLSearchParams({
     client_id: creds.clientId,
     client_secret: creds.clientSecret,
     code,
     grant_type: 'authorization_code',
-    redirect_uri: redirectUri(id),
+    redirect_uri: redirectUri(id, base),
   });
   return tokenRequest(def.tokenUrl, body);
 }
 
-export async function refreshAccess(id: ProviderId, refreshToken: string): Promise<TokenSet | null> {
-  const creds = clientCreds(id);
-  if (!creds) return null;
+export async function refreshAccess(id: ProviderId, refreshToken: string, creds: Creds): Promise<TokenSet | null> {
   const def = providerDef(id);
   const body = new URLSearchParams({
     client_id: creds.clientId,

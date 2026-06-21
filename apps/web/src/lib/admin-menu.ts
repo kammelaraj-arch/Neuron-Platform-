@@ -117,6 +117,15 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     icon: 'M12 3l4 4-4 4-4-4 4-4zM5 13l3 3-3 3-3-3 3-3zM19 13l3 3-3 3-3-3 3-3zM12 11v6m-4 0H5m11 0h3',
   },
   {
+    id: 'integrations',
+    label: 'Integrations & Keys',
+    href: '/admin/integrations',
+    section: 'backoffice',
+    status: 'live',
+    sequence: 3,
+    icon: 'M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z',
+  },
+  {
     id: 'families',
     label: 'Tenants & Families',
     href: '/admin/families',

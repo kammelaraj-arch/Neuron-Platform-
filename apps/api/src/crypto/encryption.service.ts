@@ -56,4 +56,27 @@ export class EncryptionService {
   openText(env: EnvelopeEnvelope, aad: string): string {
     return open(env, this.kekFor(env.key.wrappedBy.region), aad);
   }
+
+  // --- Platform-scoped seal/open for control-plane secrets (admin-managed settings) ---
+  // Uses the SHARED master key (DATA_KEK) which every service holds, so a value sealed on the
+  // gateway opens on any country cell. (Per-country isolation is for personal data; platform
+  // integration secrets are operator-wide by nature.)
+  private platformKek(): Buffer {
+    const cached = this.kekCache.get('__platform__');
+    if (cached) return cached;
+    const fromEnv = process.env.DATA_KEK;
+    const kek = fromEnv && Buffer.from(fromEnv, 'base64').length === 32
+      ? Buffer.from(fromEnv, 'base64')
+      : scryptSync(process.env.SESSION_SECRET ?? 'anvaya-dev-kek', 'anvaya-data-kek-v1', 32);
+    this.kekCache.set('__platform__', kek);
+    return kek;
+  }
+
+  sealPlatform(text: string, aad: string): EnvelopeEnvelope {
+    return seal(text, this.platformKek(), { id: 'kek-platform', scope: 'platform', region: 'IN', version: 1 }, aad);
+  }
+
+  openPlatform(env: EnvelopeEnvelope, aad: string): string {
+    return open(env, this.platformKek(), aad);
+  }
 }

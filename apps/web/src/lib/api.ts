@@ -159,6 +159,11 @@ export interface ConnectProvider { id: 'google' | 'microsoft'; label: string; co
 export interface ImportedContact { name?: string; emails: string[]; phones: string[] }
 export interface ImportContactsResult { provider: string; count: number; contacts: ImportedContact[] }
 
+export interface IntegrationSetting {
+  key: string; label: string; group: string; secret: boolean;
+  set: boolean; source: 'admin' | 'env' | 'none'; updatedAt?: number;
+}
+
 export const api = {
   profile: {
     me: () => call<ProfileMe>('/me'),
@@ -170,6 +175,12 @@ export const api = {
     providers: () => call<ConnectProvider[]>('/connect/providers'),
     start: (provider: string) => call<{ url: string }>(`/connect/${provider}/start`),
     importContacts: (provider: string) => call<ImportContactsResult>(`/connect/${provider}/import-contacts`, { method: 'POST' }),
+  },
+  // Platform Admin → Integrations: manage API keys & OAuth secrets (platform admin only).
+  admin: {
+    settings: () => call<IntegrationSetting[]>('/admin/settings'),
+    setSetting: (key: string, value: string) =>
+      call<{ ok: true }>(`/admin/settings/${key}`, { method: 'PUT', body: JSON.stringify({ value }) }),
   },
   address: {
     lookup: (q: string) => call<AddressLookup>(`/address/lookup?q=${encodeURIComponent(q)}`),
