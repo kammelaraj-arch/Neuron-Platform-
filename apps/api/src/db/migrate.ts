@@ -169,6 +169,15 @@ ALTER TABLE record_files ALTER COLUMN updated_at SET NOT NULL;
 // --- PER-FABRIC configuration management (data sources + their typed config entries).
 // Applied to EVERY fabric DB: the Common DB (Main/gateway fabric) and each country cell.
 const CONFIG_DDL = `
+-- Transition: an earlier build created a different 'settings' shape (key PK, no source_id).
+-- Drop it ONLY if it predates the data-source model (it held no live config). Idempotent:
+-- once the new table exists (has source_id) this never fires.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name='settings')
+     AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='settings' AND column_name='source_id') THEN
+    DROP TABLE settings;
+  END IF;
+END $$;
 CREATE TABLE IF NOT EXISTS data_sources (
   id varchar(64) PRIMARY KEY, kind varchar(64) NOT NULL, name text NOT NULL,
   status varchar(24) NOT NULL DEFAULT 'active', updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
