@@ -132,7 +132,7 @@ export interface AuditResponse {
 }
 
 export interface AddressCandidate {
-  label: string; line1?: string; line2?: string; city?: string; locality?: string; district?: string;
+  id?: string; label: string; line1?: string; line2?: string; city?: string; locality?: string; district?: string;
   county?: string; state?: string; postcode?: string; pinCode?: string; zip?: string; country?: string;
 }
 export interface AddressLookup { provider: string; configured: boolean; candidates: AddressCandidate[] }

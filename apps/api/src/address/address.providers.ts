@@ -6,6 +6,7 @@
 import type { RegionCode } from '@anvaya/contracts';
 
 export interface AddressCandidate {
+  id?: string; // provider's stable unique key (e.g. Ideal Postcodes UDPRN) when available
   label: string; // human-readable summary
   line1?: string; line2?: string; city?: string; locality?: string; district?: string;
   county?: string; state?: string; postcode?: string; pinCode?: string; zip?: string;
@@ -13,7 +14,13 @@ export interface AddressCandidate {
 }
 
 export function providerInfo(region: RegionCode): { provider: string; configured: boolean } {
-  if (region === 'UK') return { provider: 'postcodes.io', configured: true };
+  if (region === 'UK') {
+    // Ideal Postcodes gives house-level addresses when keyed; postcodes.io (keyless) is the
+    // area-level fallback so UK lookup always works.
+    return process.env.IDEAL_POSTCODES_KEY
+      ? { provider: 'ideal-postcodes', configured: true }
+      : { provider: 'postcodes.io', configured: true };
+  }
   if (region === 'IN' || region === 'US') return { provider: 'google', configured: Boolean(process.env.GOOGLE_MAPS_API_KEY) };
   return { provider: 'none', configured: false };
 }
@@ -34,10 +41,37 @@ async function getJson(url: string, headers?: Record<string, string>): Promise<u
 
 const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
 
-// UK — postcodes.io. A full postcode resolves to its area (district/county/postcode); a
-// partial returns matching postcodes to pick from. (House-level needs a paid provider e.g.
-// Ideal Postcodes — slot it in here behind IDEAL_POSTCODES_KEY when available.)
+// UK — house-level via Ideal Postcodes when IDEAL_POSTCODES_KEY is set; otherwise area-level
+// via postcodes.io (keyless). Ideal Postcodes returns full premises, each with a UDPRN — the
+// stable unique id we store for the address.
+interface IdealAddr {
+  line_1?: string; line_2?: string; line_3?: string; post_town?: string; postcode?: string;
+  county?: string; country?: string; udprn?: number;
+}
+function mapIdeal(a: IdealAddr): AddressCandidate {
+  const line2 = [a.line_2, a.line_3].filter(Boolean).join(', ') || undefined;
+  return {
+    id: a.udprn ? `udprn_${a.udprn}` : undefined,
+    label: [a.line_1, a.post_town, a.postcode].filter(Boolean).join(', '),
+    line1: a.line_1 || undefined, line2,
+    city: a.post_town || undefined, county: a.county || undefined,
+    postcode: a.postcode, country: a.country || 'United Kingdom',
+  };
+}
+async function lookupIdeal(q: string, key: string): Promise<AddressCandidate[]> {
+  const term = q.trim();
+  if (UK_POSTCODE.test(term)) {
+    const data = await getJson(`https://api.ideal-postcodes.co.uk/v1/postcodes/${encodeURIComponent(term)}?api_key=${key}`) as { result?: IdealAddr[] } | null;
+    return (data?.result ?? []).map(mapIdeal);
+  }
+  // Free-text address search → suggestions resolved to full premises.
+  const data = await getJson(`https://api.ideal-postcodes.co.uk/v1/addresses?api_key=${key}&query=${encodeURIComponent(term)}&limit=10`) as { result?: { hits?: IdealAddr[] } } | null;
+  return (data?.result?.hits ?? []).map(mapIdeal);
+}
+
 async function lookupUK(q: string): Promise<AddressCandidate[]> {
+  const idealKey = process.env.IDEAL_POSTCODES_KEY;
+  if (idealKey) return lookupIdeal(q, idealKey);
   const term = q.trim();
   if (UK_POSTCODE.test(term)) {
     const data = await getJson(`https://api.postcodes.io/postcodes/${encodeURIComponent(term)}`) as { result?: Record<string, string> } | null;
