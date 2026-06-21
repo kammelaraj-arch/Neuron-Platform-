@@ -24,6 +24,8 @@ export interface FieldShellProps {
   onToggleEdit?: () => void;
   /** Validation error to show under the control (red), when the value is invalid. */
   error?: string;
+  /** When provided (value is set + shareable), render an "add to share basket" icon. */
+  onAddToShare?: () => void;
 }
 
 const TIER = {
@@ -32,7 +34,7 @@ const TIER = {
   restricted: { fg: '#B11F1F', label: 'Restricted' },
 } as const;
 
-export function FieldShell({ contract, children, whoCanSee, auditHref, editing, onToggleEdit, error }: FieldShellProps) {
+export function FieldShell({ contract, children, whoCanSee, auditHref, editing, onToggleEdit, error, onAddToShare }: FieldShellProps) {
   const required = contract.validation.some((r) => r.required);
   const tier = securityLevelToTier[contract.classification.securityLevel];
   const t = TIER[tier];
@@ -67,6 +69,12 @@ export function FieldShell({ contract, children, whoCanSee, auditHref, editing, 
             <button type="button" onClick={onToggleEdit} aria-label={editing ? 'Done editing' : 'Edit field'}
               title={editing ? 'Done' : 'Edit this field'} style={{ display: 'inline-flex', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}>
               <Icon name={editing ? 'check' : 'edit'} size={15} color={editing ? '#1B7A3D' : '#5B6472'} />
+            </button>
+          ) : null}
+          {onAddToShare ? (
+            <button type="button" onClick={onAddToShare} aria-label="Add to share basket"
+              title="Add to share basket" style={{ display: 'inline-flex', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}>
+              <Icon name="cart" size={15} color="#4F46E5" />
             </button>
           ) : null}
           <ProvenancePopover

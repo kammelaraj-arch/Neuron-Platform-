@@ -12,6 +12,10 @@ import { MetadataField, createDefaultRegistry } from '@anvaya/metadata-renderer'
 import type { RegionCode } from '@anvaya/contracts';
 import { recordFieldContract } from '@/lib/record-contracts';
 import type { RecordField } from '@/lib/record-fields';
+import { useShareBasket } from '@/context/share-basket';
+
+// Field types whose value is plain text and worth collecting into the share basket.
+const SHAREABLE = new Set(['text', 'phone', 'email', 'select', 'date', 'textarea', undefined]);
 
 // One shared registry of control-library controls for the whole app surface.
 const registry = createDefaultRegistry();
@@ -24,10 +28,12 @@ export function LibraryField({ field, country, value, onChange, circleId = 'prof
   // Contract carries the metadata (label, the assigned control id, validation, format,
   // classification); the live value flows via props.
   const contract = useMemo(() => recordFieldContract(field, country, value, locale), [field, country, value, locale]);
+  const basket = useShareBasket();
   // When a value is already set the field shows READ-ONLY with an edit (✎) icon — click it to
   // change just that field. Empty fields open directly editable. (Restores the per-field edit
   // affordance.) Validation errors render inline beneath the control.
   const hasValue = value != null && String(value).trim() !== '';
+  const shareable = SHAREABLE.has(field.type);
   return (
     <ThemeProvider>
       <MetadataField
@@ -38,6 +44,7 @@ export function LibraryField({ field, country, value, onChange, circleId = 'prof
         allowFieldEdit
         value={value}
         onChange={(v) => onChange(v == null ? '' : String(v))}
+        {...(shareable ? { onAddToShare: (v: string) => basket.add({ fieldName: field.key, label: field.label, value: v }) } : {})}
       />
     </ThemeProvider>
   );

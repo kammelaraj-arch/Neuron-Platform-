@@ -25,6 +25,8 @@ export interface MetadataFieldProps {
   value?: unknown;
   /** Change handler — when present the field is controlled. */
   onChange?: (value: unknown) => void;
+  /** When provided, a value-set field shows an "add to share basket" icon that calls this. */
+  onAddToShare?: (value: string) => void;
 }
 
 // Renders a single resolved field, wrapped in the uniform FieldShell (tier icon + label
@@ -49,7 +51,7 @@ function validate(contract: ControlContract, value: unknown): string | undefined
   return undefined;
 }
 
-export function MetadataField({ contract, circleId, registry, whoCanSee, auditHref, mode = 'edit', allowFieldEdit = true, value, onChange }: MetadataFieldProps) {
+export function MetadataField({ contract, circleId, registry, whoCanSee, auditHref, mode = 'edit', allowFieldEdit = true, value, onChange, onAddToShare }: MetadataFieldProps) {
   const [fieldEdit, setFieldEdit] = useState(false);
   // `touched` gates error display — we don't shout at the user before they've typed.
   const [touched, setTouched] = useState(false);
@@ -86,6 +88,12 @@ export function MetadataField({ contract, circleId, registry, whoCanSee, auditHr
   const error = !isSensitive && controlled && (touched || (value != null && String(value) !== ''))
     ? validate(effective, value)
     : undefined;
+  // Show the "add to share basket" icon when a value is set, the field isn't being edited,
+  // and a basket handler is wired (so the user can collect set values to share).
+  const valueSet = value != null && String(value).trim() !== '';
+  const shareAction = onAddToShare && valueSet && !editing && !error
+    ? () => onAddToShare(String(value))
+    : undefined;
   const body = isSensitive ? (
     <SensitivityField contract={effective} circleId={circleId} hideChrome />
   ) : (
@@ -104,6 +112,7 @@ export function MetadataField({ contract, circleId, registry, whoCanSee, auditHr
       {...(whoCanSee !== undefined ? { whoCanSee } : {})}
       {...(auditHref !== undefined ? { auditHref } : {})}
       {...(error ? { error } : {})}
+      {...(shareAction ? { onAddToShare: shareAction } : {})}
     >
       {body}
     </FieldShell>
