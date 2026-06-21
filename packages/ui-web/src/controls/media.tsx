@@ -215,6 +215,62 @@ export function ImageUploadControl({ contract, value, onChange }: ControlBodyPro
   );
 }
 
+// Document upload — multi-file, controlled. Reads picked files to base64 and emits the list
+// via onChange so the host can persist them (e.g. POST to the records API). Dangerous types
+// are blocked centrally; images/PDF by default. Used by the capture forms so the file picker
+// is a library control, not a raw <input>.
+export interface PickedDoc { name: string; mime: string; size: number; dataBase64: string }
+const DOC_MAX = 8 * 1024 * 1024;
+function readDoc(file: File): Promise<PickedDoc> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const res = String(r.result);
+      resolve({ name: file.name, mime: file.type || 'application/octet-stream', size: file.size, dataBase64: res.slice(res.indexOf(',') + 1) });
+    };
+    r.onerror = () => reject(new Error('read failed'));
+    r.readAsDataURL(file);
+  });
+}
+export function DocumentUploadControl({ value = [], onChange, accept = 'image/*,application/pdf', label = 'documents', disabled }: {
+  value?: PickedDoc[]; onChange?: (docs: PickedDoc[]) => void; accept?: string; label?: string; disabled?: boolean;
+}) {
+  const [err, setErr] = useState('');
+  const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setErr('');
+    const next: PickedDoc[] = [];
+    for (const f of Array.from(e.target.files ?? [])) {
+      if (isBlockedFile(f.name)) { setErr(blockedReason(f.name)); continue; }
+      if (f.size > DOC_MAX) { setErr(`${f.name}: too large (max 8 MB)`); continue; }
+      try { next.push(await readDoc(f)); } catch { setErr(`Could not read ${f.name}`); }
+    }
+    if (next.length && onChange) onChange([...value, ...next]);
+  };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div>
+        <label className="anv-btn" style={{ cursor: disabled ? 'default' : 'pointer' }}>
+          <Icon name="upload" size={16} color={colors.neutral700} /> Upload {label}
+          <input type="file" accept={accept} multiple aria-label={`Upload ${label}`} disabled={disabled} style={{ display: 'none' }} onChange={onPick} />
+        </label>
+      </div>
+      {value.length > 0 ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {value.map((f, i) => (
+            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: colors.neutral700, background: '#F4F7FF', borderRadius: 9, padding: '6px 10px' }}>
+              <Icon name="image" size={14} color={colors.blue600} />
+              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+              <span style={{ color: colors.neutral500 }}>{Math.round(f.size / 1024)} KB</span>
+              <button type="button" className="anv-btn" onClick={() => onChange?.(value.filter((_, j) => j !== i))} aria-label="Remove"><Icon name="close" size={12} /></button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {err ? <span style={{ fontSize: 12.5, color: colors.red600 }}>{err}</span> : null}
+    </div>
+  );
+}
+
 // Address: the universal address control. An address is a REFERENCED ENTITY — the
 // control's stored value is a stable unique address id (the key); the visible text
 // (line1, city, postcode…) is only the display. This keeps field-level encryption /

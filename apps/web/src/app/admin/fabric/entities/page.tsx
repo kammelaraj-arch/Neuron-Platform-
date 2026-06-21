@@ -184,8 +184,10 @@ export default function EntityModelPage() {
           )}
 
           {editing && (
-            <div className="admin-card" style={{ padding: 16 }}>
-              <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Override field — <code>{editing.name}</code> ({region})</h3>
+            <div style={{ position: 'fixed', inset: 0, zIndex: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(8,12,24,.6)', padding: 20 }} onClick={() => setEditing(null)}>
+            <div className="admin-card" style={{ padding: 18, maxWidth: 680, width: '100%', maxHeight: '88vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
+              <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>Override field — <code>{editing.name}</code> ({region})</h3>
+              {!canEdit && <p style={{ margin: '0 0 10px', fontSize: 12, color: '#9A6700' }}>Sign in as the platform admin to save changes.</p>}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Label</span><input style={inp} value={editing.label} onChange={(e) => setEditing({ ...editing, label: e.target.value })} /></label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Control type</span><select style={inp} value={editing.controlType} onChange={(e) => setEditing({ ...editing, controlType: e.target.value })}>{CONTROL_TYPES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
@@ -206,6 +208,7 @@ export default function EntityModelPage() {
                 <button type="button" style={btnS} onClick={resetToDefault}>Reset to default</button>
                 <button type="button" style={btnS} onClick={() => setEditing(null)}>Cancel</button>
               </div>
+            </div>
             </div>
           )}
 
@@ -228,7 +231,7 @@ export default function EntityModelPage() {
                 edit: (f) => (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     {isOverridden(f.id) ? <span title="Overridden for this fabric" style={{ width: 7, height: 7, borderRadius: 999, background: '#7C5CFC', display: 'inline-block' }} /> : null}
-                    <button type="button" style={btnS} disabled={!canEdit} title={canEdit ? 'Edit / override' : 'Sign in as platform admin'} onClick={() => openEdit(f)}>Edit</button>
+                    <button type="button" style={btnS} title="Edit / override" onClick={() => openEdit(f)}>Edit</button>
                   </span>
                 ),
               }}

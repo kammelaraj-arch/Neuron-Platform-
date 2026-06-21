@@ -21,7 +21,6 @@ const ALLOWLIST = new Set([
   'src/app/(family)/signup/page.tsx',
   'src/app/(family)/login/page.tsx',
   'src/components/family/InfoTree.tsx',
-  'src/components/family/AddRecordModal.tsx',
   'src/components/family/AccountSwitcher.tsx',
   'src/components/family/SectionForm.tsx',
   'src/components/family/steps/PersonalStep.tsx',

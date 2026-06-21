@@ -42,7 +42,8 @@ export type { DataGridProps, GridPalette, GridThemeName, RowAction } from './dat
 export { TextControl, PhoneControl, EmailControl, DateFieldControl, DropdownControl, CheckboxControl, RadioGroupControl } from './controls/inputs';
 export type { ControlBodyProps } from './controls/inputs';
 // File / image upload + address (search + manual override + GPS)
-export { FileUploadControl, ImageUploadControl, AddressControl } from './controls/media';
+export { FileUploadControl, ImageUploadControl, AddressControl, DocumentUploadControl } from './controls/media';
+export type { PickedDoc } from './controls/media';
 // Typeahead / FK-lookup reference picker (table or list matches + create-new)
 export { TypeaheadControl } from './controls/typeahead';
 // Multi-line text + rich-text editor
