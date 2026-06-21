@@ -10,7 +10,12 @@ export type { FormRenderModel, FieldRenderModel, BuildFormModelArgs } from './re
 // Registry
 export { createRegistry, resolveControlRenderer } from './registry/control-registry';
 export type { ControlRegistry, ControlRenderer, ControlRendererProps } from './registry/control-registry';
-export { createDefaultRegistry } from './registry/default-registry';
+export {
+  createDefaultRegistry,
+  CONTROL_TYPE_LABELS,
+  DEFAULT_CONTROL_TYPE_IDS,
+  DEFAULT_CONTROL_TYPE_OPTIONS,
+} from './registry/default-registry';
 
 // Components
 export { BasicField } from './components/BasicField';

@@ -11,6 +11,7 @@ import { ThemeProvider, DataGrid } from '@anvaya/ui-web';
 import type { GridDataSource } from '@anvaya/ui-core';
 import type { CatalogEntity, CatalogField, RegionCode } from '@anvaya/contracts';
 import { fieldsForEntity } from '@anvaya/domain';
+import { DEFAULT_CONTROL_TYPE_OPTIONS } from '@anvaya/metadata-renderer';
 import { infoLibrarySnapshot } from '../../../../lib/info-catalog';
 import { Pill, Chips, type Tone } from '../../../../components/cells';
 import { api, apiEnabled, ApiError, type AuthoredField, type ValidationPatternItem } from '../../../../lib/api';
@@ -18,7 +19,9 @@ import { api, apiEnabled, ApiError, type AuthoredField, type ValidationPatternIt
 const SEC_TONE: Record<string, Tone> = { public: 'grey', personal: 'blue', confidential: 'amber', secret: 'red', sensitive: 'red' };
 const CRIT_TONE: Record<string, Tone> = { low: 'grey', medium: 'blue', high: 'amber', critical: 'red' };
 const REGIONS: RegionCode[] = ['IN', 'UK', 'US'];
-const CONTROL_TYPES = ['text', 'phone', 'email', 'date', 'dropdown', 'multilineText', 'imageUpload', 'address', 'checkbox', 'radioGroup', 'typeahead'];
+// Control type options come ONLY from the control library's registered controls (the
+// default registry), so a field can never be assigned a control that doesn't exist.
+const CONTROL_TYPES = DEFAULT_CONTROL_TYPE_OPTIONS;
 const CATEGORIES = ['primary', 'secondary', 'additional'];
 const SECURITY = ['public', 'personal', 'confidential', 'secret', 'sensitive'];
 
@@ -190,7 +193,7 @@ export default function EntityModelPage() {
               {!canEdit && <p style={{ margin: '0 0 10px', fontSize: 12, color: '#9A6700' }}>Sign in as the platform admin to save changes.</p>}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Label</span><input style={inp} value={editing.label} onChange={(e) => setEditing({ ...editing, label: e.target.value })} /></label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Control type</span><select style={inp} value={editing.controlType} onChange={(e) => setEditing({ ...editing, controlType: e.target.value })}>{CONTROL_TYPES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Control type</span><select style={inp} value={editing.controlType} onChange={(e) => setEditing({ ...editing, controlType: e.target.value })}>{CONTROL_TYPES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Validation pattern</span><select style={inp} value={editing.validationPatternId} onChange={(e) => setEditing({ ...editing, validationPatternId: e.target.value })}><option value="">(default)</option>{serverPatterns.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Importance</span><select style={inp} value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value, required: e.target.value === 'primary' })}>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Sensitivity</span><select style={inp} value={editing.securityLevel} onChange={(e) => setEditing({ ...editing, securityLevel: e.target.value })}>{SECURITY.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>

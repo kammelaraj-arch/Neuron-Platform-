@@ -6,11 +6,13 @@
 // Common holds defaults; each country fabric can override. Platform admin only.
 
 import { useCallback, useEffect, useState } from 'react';
+import { DEFAULT_CONTROL_TYPE_OPTIONS } from '@anvaya/metadata-renderer';
 import { api, apiEnabled, ApiError, type EntityItem, type AuthoredField, type ValidationPatternItem, type FieldInput } from '@/lib/api';
 
 const FABRIC_LABEL: Record<string, string> = { MAIN: 'Main (gateway)', IN: '🇮🇳 India', UK: '🇬🇧 UK', US: '🇺🇸 USA' };
 const FABRICS = ['MAIN', 'IN', 'UK', 'US'];
-const CONTROL_TYPES = ['text', 'phone', 'email', 'date', 'dropdown', 'multilineText', 'imageUpload', 'address', 'checkbox', 'radioGroup', 'typeahead'];
+// Control type options come ONLY from the control library's registered controls.
+const CONTROL_TYPES = DEFAULT_CONTROL_TYPE_OPTIONS;
 const DATA_TYPES = ['string', 'text', 'date', 'integer', 'decimal', 'boolean'];
 const CATEGORIES = ['primary', 'secondary', 'additional'];
 const SECURITY = ['public', 'personal', 'confidential', 'secret', 'sensitive'];
@@ -116,7 +118,7 @@ export default function AuthoringPage() {
                     <section className="admin-card" style={{ padding: 16, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Field name')}<input style={inp} value={fieldDraft.name} disabled={editingField !== '__new__'} placeholder="number" onChange={(e) => setFieldDraft({ ...fieldDraft, name: e.target.value })} /></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Label')}<input style={inp} value={fieldDraft.label} placeholder="Passport number" onChange={(e) => setFieldDraft({ ...fieldDraft, label: e.target.value })} /></label>
-                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Control type')}<select style={inp} value={fieldDraft.controlType} onChange={(e) => setFieldDraft({ ...fieldDraft, controlType: e.target.value })}>{CONTROL_TYPES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Control type')}<select style={inp} value={fieldDraft.controlType} onChange={(e) => setFieldDraft({ ...fieldDraft, controlType: e.target.value })}>{CONTROL_TYPES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Data type')}<select style={inp} value={fieldDraft.dataType} onChange={(e) => setFieldDraft({ ...fieldDraft, dataType: e.target.value })}>{DATA_TYPES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Validation pattern *')}<select style={inp} value={fieldDraft.validationPatternId} onChange={(e) => setFieldDraft({ ...fieldDraft, validationPatternId: e.target.value })}><option value="">(required — pick one)</option>{patterns.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Category (importance)')}<select style={inp} value={fieldDraft.category} onChange={(e) => setFieldDraft({ ...fieldDraft, category: e.target.value, required: e.target.value === 'primary' })}>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>

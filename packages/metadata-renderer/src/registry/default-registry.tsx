@@ -44,24 +44,59 @@ const typeahead: ControlRenderer = ({ contract }) => <TypeaheadControl contract=
 const multiline: ControlRenderer = ({ contract, value, onChange }) => <MultiLineTextControl contract={contract} {...ctl(value, onChange)} />;
 const richText: ControlRenderer = ({ contract }) => <RichTextControl contract={contract} />;
 
+// The canonical entry list — every control id the default control-library registry
+// renders. This is the SINGLE source of truth: the registry is built from it, and admin
+// surfaces (Entity Model / Entity Authoring) read their "Control type" options from it, so
+// a field can only ever be assigned a control that actually exists in the control library.
+const DEFAULT_ENTRIES: Array<[ControlType, ControlRenderer]> = [
+  ...BASIC_CONTROL_TYPES.map((t) => [t, BasicField as ControlRenderer] as [ControlType, ControlRenderer]),
+  ['phone', phone],
+  ['email', email],
+  ['date', date],
+  ['secureDate', date],
+  ['dropdown', dropdown],
+  ['multiSelect', dropdown],
+  ['toggle', checkbox],
+  ['checkbox', checkbox],
+  ['radioGroup', radio],
+  ['fileUpload', file],
+  ['imageUpload', image],
+  ['address', address],
+  ['typeahead', typeahead],
+  ['multilineText', multiline],
+  ['richText', richText],
+];
+
 export function createDefaultRegistry(): ControlRegistry {
-  const basic: ControlRenderer = BasicField;
-  return createRegistry([
-    ...BASIC_CONTROL_TYPES.map((t) => [t, basic] as [ControlType, ControlRenderer]),
-    ['phone', phone],
-    ['email', email],
-    ['date', date],
-    ['secureDate', date],
-    ['dropdown', dropdown],
-    ['multiSelect', dropdown],
-    ['toggle', checkbox],
-    ['checkbox', checkbox],
-    ['radioGroup', radio],
-    ['fileUpload', file],
-    ['imageUpload', image],
-    ['address', address],
-    ['typeahead', typeahead],
-    ['multilineText', multiline],
-    ['richText', richText],
-  ]);
+  return createRegistry(DEFAULT_ENTRIES);
 }
+
+/** Human-readable labels for the registered control ids (for admin dropdowns). */
+export const CONTROL_TYPE_LABELS: Partial<Record<ControlType, string>> = {
+  text: 'Text',
+  secureText: 'Secure text',
+  tagEditor: 'Tag editor',
+  phone: 'Phone',
+  email: 'Email',
+  date: 'Date (day · month · year)',
+  secureDate: 'Secure date',
+  dropdown: 'Dropdown (select)',
+  multiSelect: 'Multi-select',
+  toggle: 'Toggle',
+  checkbox: 'Checkbox',
+  radioGroup: 'Radio group',
+  fileUpload: 'File upload',
+  imageUpload: 'Image / photo upload',
+  address: 'Address (search & select)',
+  typeahead: 'Typeahead',
+  multilineText: 'Multi-line text',
+  richText: 'Rich text',
+};
+
+/** The control ids the default control library registers — the ONLY values a field's
+ *  attached control may take. Derived from the registry entries (no drift). */
+export const DEFAULT_CONTROL_TYPE_IDS: ControlType[] = DEFAULT_ENTRIES.map(([id]) => id);
+
+/** Control ids with their display labels, for populating a "Control type" selector. */
+export const DEFAULT_CONTROL_TYPE_OPTIONS: Array<{ id: ControlType; label: string }> =
+  DEFAULT_CONTROL_TYPE_IDS.map((id) => ({ id, label: CONTROL_TYPE_LABELS[id] ?? id }));
