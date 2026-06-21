@@ -5,7 +5,8 @@
 // per-field option (control type, importance/category, required, classification, info text).
 // Common holds defaults; each country fabric can override. Platform admin only.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { patternsForScope, type PatternScope } from '@anvaya/contracts';
 import { DEFAULT_CONTROL_TYPE_OPTIONS } from '@anvaya/metadata-renderer';
 import { api, apiEnabled, ApiError, type EntityItem, type AuthoredField, type ValidationPatternItem, type FieldInput } from '@/lib/api';
 
@@ -30,6 +31,16 @@ export default function AuthoringPage() {
   const [newEntity, setNewEntity] = useState({ id: '', label: '' });
   const [fieldDraft, setFieldDraft] = useState<FieldInput>({ ...EMPTY_FIELD });
   const [editingField, setEditingField] = useState('');
+
+  // Pattern selector options — the FULL country-specific catalogue (shared source of truth)
+  // merged with admin-authored patterns, so the mandatory pattern list is ALWAYS populated.
+  const patternOptions = useMemo(() => {
+    const scope: PatternScope = fabric === 'IN' || fabric === 'UK' || fabric === 'US' ? fabric : 'COMMON';
+    const m = new Map<string, string>();
+    patternsForScope(scope).forEach((p) => m.set(p.id, p.name));
+    patterns.forEach((p) => m.set(p.id, p.name));
+    return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.id.localeCompare(b.id));
+  }, [fabric, patterns]);
 
   const load = useCallback(async (f: string) => {
     setLoading(true); setError('');
@@ -120,7 +131,7 @@ export default function AuthoringPage() {
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Label')}<input style={inp} value={fieldDraft.label} placeholder="Passport number" onChange={(e) => setFieldDraft({ ...fieldDraft, label: e.target.value })} /></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Control type')}<select style={inp} value={fieldDraft.controlType} onChange={(e) => setFieldDraft({ ...fieldDraft, controlType: e.target.value })}>{CONTROL_TYPES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Data type')}<select style={inp} value={fieldDraft.dataType} onChange={(e) => setFieldDraft({ ...fieldDraft, dataType: e.target.value })}>{DATA_TYPES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
-                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Validation pattern *')}<select style={inp} value={fieldDraft.validationPatternId} onChange={(e) => setFieldDraft({ ...fieldDraft, validationPatternId: e.target.value })}><option value="">(required — pick one)</option>{patterns.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label>
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Validation pattern *')}<select style={inp} value={fieldDraft.validationPatternId} onChange={(e) => setFieldDraft({ ...fieldDraft, validationPatternId: e.target.value })}><option value="">(required — pick one)</option>{patternOptions.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Category (importance)')}<select style={inp} value={fieldDraft.category} onChange={(e) => setFieldDraft({ ...fieldDraft, category: e.target.value, required: e.target.value === 'primary' })}>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Classification')}<select style={inp} value={fieldDraft.securityLevel} onChange={(e) => setFieldDraft({ ...fieldDraft, securityLevel: e.target.value })}>{SECURITY.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
                       <label style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'end' }}><input type="checkbox" checked={!!fieldDraft.required} onChange={(e) => setFieldDraft({ ...fieldDraft, required: e.target.checked })} /> Required</label>

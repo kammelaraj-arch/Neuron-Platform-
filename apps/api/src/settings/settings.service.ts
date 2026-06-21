@@ -1,6 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
+import { patternsForScope, type PatternScope } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { EncryptionService } from '../crypto/encryption.service';
 import { APP_CONFIG } from '../core.tokens';
@@ -18,12 +19,42 @@ export interface DataSourceRow { id: string; kind: string; name: string; status:
 export interface ConfigEntry { key: string; secret: boolean; status: string; set: boolean; updatedAt: number }
 
 @Injectable()
-export class SettingsService {
+export class SettingsService implements OnModuleInit {
   constructor(
     private readonly router: RegionRouter,
     private readonly crypto: EncryptionService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
+
+  // On boot, GUARANTEE every fabric this service can reach has its validation-pattern catalogue
+  // (the regex rules every entity field references). Idempotent and best-effort: it inserts any
+  // missing patterns from the shared catalogue (country-specific per fabric) without touching
+  // admin-authored ones — so the patterns ALWAYS populate even if the migrate CLI didn't seed
+  // them or a cell DB was provisioned later. Failures (DB unreachable / table not yet created)
+  // are swallowed so a transient DB issue never blocks API startup.
+  onModuleInit(): void {
+    // Fire-and-forget so a slow/unreachable DB can never delay or fail API startup.
+    void this.ensurePatterns().catch(() => undefined);
+  }
+
+  private scopeFor(fabric: Fabric): PatternScope {
+    return fabric === 'MAIN' ? 'COMMON' : fabric;
+  }
+
+  /** Ensure the validation-pattern catalogue exists in every reachable fabric (insert-missing). */
+  async ensurePatterns(): Promise<void> {
+    const fabrics: Fabric[] = ['MAIN', ...this.router.regions()];
+    const now = Date.now();
+    for (const fabric of fabrics) {
+      const values = patternsForScope(this.scopeFor(fabric)).map((p) => ({
+        id: p.id, name: p.name, pattern: p.pattern, example: p.example, message: p.message,
+        messageI18n: {}, status: 'active', updatedBy: 'system', updatedAt: now,
+      }));
+      try {
+        await this.db(fabric).insert(s.validationPatterns).values(values).onConflictDoNothing();
+      } catch { /* DB unreachable / table not yet migrated — best effort */ }
+    }
+  }
 
   // The DB that holds a fabric's config: the Common DB for Main, else the country cell.
   private db(fabric: Fabric) {

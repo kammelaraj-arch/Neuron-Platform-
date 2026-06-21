@@ -49,7 +49,7 @@ const RTL = new Set(['ur', 'ks', 'sd']);
 export function recordFieldContract(field: RecordField, country: RegionCode, value: string, locale?: string): ControlContract {
   const now = Date.now();
   const controlType = controlFor(field.type);
-  const regex = fieldRegex(field);
+  const regex = fieldRegex(field, country);
   const catalogField: CatalogField = {
     id: `f_${field.key}`, isActive: true, status: 'active', createdAt: now, updatedAt: now,
     entityId: 'e_record', name: field.key, displayName: field.label,

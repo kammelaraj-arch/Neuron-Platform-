@@ -71,7 +71,7 @@ export function recordFieldToCatalogField(rf: RecordField, entityId: string, reg
     entityId, name: rf.key, displayName: rf.label,
     dataType: dataTypeForFieldType(rf.type), controlType: controlForFieldType(rf.type),
     nullable: true, isPrimaryKey: false, isForeignKey: false,
-    validationPatternId: fieldRegex(rf).id,
+    validationPatternId: fieldRegex(rf, region).id,
     classification: cls(sensitive ? 'secret' : 'personal'),
     jurisdiction: region,
     isRequired: false, isReadOnly: false,
@@ -82,10 +82,10 @@ export function recordFieldToCatalogField(rf: RecordField, entityId: string, reg
 }
 
 /** Build the ValidationPattern registry referenced by a set of fields (their regexes). */
-function validationPatternsFor(rfs: { rf: RecordField }[]): ValidationPattern[] {
+function validationPatternsFor(rfs: { rf: RecordField }[], region: RegionCode): ValidationPattern[] {
   const byId = new Map<string, ValidationPattern>();
   for (const { rf } of rfs) {
-    const r = fieldRegex(rf);
+    const r = fieldRegex(rf, region);
     if (!byId.has(r.id)) byId.set(r.id, { ...base(r.id), pattern: r.pattern, title: r.title, description: r.title });
   }
   return [...byId.values()];
@@ -126,7 +126,7 @@ export function infoLibrarySnapshot(region: RegionCode): CatalogSnapshot {
       usedRfs.push({ rf: f });
     }
   }
-  return { organisation: ORG, dataSources: [infoSource(region)], entities, fields, relationships: [], validationPatterns: validationPatternsFor(usedRfs) };
+  return { organisation: ORG, dataSources: [infoSource(region)], entities, fields, relationships: [], validationPatterns: validationPatternsFor(usedRfs, region) };
 }
 
 /** All catalogued entities for a jurisdiction (one per record type). */

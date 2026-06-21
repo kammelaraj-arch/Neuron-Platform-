@@ -11,6 +11,7 @@ import { ThemeProvider, DataGrid } from '@anvaya/ui-web';
 import type { GridDataSource } from '@anvaya/ui-core';
 import type { CatalogEntity, CatalogField, RegionCode } from '@anvaya/contracts';
 import { fieldsForEntity } from '@anvaya/domain';
+import { patternsForScope, type PatternScope } from '@anvaya/contracts';
 import { DEFAULT_CONTROL_TYPE_OPTIONS } from '@anvaya/metadata-renderer';
 import { infoLibrarySnapshot } from '../../../../lib/info-catalog';
 import { Pill, Chips, type Tone } from '../../../../components/cells';
@@ -63,6 +64,16 @@ export default function EntityModelPage() {
     serverPatterns.forEach((v) => m.set(v.id, { pattern: v.pattern, title: v.name }));
     return m;
   }, [snapshot, serverPatterns]);
+
+  // Options for the "Validation pattern" selector — the FULL country-specific catalogue (shared
+  // source of truth) merged with any admin-authored patterns, so the list is ALWAYS populated
+  // and country-correct even before/independent of the server load.
+  const patternOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    patternsForScope(region as PatternScope).forEach((p) => m.set(p.id, p.name));
+    serverPatterns.forEach((p) => m.set(p.id, p.name));
+    return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.id.localeCompare(b.id));
+  }, [region, serverPatterns]);
 
   // Effective fields = code defaults with any authored override applied (by field name).
   const fields = useMemo(() => defaultFields.map((f) => {
@@ -194,7 +205,7 @@ export default function EntityModelPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Label</span><input style={inp} value={editing.label} onChange={(e) => setEditing({ ...editing, label: e.target.value })} /></label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Control type</span><select style={inp} value={editing.controlType} onChange={(e) => setEditing({ ...editing, controlType: e.target.value })}>{CONTROL_TYPES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Validation pattern</span><select style={inp} value={editing.validationPatternId} onChange={(e) => setEditing({ ...editing, validationPatternId: e.target.value })}><option value="">(default)</option>{serverPatterns.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Validation pattern</span><select style={inp} value={editing.validationPatternId} onChange={(e) => setEditing({ ...editing, validationPatternId: e.target.value })}><option value="">(default)</option>{patternOptions.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Importance</span><select style={inp} value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value, required: e.target.value === 'primary' })}>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Sensitivity</span><select style={inp} value={editing.securityLevel} onChange={(e) => setEditing({ ...editing, securityLevel: e.target.value })}>{SECURITY.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
                 <div style={{ display: 'flex', gap: 16, alignItems: 'end', flexWrap: 'wrap', gridColumn: '1 / -1' }}>

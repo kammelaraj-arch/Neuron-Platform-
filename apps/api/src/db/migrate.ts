@@ -8,6 +8,7 @@
 // Single-DB deployments (only DATABASE_URL) get BOTH schemas on the one database.
 
 import pgPkg from 'pg';
+import { patternsForScope, type PatternScope } from '@anvaya/contracts';
 
 // --- CONTROL-PLANE (Common DB): global identity + account→country routing. No personal data.
 const COMMON_DDL = `
@@ -213,63 +214,19 @@ CREATE TABLE IF NOT EXISTS validation_patterns (
 );
 `;
 
-// Country-SPECIFIC validation-pattern seed. Each fabric gets shared patterns PLUS its own
-// country patterns (postal code / phone / national id differ per country); the same id (e.g.
-// vp_postcode) carries the country-correct regex in each fabric. System seeds are fully
-// managed here (replaced on each migrate); admin-authored patterns (updated_by ≠ 'system')
-// are preserved. Scope: 'COMMON' for the gateway/Common, or a region for a cell.
-type SeedScope = 'COMMON' | 'IN' | 'UK' | 'US';
-const PHONE: Record<SeedScope, [string, string]> = {
-  COMMON: ['^[+]?[0-9 ()-]{6,20}$', '+44 20 7946 0958'],
-  IN: ['^(\\+?91[- ]?)?[6-9]\\d{9}$', '+91 98765 43210'],
-  UK: ['^(\\+?44[- ]?)?0?[1-9]\\d{8,9}$', '+44 20 7946 0958'],
-  US: ['^(\\+?1[- ]?)?\\(?\\d{3}\\)?[- ]?\\d{3}[- ]?\\d{4}$', '(555) 123-4567'],
-};
-const POSTCODE: Record<SeedScope, [string, string, string]> = {
-  COMMON: ['^[A-Za-z0-9 -]{3,10}$', 'SW1A 1AA', 'Enter a valid postal code'],
-  IN: ['^\\d{6}$', '560001', 'Enter a 6-digit PIN code'],
-  UK: ['^[A-Za-z]{1,2}\\d[A-Za-z\\d]? ?\\d[A-Za-z]{2}$', 'SW1A 1AA', 'Enter a valid UK postcode'],
-  US: ['^\\d{5}(-\\d{4})?$', '94105', 'Enter a valid ZIP code'],
-};
-// Patterns shared by every fabric.
-const SHARED: Array<[string, string, string, string, string]> = [
-  ['vp_text', 'Text (max 256)', '^[\\s\\S]{0,256}$', '', 'Up to 256 characters'],
-  ['vp_textarea', 'Long text (max 2000)', '^[\\s\\S]{0,2000}$', '', 'Up to 2000 characters'],
-  ['vp_date', 'Date (YYYY-MM-DD)', '^\\d{4}-\\d{2}-\\d{2}$', 'YYYY-MM-DD', 'Enter a valid date'],
-  ['vp_email', 'Email address', '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', 'name@example.com', 'Enter a valid email address'],
-  ['vp_passport', 'Passport number', '^[A-Za-z0-9]{6,9}$', '123456789', 'Enter a valid passport number'],
-  ['vp_account', 'Account number', '^[A-Za-z0-9-]{1,34}$', '12345678', 'Enter a valid account number'],
-  ['vp_mrz', 'Machine-readable zone', '^[A-Z0-9<\\s]{0,200}$', '', 'Enter the MRZ'],
-  ['vp_reg', 'Registration mark', '^[A-Za-z0-9 -]{1,20}$', 'AB12 CDE', 'Enter a valid registration'],
-  ['vp_vin', 'VIN / chassis', '^[A-HJ-NPR-Za-hj-npr-z0-9]{11,17}$', '1HGCM82633A004352', 'Enter a valid VIN'],
-  ['vp_money', 'Amount', '^[0-9][0-9.,]*$', '1000.00', 'Enter a valid amount'],
-];
-// Country-only patterns (national ids, banking codes).
-const REGION_ONLY: Record<SeedScope, Array<[string, string, string, string, string]>> = {
-  COMMON: [],
-  IN: [
-    ['vp_pan', 'PAN (India)', '^[A-Z]{5}[0-9]{4}[A-Z]$', 'AAAAA9999A', 'Enter a valid PAN (AAAAA9999A)'],
-    ['vp_aadhaar', 'Aadhaar', '^\\d{4}\\s?\\d{4}\\s?\\d{4}$', '1234 5678 9012', 'Enter a 12-digit Aadhaar'],
-    ['vp_ifsc', 'IFSC code', '^[A-Z]{4}0[A-Z0-9]{6}$', 'HDFC0001234', 'Enter a valid IFSC code'],
-  ],
-  UK: [
-    ['vp_ni', 'NI number (UK)', '^[A-Za-z]{2}\\d{6}[A-Da-d]$', 'QQ123456C', 'Enter a valid NI number'],
-    ['vp_sortcode', 'Sort code (UK)', '^\\d{2}-?\\d{2}-?\\d{2}$', '12-34-56', 'Enter a valid sort code'],
-  ],
-  US: [
-    ['vp_ssn', 'SSN (US)', '^\\d{3}-?\\d{2}-?\\d{4}$', '123-45-6789', 'Enter a 9-digit SSN'],
-    ['vp_routing', 'Routing number (US)', '^\\d{9}$', '021000021', 'Enter a 9-digit routing number'],
-  ],
-};
+// Country-SPECIFIC validation-pattern seed, built from the SHARED catalogue in
+// @anvaya/contracts (the single source of truth shared with the web field-assignment). Each
+// fabric gets shared patterns PLUS its own country patterns (postal code / phone / passport /
+// licence / bank account / vehicle reg differ per country) PLUS its region-only IDs (PAN/
+// Aadhaar/IFSC/EPIC/UPI/MICR in IN, NI/sort-code in UK, SSN/routing in US). The same id (e.g.
+// vp_postcode) carries the country-correct regex in each fabric. System seeds are fully managed
+// here (replaced on each migrate); admin-authored patterns (updated_by ≠ 'system') are kept.
+type SeedScope = PatternScope;
 const esc = (s: string) => s.replace(/'/g, "''");
 function patternSeedSql(scope: SeedScope): string {
-  const rows: Array<[string, string, string, string, string]> = [
-    ...SHARED,
-    ['vp_phone', 'Phone number', PHONE[scope][0], PHONE[scope][1], 'Enter a valid phone number'],
-    ['vp_postcode', POSTCODE[scope][1] === '560001' ? 'PIN code (India)' : POSTCODE[scope][2].replace('Enter a valid ', '').replace('Enter a ', ''), POSTCODE[scope][0], POSTCODE[scope][1], POSTCODE[scope][2]],
-    ...REGION_ONLY[scope],
-  ];
-  const values = rows.map(([id, name, pat, ex, msg]) => `('${id}','${esc(name)}','${esc(pat)}','${esc(ex)}','${esc(msg)}','system',0)`).join(',\n ');
+  const values = patternsForScope(scope)
+    .map((p) => `('${p.id}','${esc(p.name)}','${esc(p.pattern)}','${esc(p.example)}','${esc(p.message)}','system',0)`)
+    .join(',\n ');
   // Replace the system-managed seed for this fabric, preserving admin-authored patterns.
   return `DELETE FROM validation_patterns WHERE updated_by='system';
 INSERT INTO validation_patterns (id,name,pattern,example,message,updated_by,updated_at) VALUES

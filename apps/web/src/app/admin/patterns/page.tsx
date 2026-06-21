@@ -5,7 +5,8 @@
 // own copy and can edit, override, or add patterns. The regex is validated server-side before
 // it is saved. Platform admin only.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { patternsForScope, type PatternScope } from '@anvaya/contracts';
 import { api, apiEnabled, ApiError, type ValidationPatternItem } from '@/lib/api';
 
 const FABRIC_LABEL: Record<string, string> = { MAIN: 'Main (gateway)', IN: '🇮🇳 India', UK: '🇬🇧 UK', US: '🇺🇸 USA' };
@@ -28,6 +29,18 @@ export default function PatternsPage() {
     finally { setLoading(false); }
   }, []);
   useEffect(() => { if (apiEnabled()) void load(fabric); }, [fabric, load]);
+
+  // Display rows = the country-specific catalogue (shared source of truth) merged with this
+  // fabric's saved patterns (DB rows override the catalogue by id) — so the list is ALWAYS
+  // populated and country-correct, and admin edits show on top. Editing a catalogue row saves
+  // a fabric override.
+  const display = useMemo(() => {
+    const scope: PatternScope = fabric === 'IN' || fabric === 'UK' || fabric === 'US' ? fabric : 'COMMON';
+    const m = new Map<string, ValidationPatternItem>();
+    patternsForScope(scope).forEach((p) => m.set(p.id, { id: p.id, name: p.name, pattern: p.pattern, example: p.example, message: p.message, status: 'active', updatedAt: 0 }));
+    rows.forEach((r) => m.set(r.id, r));
+    return [...m.values()].sort((a, b) => a.id.localeCompare(b.id));
+  }, [fabric, rows]);
 
   const startEdit = (p: ValidationPatternItem) => { setEditId(p.id); setDraft({ id: p.id, name: p.name, pattern: p.pattern, example: p.example, message: p.message }); };
   const startNew = () => { setEditId('__new__'); setDraft({ ...EMPTY }); };
@@ -102,7 +115,7 @@ export default function PatternsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((p) => (
+                  {display.map((p) => (
                     <tr key={p.id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
                       <td style={{ padding: '9px 12px' }}><code>{p.id}</code></td>
                       <td style={{ padding: '9px 12px' }}>{p.name}</td>
