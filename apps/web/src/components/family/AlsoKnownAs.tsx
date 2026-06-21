@@ -11,6 +11,8 @@ import type { NameKind, AudienceScope } from '@anvaya/contracts';
 import { NameKind as Kinds, AudienceScope as Audiences } from '@anvaya/contracts';
 import { resolveNameFor } from '@anvaya/domain';
 import { useOnboarding } from '@/context/onboarding';
+import { LibraryField } from '@/components/family/LibraryField';
+import type { RecordField } from '@/lib/record-fields';
 
 const KIND_LABEL: Record<NameKind, string> = {
   legal: 'Legal', preferred: 'Preferred', professional: 'Professional', nickname: 'Nickname', maiden: 'Maiden', alias: 'Alias', religious: 'Religious',
@@ -24,8 +26,18 @@ const KIND_COLOR: Record<NameKind, string> = {
 // The audiences whose resolved name we preview.
 const PREVIEW_AUDIENCES: AudienceScope[] = ['family', 'friends', 'work', 'official'];
 
+// Name fields rendered through the control library (no raw inputs). The dropdowns show human
+// labels; we map the selected label back to the enum key on change.
+const NAME_FIELD: RecordField = { key: 'name', label: 'Name', type: 'text' };
+const KIND_OPTIONS = Object.values(Kinds).map((k) => KIND_LABEL[k]);
+const AUDIENCE_OPTIONS = Object.values(Audiences).filter((a) => a !== 'circle').map((a) => AUDIENCE_LABEL[a]);
+const KIND_FIELD: RecordField = { key: 'nameKind', label: 'Type', type: 'select', options: KIND_OPTIONS };
+const AUDIENCE_FIELD: RecordField = { key: 'nameAudience', label: 'Used by', type: 'select', options: AUDIENCE_OPTIONS };
+const kindFromLabel = (l: string): NameKind => (Object.values(Kinds).find((k) => KIND_LABEL[k] === l) ?? 'nickname');
+const audienceFromLabel = (l: string): AudienceScope => (Object.values(Audiences).find((a) => AUDIENCE_LABEL[a] === l) ?? 'family');
+
 export function AlsoKnownAs() {
-  const { names, addName, removeName } = useOnboarding();
+  const { region, names, addName, removeName } = useOnboarding();
   const [value, setValue] = useState('');
   const [kind, setKind] = useState<NameKind>('nickname');
   const [audienceScope, setAudienceScope] = useState<AudienceScope>('family');
@@ -63,23 +75,19 @@ export function AlsoKnownAs() {
         ))}
       </div>
 
-      {/* Add form */}
+      {/* Add form — rendered through the control library */}
       <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 16 }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#475467', flex: 1, minWidth: 160 }}>
           Name
-          <input className="anv-input" placeholder="e.g. Bujji" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+          <LibraryField field={NAME_FIELD} country={region} value={value} onChange={setValue} />
         </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#475467' }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#475467', width: 150 }}>
           Type
-          <select className="anv-select" style={{ width: 150 }} value={kind} onChange={(e) => setKind(e.target.value as NameKind)}>
-            {Object.values(Kinds).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-          </select>
+          <LibraryField field={KIND_FIELD} country={region} value={KIND_LABEL[kind]} onChange={(v) => setKind(kindFromLabel(v))} />
         </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#475467' }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#475467', width: 180 }}>
           Used by
-          <select className="anv-select" style={{ width: 170 }} value={audienceScope} onChange={(e) => setAudienceScope(e.target.value as AudienceScope)}>
-            {Object.values(Audiences).filter((a) => a !== 'circle').map((a) => <option key={a} value={a}>{AUDIENCE_LABEL[a]}</option>)}
-          </select>
+          <LibraryField field={AUDIENCE_FIELD} country={region} value={AUDIENCE_LABEL[audienceScope]} onChange={(v) => setAudienceScope(audienceFromLabel(v))} />
         </label>
         <button type="button" className="anv-btn anv-btn-primary" onClick={add} disabled={!value.trim()} style={{ border: 'none' }}>
           <Icon name="add" size={15} color="#fff" /> Add name

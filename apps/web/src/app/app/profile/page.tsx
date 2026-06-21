@@ -27,6 +27,11 @@ const FIELDS: { group: string; field: RecordField; attr?: boolean }[] = [
 ];
 
 const CONTACT_KINDS = ['Mobile', 'Home phone', 'Work phone', 'Personal email', 'Work email', 'Other'];
+// Contact-point fields rendered through the control library (dropdown for the kind, typed
+// text for the value) — no raw inputs.
+const CONTACT_KIND_FIELD: RecordField = { key: 'contactKind', label: 'Type', type: 'select', options: CONTACT_KINDS };
+const CONTACT_PHONE_FIELD: RecordField = { key: 'contactPhone', label: 'Phone', type: 'text' };
+const CONTACT_EMAIL_FIELD: RecordField = { key: 'contactEmail', label: 'Email', type: 'text' };
 interface ContactPoint { id: string; kind: string; value: string }
 const cid = () => Math.random().toString(36).slice(2, 9);
 
@@ -169,10 +174,12 @@ export default function ProfilePage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {contacts.map((c) => (
                   <div key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <select className="anv-select" style={{ maxWidth: 150 }} value={c.kind} onChange={(e) => setContact(c.id, { kind: e.target.value })}>
-                      {CONTACT_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
-                    </select>
-                    <input className="anv-input" style={{ flex: 1 }} value={c.value} placeholder={c.kind.includes('email') ? 'name@example.com' : '+44 …'} onChange={(e) => setContact(c.id, { value: e.target.value })} />
+                    <div style={{ width: 170 }}>
+                      <LibraryField field={CONTACT_KIND_FIELD} country={region} value={c.kind} onChange={(v) => setContact(c.id, { kind: v })} />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <LibraryField field={c.kind.toLowerCase().includes('email') ? CONTACT_EMAIL_FIELD : CONTACT_PHONE_FIELD} country={region} value={c.value} onChange={(v) => setContact(c.id, { value: v })} />
+                    </div>
                     <button type="button" className="anv-btn" onClick={() => removeContact(c.id)} aria-label="Remove"><Icon name="close" size={13} /></button>
                   </div>
                 ))}
