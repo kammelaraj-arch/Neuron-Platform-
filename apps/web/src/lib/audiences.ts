@@ -18,6 +18,8 @@ export const AUDIENCE_LABEL: Record<AudienceScope, string> = {
   professional: 'Professional',
   community: 'Community',
   care_circle: 'Care circle',
+  social_media: 'Social media',
+  online: 'Online / public',
   official: 'Banks & government',
   circle: 'A specific circle',
 };

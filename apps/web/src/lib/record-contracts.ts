@@ -5,12 +5,22 @@
 // jurisdiction all derived from metadata), not hand-rolled <input> elements.
 
 import type {
-  CatalogField, ControlContract, ControlType, FieldDataType, Jurisdiction, RegionCode, ValidationPattern,
+  CatalogField, ControlContract, ControlType, FieldDataType, Jurisdiction, RegionCode, ValidationPattern, AddressSearchResult,
 } from '@anvaya/contracts';
 import { resolveControl } from '@anvaya/metadata-renderer';
 import type { RecordField } from './record-fields';
 import { fieldRegex } from './field-validation';
 import { emitClientAudit } from './observability';
+import { api, apiEnabled } from './api';
+
+// Real address lookup, routed to the caller's COUNTRY fabric (UK postcodes.io, IN/US Google).
+// The provider + any API key live in that cell; the gateway proxies /address there. No demo
+// data: when the backend isn't wired the control shows a not-configured state.
+async function searchAddress(query: string): Promise<AddressSearchResult[]> {
+  if (!apiEnabled()) return [];
+  const res = await api.address.lookup(query);
+  return res.candidates.map((c) => ({ ...c, provider: res.provider }));
+}
 
 const PRIVACY_REGIME: Record<RegionCode, string> = { IN: 'DPDP_2023', UK: 'UK_GDPR', US: 'CCPA' };
 const LOCALE: Record<RegionCode, string> = { IN: 'en-IN', UK: 'en-GB', US: 'en-US' };
@@ -63,5 +73,7 @@ export function recordFieldContract(field: RecordField, country: RegionCode, val
     // Field/control-level audit + observability: reveal/edit/view events flow here.
     onAudit: (event) => emitClientAudit(event),
     onRevealRequest: async () => ({ status: 'denied', reason: 'not-required' }),
+    // Address fields get the real per-country lookup hook (search-and-select).
+    ...(field.type === 'address' ? { onAddressSearch: searchAddress } : {}),
   }, { validationPatterns });
 }

@@ -39,6 +39,8 @@ export interface ResolveControlInput {
   upload?: ControlContract['upload'];
   /** Per-field control options (e.g. date `calendar`) — the field's attached control config. */
   controlOptions?: Record<string, unknown>;
+  /** Address lookup hook — runs the per-country address API for the address control. */
+  onAddressSearch?: ControlContract['onAddressSearch'];
   maskingState?: MaskingState; // server-decided; defaults from canView
   verificationState?: VerificationState;
   assuranceLevel?: number;
@@ -199,6 +201,8 @@ export function resolveControl(
     ...(input.lookup ? { lookup: input.lookup } : {}),
     // Per-field control options (the field's attached control configuration).
     ...(input.controlOptions ? { controlOptions: input.controlOptions } : {}),
+    // Address lookup hook (search-and-select via the per-country provider API).
+    ...(input.onAddressSearch ? { onAddressSearch: input.onAddressSearch } : {}),
     // Upload capabilities by control type (dangerous types are always blocked centrally).
     ...(controlType === 'imageUpload' ? { upload: { multiple: true, camera: true, accept: 'image/*', ...input.upload } } : {}),
     ...(controlType === 'fileUpload' ? { upload: { multiple: true, folder: true, ...input.upload } } : {}),

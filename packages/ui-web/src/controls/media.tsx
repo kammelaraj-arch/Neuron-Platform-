@@ -4,7 +4,7 @@
 // Sleek, iOS-grade styling via the shared `anv-*` classes (ThemeProvider injects them).
 
 import { useState } from 'react';
-import type { ControlContract } from '@anvaya/contracts';
+import type { ControlContract, AddressSearchResult } from '@anvaya/contracts';
 import { isBlockedFile, blockedReason } from '@anvaya/contracts';
 import { colors } from '@anvaya/design-tokens';
 import { Icon } from '../primitives/Icon';
@@ -180,17 +180,30 @@ interface AddressValue {
   id: string; // unique address key — this is what the field stores
   line1: string; line2: string; city: string; district: string; state: string; postcode: string;
   verified?: boolean;
+  provider?: string; // which lookup API produced it (saved with the address)
 }
 const EMPTY_ADDR: AddressValue = { id: '', line1: '', line2: '', city: '', district: '', state: '', postcode: '' };
-const DEMO_RESULTS: AddressValue[] = [
-  { id: 'addr_IN_560038_mg12', line1: '12 MG Road', line2: 'Indiranagar', city: 'Bengaluru', district: 'Bengaluru Urban', state: 'Karnataka', postcode: '560038', verified: true },
-  { id: 'addr_IN_560025_res4', line1: '4 Residency Rd', line2: '', city: 'Bengaluru', district: 'Bengaluru Urban', state: 'Karnataka', postcode: '560025', verified: true },
-];
 const formatAddr = (a: AddressValue): string =>
   [[a.line1, a.line2].filter(Boolean).join(', '), [a.city, a.state, a.postcode].filter(Boolean).join(' ')].filter(Boolean).join('\n');
-// Mint a stable-ish key for a manually entered address (server would canonicalise/dedupe).
-const mintAddrId = (a: AddressValue): string =>
-  `addr_${(a.postcode || a.city || 'new').replace(/\s+/g, '').toLowerCase()}_${Math.random().toString(36).slice(2, 7)}`;
+// Deterministic, unique address id from its content (so the same physical address dedupes to
+// one stored key). The provider's own id is preferred when supplied.
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+function addrIdFrom(a: { line1?: string; city?: string; postcode?: string; country?: string }): string {
+  const parts = [a.country, a.postcode, a.line1 || a.city].map((x) => slug(String(x ?? ''))).filter(Boolean);
+  return `addr_${parts.join('_') || 'new'}`;
+}
+// Map a provider result (per-country API) into the control's stored shape, minting a unique id.
+function fromResult(r: AddressSearchResult): AddressValue {
+  const postcode = r.postcode ?? r.pinCode ?? r.zip ?? '';
+  return {
+    id: r.id || addrIdFrom({ line1: r.line1 ?? '', city: r.city ?? '', postcode, country: r.country ?? '' }),
+    line1: r.line1 ?? '', line2: r.line2 ?? '',
+    city: r.city ?? r.locality ?? '', district: r.district ?? r.county ?? '',
+    state: r.state ?? '', postcode,
+    verified: true,
+    ...(r.provider ? { provider: r.provider } : {}),
+  };
+}
 
 // Parse a controlled value: a full structured address is stored as JSON; a bare string is
 // treated as the address key only.
@@ -220,12 +233,29 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
   const [mode, setMode] = useState<'search' | 'manual' | 'selected'>(seedKey ? 'selected' : 'search');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<AddressValue[] | null>(null);
+  const [searching, setSearching] = useState(false);
   const [addr, setAddr] = useState<AddressValue>(seeded ?? EMPTY_ADDR);
   // Controlled fields persist the FULL structured address (JSON) so a saved profile keeps
   // the readable lines, not just an opaque key.
   const emit = (a: AddressValue) => { if (controlled) onChange(JSON.stringify(a)); };
 
-  const runSearch = () => setResults(query.trim() ? DEMO_RESULTS : []);
+  // Real lookup via the host-provided per-country API hook (UK postcodes.io, IN/US Google,
+  // routed to the caller's country fabric). No hard-coded results: when the hook is absent the
+  // control shows a not-configured state instead of fake data.
+  const lookupConfigured = typeof contract.onAddressSearch === 'function';
+  const runSearch = async () => {
+    const term = query.trim();
+    if (!term || !contract.onAddressSearch) { setResults([]); return; }
+    setSearching(true);
+    try {
+      const found = await contract.onAddressSearch(term);
+      setResults(found.map(fromResult));
+    } catch {
+      setResults([]);
+    } finally {
+      setSearching(false);
+    }
+  };
   const select = (a: AddressValue) => { setAddr(a); setResults(null); setMode('selected'); emit(a); };
   // Open the selected address on a map in a new tab — reliable everywhere (no geolocation
   // permission needed). Uses the structured address, falling back to the display value.
@@ -237,7 +267,7 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
   }
   const set = (k: keyof AddressValue) => (e: React.ChangeEvent<HTMLInputElement>) => setAddr((a) => ({ ...a, [k]: e.target.value }));
   const saveManual = () => {
-    const next: AddressValue = { ...addr, id: addr.id || mintAddrId(addr), verified: false };
+    const next: AddressValue = { ...addr, id: addr.id || addrIdFrom(addr), verified: false, provider: 'manual' };
     setAddr(next); setMode('selected'); emit(next);
   };
 
@@ -267,6 +297,9 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
                   <Icon name="shield-check" size={13} color={colors.green600} /> Verified
                 </span>
               ) : null}
+              {addr.provider && addr.provider !== 'manual' ? (
+                <span style={{ fontSize: 11, color: colors.neutral500 }}>via {addr.provider}</span>
+              ) : null}
             </div>
           </div>
         </div>
@@ -288,22 +321,29 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {keyInput}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <input className="anv-input" aria-label="Search address" placeholder="Search address…" value={query} disabled={disabled}
-            onChange={(e) => { setQuery(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }} style={{ flex: 1 }} />
-          <button type="button" className="anv-btn" onClick={runSearch} disabled={disabled}>
-            <Icon name="search" size={15} color={colors.neutral700} /> Search
-          </button>
-          <button type="button" className="anv-btn" onClick={runSearch} disabled={disabled} title="Search using map to pin point" aria-label="Search on map" style={{ padding: 9 }}>
-            <Icon name="place" size={18} color={colors.blue600} />
+          <input className="anv-input" aria-label="Search address" placeholder={contract.jurisdiction.code === 'UK' ? 'Postcode or street…' : 'Search address…'} value={query} disabled={disabled || !lookupConfigured}
+            onChange={(e) => { setQuery(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void runSearch(); } }} style={{ flex: 1 }} />
+          <button type="button" className="anv-btn" onClick={() => void runSearch()} disabled={disabled || searching || !lookupConfigured}>
+            <Icon name="search" size={15} color={colors.neutral700} /> {searching ? 'Searching…' : 'Search'}
           </button>
         </div>
+        {!lookupConfigured ? (
+          <div style={{ padding: '10px 12px', background: '#FFF7E6', border: '1px solid #FFE2A8', borderRadius: 10, fontSize: 12.5, color: '#9A6700' }}>
+            Address lookup isn&apos;t configured for this region yet. {allowManual ? 'Enter the address manually below.' : 'Please try again later.'}
+          </div>
+        ) : null}
         {results !== null ? (
+          results.length === 0 ? (
+            <div style={{ padding: '10px 12px', background: '#F1F2F5', borderRadius: 10, fontSize: 13, color: colors.neutral600 }}>
+              {searching ? 'Searching…' : 'No matches found.'} {allowManual ? 'You can enter the address manually.' : 'Refine your search.'}
+            </div>
+          ) : (
           <div className="anv-card" style={{ overflow: 'hidden', boxShadow: 'none' }}>
             {results.map((r) => (
               <button key={r.id} type="button" onClick={() => select(r)}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', padding: '10px 12px', borderBottom: `1px solid ${colors.neutral100}`, background: '#fff', cursor: 'pointer', fontSize: 14 }}>
                 <Icon name="place" size={15} color={colors.neutral500} />
-                {[r.line1, r.line2, r.city, r.postcode].filter(Boolean).join(', ')}
+                {[r.line1, r.line2, r.city, r.postcode].filter(Boolean).join(', ') || r.postcode}
               </button>
             ))}
             {allowManual ? (
@@ -317,6 +357,7 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
               </div>
             )}
           </div>
+          )
         ) : null}
       </div>
     );

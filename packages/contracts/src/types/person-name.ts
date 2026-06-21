@@ -44,6 +44,8 @@ export const AudienceScope = {
   professional: 'professional', // wider professional network
   community: 'community', // community / social groups
   care_circle: 'care_circle', // carers, medical, support
+  social_media: 'social_media', // social networks (Facebook, Instagram, WhatsApp, …)
+  online: 'online', // online services / public online profile / gaming / forums
   official: 'official', // banks, government, legal
   circle: 'circle', // a specific named circle (see circleId)
 } as const;

@@ -148,6 +148,32 @@ export interface ControlContract {
   // Hooks — provided by the host app, called by the control library
   onAudit: (event: AuditEvent) => void;
   onRevealRequest: (request: RevealRequest) => Promise<RevealOutcome>;
+  /**
+   * Address lookup hook — host-provided, runs the per-country address API (UK postcodes.io,
+   * IN/US Google, etc.) for the search-and-select address control. The control never hard-codes
+   * results; when this is absent it shows a "lookup not configured" state (no fake data).
+   */
+  onAddressSearch?: (query: string) => Promise<AddressSearchResult[]>;
+}
+
+/** One address-lookup candidate returned by the per-country provider. `id` is the provider's
+ *  stable key when available (the app stores it as the address's unique id). */
+export interface AddressSearchResult {
+  id?: string;
+  label: string;
+  line1?: string;
+  line2?: string;
+  city?: string;
+  locality?: string;
+  district?: string;
+  county?: string;
+  state?: string;
+  postcode?: string;
+  pinCode?: string;
+  zip?: string;
+  country?: string;
+  /** Which provider produced this result (e.g. 'postcodes.io', 'google') — saved with the address. */
+  provider?: string;
 }
 
 // Re-export types that consumers of ControlContract commonly need
