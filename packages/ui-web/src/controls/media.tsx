@@ -11,7 +11,36 @@ import { Icon } from '../primitives/Icon';
 
 export interface ControlBodyProps {
   contract: ControlContract;
+  /** Current value for controlled use. */
+  value?: unknown;
+  /** Change handler — when present the control is controlled. */
+  onChange?: (value: unknown) => void;
 }
+
+// Downscale a picked image to a compact, persistable data URL (≤256px, JPEG ~0.82) so an
+// avatar can be stored on the record. Runs only in the browser.
+function toDataUrl(file: File, max = 256): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = reject;
+      img.src = String(r.result);
+    };
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+const str = (v: unknown): string => (v === undefined || v === null ? '' : String(v));
 
 // Split a picked FileList into accepted files + human-readable rejection reasons. The
 // central block list (executables/scripts/installers/archives) is enforced here for
@@ -78,30 +107,44 @@ export function FileUploadControl({ contract }: ControlBodyProps) {
   );
 }
 
-export function ImageUploadControl({ contract }: ControlBodyProps) {
+export function ImageUploadControl({ contract, value, onChange }: ControlBodyProps) {
   const cfg = contract.upload ?? { camera: true, accept: 'image/*' };
+  const controlled = onChange !== undefined;
+  // Controlled: single avatar value (a data URL) flows via onChange and previews from the
+  // value. Uncontrolled: blob previews of the picked files (the read-only gallery).
+  const controlledSrc = controlled ? str(value ?? contract.value) : '';
   const [urls, setUrls] = useState<string[]>([]);
   const [blocked, setBlocked] = useState<string[]>([]);
   const disabled = contract.readOnly;
   const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const r = screen(e.target.files);
-    setUrls(r.ok.map((f) => URL.createObjectURL(f)));
     setBlocked(r.blocked);
+    if (controlled) {
+      const first = r.ok[0];
+      if (first) void toDataUrl(first).then((d) => onChange(d)).catch(() => undefined);
+      return;
+    }
+    setUrls(r.ok.map((f) => URL.createObjectURL(f)));
   };
+
+  const previews = controlled ? (controlledSrc ? [controlledSrc] : []) : urls;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {urls.length ? (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {urls.map((u, i) => (
+      {previews.length ? (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {previews.map((u, i) => (
             <img key={i} src={u} alt={`preview ${i + 1}`} style={{ width: 84, height: 84, objectFit: 'cover', borderRadius: 10, border: `1px solid ${colors.neutral200}` }} />
           ))}
+          {controlled && controlledSrc && !disabled ? (
+            <button type="button" className="anv-btn" onClick={() => onChange('')}>Remove</button>
+          ) : null}
         </div>
       ) : null}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <label className="anv-btn" style={{ cursor: disabled ? 'default' : 'pointer' }}>
-          <Icon name="image" size={16} color={colors.neutral700} /> Choose image{cfg.multiple !== false ? 's' : ''}
-          <input type="file" accept={cfg.accept ?? 'image/*'} multiple={cfg.multiple !== false}
+          <Icon name="image" size={16} color={colors.neutral700} /> {controlled && controlledSrc ? 'Change image' : `Choose image${!controlled && cfg.multiple !== false ? 's' : ''}`}
+          <input type="file" accept={cfg.accept ?? 'image/*'} multiple={!controlled && cfg.multiple !== false}
             aria-label={contract.label} disabled={disabled} style={{ display: 'none' }} onChange={onPick} />
         </label>
         {cfg.camera ? (

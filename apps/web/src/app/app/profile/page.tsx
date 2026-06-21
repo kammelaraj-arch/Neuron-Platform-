@@ -27,32 +27,16 @@ const FIELDS: { group: string; field: RecordField; attr?: boolean }[] = [
 ];
 
 const CONTACT_KINDS = ['Mobile', 'Home phone', 'Work phone', 'Personal email', 'Work email', 'Other'];
-// Contact-point fields rendered through the control library (dropdown for the kind, typed
-// text for the value) — no raw inputs.
+// Contact-point fields, each rendered through its ASSIGNED control-library control:
+// dropdown for the kind, the dedicated phone / email controls for the value.
 const CONTACT_KIND_FIELD: RecordField = { key: 'contactKind', label: 'Type', type: 'select', options: CONTACT_KINDS };
-const CONTACT_PHONE_FIELD: RecordField = { key: 'contactPhone', label: 'Phone', type: 'text' };
-const CONTACT_EMAIL_FIELD: RecordField = { key: 'contactEmail', label: 'Email', type: 'text' };
+const CONTACT_PHONE_FIELD: RecordField = { key: 'contactPhone', label: 'Phone', type: 'phone' };
+const CONTACT_EMAIL_FIELD: RecordField = { key: 'contactEmail', label: 'Email', type: 'email' };
+// The profile photo is the control library's image-upload control (downscales + stores a
+// compact data URL via its own logic — no bespoke file handling on the page).
+const PHOTO_FIELD: RecordField = { key: 'photo', label: 'Profile photo', type: 'image' };
 interface ContactPoint { id: string; kind: string; value: string }
 const cid = () => Math.random().toString(36).slice(2, 9);
-
-// Downscale an uploaded image to a compact avatar (≤256px, JPEG) before storing.
-function toAvatar(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const max = 256; const scale = Math.min(1, max / Math.max(img.width, img.height));
-        const c = document.createElement('canvas');
-        c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
-        c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL('image/jpeg', 0.82));
-      };
-      img.onerror = reject; img.src = String(r.result);
-    };
-    r.onerror = reject; r.readAsDataURL(file);
-  });
-}
 
 export default function ProfilePage() {
   const { region } = useOnboarding();
@@ -86,8 +70,6 @@ export default function ProfilePage() {
   const addContact = (kind: string) => setContacts((c) => [...c, { id: cid(), kind, value: '' }]);
   const setContact = (id: string, patch: Partial<ContactPoint>) => setContacts((c) => c.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const removeContact = (id: string) => setContacts((c) => c.filter((x) => x.id !== id));
-
-  const onPhoto = async (f: File | null) => { if (f) try { setPhoto(await toAvatar(f)); } catch { setMsg('Could not read image'); } };
 
   // Import contacts from the phone (Web Contact Picker API — Android Chrome etc.).
   const phonePicker = typeof navigator !== 'undefined' && 'contacts' in navigator;
@@ -130,18 +112,15 @@ export default function ProfilePage() {
         <div className="anv-card" style={{ padding: 18 }}>Loading…</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Photo + identity */}
+          {/* Photo + identity — every field is a control-library control (chrome + body
+              come from the field metadata via MetadataField; no raw inputs). */}
           <section className="anv-card" style={{ padding: 20 }}>
-            <div style={{ display: 'flex', gap: 18, alignItems: 'center', marginBottom: 16 }}>
+            <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', marginBottom: 16, flexWrap: 'wrap' }}>
               <div style={{ width: 76, height: 76, borderRadius: 999, overflow: 'hidden', background: '#EEF2FF', display: 'grid', placeItems: 'center', flexShrink: 0, border: '1px solid var(--fam-line)' }}>
                 {photo ? <img src={photo} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 30, fontWeight: 800, color: '#6366F1' }}>{initial}</span>}
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <label className="anv-btn" style={{ cursor: 'pointer' }}>
-                  <Icon name="upload" size={15} /> {photo ? 'Change photo' : 'Add photo'}
-                  <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => onPhoto(e.target.files?.[0] ?? null)} />
-                </label>
-                {photo && <button type="button" className="anv-btn" onClick={() => setPhoto('')}>Remove</button>}
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <LibraryField field={PHOTO_FIELD} country={region} value={photo} onChange={setPhoto} />
               </div>
             </div>
             {groups.map((g) => (
@@ -149,10 +128,9 @@ export default function ProfilePage() {
                 <h3 style={{ margin: '0 0 12px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>{g}</h3>
                 <div className="anv-field-grid">
                   {FIELDS.filter((f) => f.group === g).map(({ field }) => (
-                    <label key={field.key} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: '#344054' }}>{field.label}</span>
+                    <div key={field.key}>
                       <LibraryField field={field} country={region} value={values[field.key] ?? ''} onChange={(v) => set(field.key, v)} />
-                    </label>
+                    </div>
                   ))}
                 </div>
               </div>

@@ -57,6 +57,9 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  *  recognised kinds → their pattern; everything else → a safe generic text pattern. */
 export function fieldRegex(rf: RecordField): FieldRegex {
   if (rf.type === 'date') return { id: 'vp_date', ...NAMED.date };
+  if (rf.type === 'email') return { id: 'vp_email', ...NAMED.email };
+  if (rf.type === 'phone') return { id: 'vp_phone', ...NAMED.phone };
+  if (rf.type === 'image') return { id: 'vp_text', ...NAMED.text };
   if (rf.type === 'select' && rf.options?.length) {
     return { id: `vp_enum_${rf.key}`, pattern: `^(${rf.options.map(esc).join('|')})$`, title: 'One of the listed options' };
   }

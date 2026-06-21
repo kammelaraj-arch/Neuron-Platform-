@@ -4,6 +4,10 @@ import type { ControlContract, ControlType } from '@anvaya/contracts';
 export interface ControlRendererProps {
   contract: ControlContract;
   circleId: string;
+  /** Current value for controlled use (forms that collect/save values). */
+  value?: unknown;
+  /** Change handler — when present the control is controlled. */
+  onChange?: (value: unknown) => void;
 }
 
 export type ControlRenderer = (props: ControlRendererProps) => ReactNode;

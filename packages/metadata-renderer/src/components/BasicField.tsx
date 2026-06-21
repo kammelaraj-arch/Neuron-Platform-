@@ -5,16 +5,17 @@ import type { ControlRendererProps } from '../registry/control-registry';
 // per control. Editable when the server allows it (canEdit && !readOnly); otherwise a
 // read-only display. Rich inputs (date pickers, dropdowns) arrive with catalog groups
 // 3–6; this proves the metadata→render→editability chain today.
-export function BasicField({ contract }: ControlRendererProps) {
+export function BasicField({ contract, value, onChange }: ControlRendererProps) {
   const editable = contract.permissions.canEdit && !contract.readOnly;
-  return editable ? (
+  if (!editable) return <span>{contract.displayValue}</span>;
+  const controlled = onChange !== undefined;
+  return (
     <input
       aria-label={contract.label}
-      defaultValue={contract.displayValue}
-      readOnly={false}
-      style={{ padding: 8, border: '1px solid #d4d4d4', borderRadius: 8, fontSize: 14, width: '100%' }}
+      className="anv-input"
+      {...(controlled
+        ? { value: value === undefined || value === null ? '' : String(value), onChange: (e) => onChange(e.target.value) }
+        : { defaultValue: contract.displayValue })}
     />
-  ) : (
-    <span>{contract.displayValue}</span>
   );
 }

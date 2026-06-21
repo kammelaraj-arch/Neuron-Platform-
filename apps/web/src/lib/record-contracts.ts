@@ -10,12 +10,21 @@ import type {
 import { resolveControl } from '@anvaya/metadata-renderer';
 import type { RecordField } from './record-fields';
 import { fieldRegex } from './field-validation';
+import { emitClientAudit } from './observability';
 
 const PRIVACY_REGIME: Record<RegionCode, string> = { IN: 'DPDP_2023', UK: 'UK_GDPR', US: 'CCPA' };
 const LOCALE: Record<RegionCode, string> = { IN: 'en-IN', UK: 'en-GB', US: 'en-US' };
 
+// Map a field's assigned control to the control-library control id (ControlType). The
+// renderer uses ONLY this attached control.
 const controlFor = (t: RecordField['type']): ControlType =>
-  t === 'textarea' ? 'multilineText' : t === 'select' ? 'dropdown' : t === 'date' ? 'date' : 'text';
+  t === 'textarea' ? 'multilineText'
+  : t === 'select' ? 'dropdown'
+  : t === 'date' ? 'date'
+  : t === 'phone' ? 'phone'
+  : t === 'email' ? 'email'
+  : t === 'image' ? 'imageUpload'
+  : 'text';
 
 const dataTypeFor = (t: RecordField['type']): FieldDataType =>
   t === 'date' ? 'date' : t === 'textarea' ? 'text' : 'string';
@@ -49,7 +58,8 @@ export function recordFieldContract(field: RecordField, country: RegionCode, val
     provenance: { setBy: 'user', setAt: now, verificationState: 'unverified', assuranceLevel: 0 },
     jurisdiction,
     localeContext: { locale: LOCALE[country] ?? 'en-GB', direction: 'ltr' },
-    onAudit: () => {},
+    // Field/control-level audit + observability: reveal/edit/view events flow here.
+    onAudit: (event) => emitClientAudit(event),
     onRevealRequest: async () => ({ status: 'denied', reason: 'not-required' }),
   }, { validationPatterns });
 }

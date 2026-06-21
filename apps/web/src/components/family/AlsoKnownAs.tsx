@@ -75,20 +75,17 @@ export function AlsoKnownAs() {
         ))}
       </div>
 
-      {/* Add form — rendered through the control library */}
+      {/* Add form — every field rendered through its assigned control-library control */}
       <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 16 }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#475467', flex: 1, minWidth: 160 }}>
-          Name
+        <div style={{ flex: 1, minWidth: 180 }}>
           <LibraryField field={NAME_FIELD} country={region} value={value} onChange={setValue} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#475467', width: 150 }}>
-          Type
+        </div>
+        <div style={{ width: 180 }}>
           <LibraryField field={KIND_FIELD} country={region} value={KIND_LABEL[kind]} onChange={(v) => setKind(kindFromLabel(v))} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#475467', width: 180 }}>
-          Used by
+        </div>
+        <div style={{ width: 200 }}>
           <LibraryField field={AUDIENCE_FIELD} country={region} value={AUDIENCE_LABEL[audienceScope]} onChange={(v) => setAudienceScope(audienceFromLabel(v))} />
-        </label>
+        </div>
         <button type="button" className="anv-btn anv-btn-primary" onClick={add} disabled={!value.trim()} style={{ border: 'none' }}>
           <Icon name="add" size={15} color="#fff" /> Add name
         </button>

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import type { ControlContract } from '@anvaya/contracts';
+import { useRef, useState } from 'react';
+import type { AuditEvent, ControlContract } from '@anvaya/contracts';
 import { resolveFieldPolicy } from '@anvaya/ui-core';
 import { SensitivityField } from '@anvaya/ui-web';
 import type { ControlRegistry } from '../registry/control-registry';
@@ -21,6 +21,10 @@ export interface MetadataFieldProps {
   mode?: 'view' | 'edit';
   /** Show a per-field ✎ to edit ONE field while the form stays in view mode. */
   allowFieldEdit?: boolean;
+  /** Current value for controlled use (forms that collect/save values). */
+  value?: unknown;
+  /** Change handler — when present the field is controlled. */
+  onChange?: (value: unknown) => void;
 }
 
 // Renders a single resolved field, wrapped in the uniform FieldShell (tier icon + label
@@ -30,8 +34,12 @@ export interface MetadataFieldProps {
 // mode. Control bodies are value/input only:
 // - Sensitive → SensitivityField (security/reveal/audit logic in ui-core, never bypassed).
 // - Otherwise → the registered control for its type (fallback BasicField).
-export function MetadataField({ contract, circleId, registry, whoCanSee, auditHref, mode = 'edit', allowFieldEdit = true }: MetadataFieldProps) {
+export function MetadataField({ contract, circleId, registry, whoCanSee, auditHref, mode = 'edit', allowFieldEdit = true, value, onChange }: MetadataFieldProps) {
   const [fieldEdit, setFieldEdit] = useState(false);
+  // Field-level audit: emit one `edit` AuditEvent the first time the user changes this
+  // field in an editing session (no values/PII — see AuditEvent). Sensitive fields also
+  // emit reveal/revealDenied from ui-core, so control-level audit is never bypassed.
+  const editedRef = useRef(false);
 
   const permissionEditable = contract.permissions.canEdit && !contract.readOnly;
   const editing = mode === 'edit' || fieldEdit;
@@ -44,10 +52,25 @@ export function MetadataField({ contract, circleId, registry, whoCanSee, auditHr
   const isSensitive =
     !policy.canView || effective.maskingState !== 'none' || policy.tier !== 'standard';
 
+  // Controlled value/onChange flow only when the field is editable (a form that saves);
+  // sensitive fields keep their reveal/audit path and are not wired for inline editing here.
+  const controlled = editing && onChange !== undefined;
+  const auditedOnChange = (next: unknown) => {
+    if (!editedRef.current) {
+      editedRef.current = true;
+      const event: AuditEvent = { type: 'edit', fieldName: contract.fieldName, circleId, at: Date.now(), outcome: 'success' };
+      try { contract.onAudit(event); } catch { /* audit must never break input */ }
+    }
+    onChange?.(next);
+  };
   const body = isSensitive ? (
     <SensitivityField contract={effective} circleId={circleId} hideChrome />
   ) : (
-    <>{resolveControlRenderer(registry, effective.controlType, BasicField)({ contract: effective, circleId })}</>
+    <>{resolveControlRenderer(registry, effective.controlType, BasicField)({
+      contract: effective,
+      circleId,
+      ...(controlled ? { value, onChange: auditedOnChange } : {}),
+    })}</>
   );
 
   return (

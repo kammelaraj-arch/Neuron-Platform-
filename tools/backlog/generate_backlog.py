@@ -159,6 +159,8 @@ BACKLOG = [
     ("UI-005", "UI/UX", "M3 Experience", "Universal search bar (front door)", "Ask-anything search; later NL entry to Digital Brain.", "P1", "Not started", "DOM-011", ""),
     ("UI-006", "UI/UX", "M3 Experience", "Share package builder", "Select facts/docs/media; masked/redacted preview; expiry; revoke.", "P1", "Not started", "DOM-010,CL-012", ""),
     ("UI-007", "UI/UX", "M3 Experience", "Trust-first design system", "Calm/bank-grade aesthetic; colour reserved for security state; provenance everywhere.", "P1", "Not started", "CL-008", ""),
+    ("UI-008", "UI/UX", "M2 Platform", "Control-library ratchet: migrate ALL family-app fields off raw inputs",
+     "MANDATORY: every data-entry field in the family app must render through the OneFabric control library (LibraryField / MetadataField + ui-web controls), never a raw <input>/<select>/<textarea>. Enforced permanently by apps/web/scripts/check-controls.mjs (wired into `lint`) as a RATCHET: new code can't add raw controls and migrated surfaces can't regress. Burn down the shrinking ALLOWLIST: settings, signup, login, InfoTree, AddRecordModal, AccountSwitcher, SectionForm, steps/PersonalStep, steps/FamilyStep. Done: My Profile + Also-known-as. May require new library controls (e.g. password, search, date-range) — create them in ui-web first, then use. Field/control-level audit+observability wired via ControlContract.onAudit -> emitClientAudit.", "P1", "In progress", "CL-003", "Profile + AKA migrated; phone/email controls + controlled image added; guard live"),
 
     # ---- Connectors ----
     ("CON-001", "Connectors", "M4 Connectors P1", "Google Drive connector", "Phase 1 connector via OneFabric framework.", "P0", "Not started", "OF-002,OF-003", ""),

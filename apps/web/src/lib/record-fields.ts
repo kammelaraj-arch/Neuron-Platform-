@@ -9,7 +9,10 @@ import type { RegionCode } from '@anvaya/contracts';
 export interface RecordField {
   key: string;
   label: string;
-  type?: 'text' | 'date' | 'textarea' | 'select';
+  // The control-library control TYPE assigned to this field (the "attached control id").
+  // The renderer uses ONLY this — no inference. phone/email/image map to dedicated
+  // control-library controls; text/date/textarea/select to their controls.
+  type?: 'text' | 'date' | 'textarea' | 'select' | 'phone' | 'email' | 'image';
   options?: string[];
   /** Spans both columns in the form grid (long values). */
   wide?: boolean;

@@ -39,6 +39,50 @@ export function TextControl({ contract, value, onChange }: ControlBodyProps) {
   );
 }
 
+// --- Phone: a telephone input with a leading phone glyph; inputMode 'tel' for mobile
+// keypads. Validation/format come from the contract (jurisdiction-aware regex). ---
+export function PhoneControl({ contract, value, onChange }: ControlBodyProps) {
+  const controlled = onChange !== undefined;
+  return (
+    <div style={{ position: 'relative', width: '100%' }}>
+      <input
+        type="tel"
+        inputMode="tel"
+        aria-label={contract.label}
+        disabled={contract.readOnly}
+        className="anv-input"
+        style={{ paddingLeft: 38 }}
+        {...(controlled ? { value: str(value ?? contract.value), onChange: (e) => onChange(e.target.value) } : { defaultValue: str(contract.value) })}
+      />
+      <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}>
+        <Icon name="phone" size={16} color={colors.neutral500} title="Phone" />
+      </span>
+    </div>
+  );
+}
+
+// --- Email: an email input with a leading mail glyph; inputMode 'email'. ---
+export function EmailControl({ contract, value, onChange }: ControlBodyProps) {
+  const controlled = onChange !== undefined;
+  return (
+    <div style={{ position: 'relative', width: '100%' }}>
+      <input
+        type="email"
+        inputMode="email"
+        autoCapitalize="none"
+        aria-label={contract.label}
+        disabled={contract.readOnly}
+        className="anv-input"
+        style={{ paddingLeft: 38 }}
+        {...(controlled ? { value: str(value ?? contract.value), onChange: (e) => onChange(e.target.value) } : { defaultValue: str(contract.value) })}
+      />
+      <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}>
+        <Icon name="mail" size={16} color={colors.neutral500} title="Email" />
+      </span>
+    </div>
+  );
+}
+
 // --- Date: a single, modern native date input (sleek, locale-rendered by the browser).
 export function DateFieldControl({ contract, value, onChange }: ControlBodyProps) {
   const controlled = onChange !== undefined;

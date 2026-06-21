@@ -5,6 +5,8 @@ import type { Jurisdiction, LocaleContext } from './jurisdiction';
 export const ControlType = {
   text: 'text',
   secureText: 'secureText',
+  phone: 'phone',
+  email: 'email',
   date: 'date',
   secureDate: 'secureDate',
   dropdown: 'dropdown',
