@@ -20,6 +20,8 @@ export interface RecordField {
   /** Whether a value is required. Defaults from category (primary ⇒ required); set explicitly
    *  to override (the fabric admin can force-require or relax any field). */
   required?: boolean;
+  /** Optional default value — used to seed the field when empty. */
+  defaultValue?: string;
   /** Help/info text shown on hover of the field's info icon. Stored at the field level. */
   info?: string;
   /** Localized help text per locale (translated by preferred language). Falls back to `info`. */

@@ -6,7 +6,7 @@
 // registry control body for the field's ASSIGNED control id (controlType). The field uses
 // ONLY its attached control; nothing is a bare HTML form element. Controlled so forms save.
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { ThemeProvider } from '@anvaya/ui-web';
 import { MetadataField, createDefaultRegistry } from '@anvaya/metadata-renderer';
 import type { RegionCode } from '@anvaya/contracts';
@@ -29,6 +29,14 @@ export function LibraryField({ field, country, value, onChange, circleId = 'prof
   // classification); the live value flows via props.
   const contract = useMemo(() => recordFieldContract(field, country, value, locale), [field, country, value, locale]);
   const basket = useShareBasket();
+  // Seed the field's optional default value once, when it starts empty.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (!seeded.current && field.defaultValue && (value == null || String(value) === '')) {
+      seeded.current = true;
+      onChange(field.defaultValue);
+    }
+  }, [field.defaultValue, value, onChange]);
   // When a value is already set the field shows READ-ONLY with an edit (✎) icon — click it to
   // change just that field. Empty fields open directly editable. (Restores the per-field edit
   // affordance.) Validation errors render inline beneath the control.

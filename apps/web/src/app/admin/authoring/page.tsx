@@ -14,7 +14,7 @@ const CONTROL_TYPES = ['text', 'phone', 'email', 'date', 'dropdown', 'multilineT
 const DATA_TYPES = ['string', 'text', 'date', 'integer', 'decimal', 'boolean'];
 const CATEGORIES = ['primary', 'secondary', 'additional'];
 const SECURITY = ['public', 'personal', 'confidential', 'secret', 'sensitive'];
-const EMPTY_FIELD: FieldInput = { name: '', label: '', dataType: 'string', controlType: 'text', validationPatternId: '', category: 'primary', required: false, readOnly: false, securityLevel: 'personal', info: '', options: [] };
+const EMPTY_FIELD: FieldInput = { name: '', label: '', dataType: 'string', controlType: 'text', validationPatternId: '', category: 'primary', required: false, readOnly: false, securityLevel: 'personal', info: '', defaultValue: '', options: [] };
 
 export default function AuthoringPage() {
   const [fabric, setFabric] = useState('MAIN');
@@ -52,10 +52,11 @@ export default function AuthoringPage() {
   };
   const delEntity = async (id: string) => { try { await api.admin.deleteEntity(fabric, id); if (selId === id) { setSelId(''); setFields([]); } await load(fabric); } catch { /* noop */ } };
 
-  const editField = (f: AuthoredField) => { setEditingField(f.id); setFieldDraft({ name: f.name, label: f.label, dataType: f.dataType, controlType: f.controlType, validationPatternId: f.validationPatternId, category: f.category, required: f.required, readOnly: f.readOnly, securityLevel: f.securityLevel, info: f.info, options: f.options }); };
+  const editField = (f: AuthoredField) => { setEditingField(f.id); setFieldDraft({ name: f.name, label: f.label, dataType: f.dataType, controlType: f.controlType, validationPatternId: f.validationPatternId, category: f.category, required: f.required, readOnly: f.readOnly, securityLevel: f.securityLevel, info: f.info, defaultValue: f.defaultValue, options: f.options }); };
   const newField = () => { setEditingField('__new__'); setFieldDraft({ ...EMPTY_FIELD }); };
   const saveField = async () => {
     if (!selId || !fieldDraft.name.trim()) { setMsg('Field name is required.'); return; }
+    if (!fieldDraft.validationPatternId) { setMsg('A validation pattern is mandatory for every field — pick the country-specific one.'); return; }
     try { await api.admin.setField(fabric, selId, fieldDraft); setEditingField(''); setFieldDraft({ ...EMPTY_FIELD }); await loadFields(selId); setMsg('Field saved.'); }
     catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not save field.'); }
   };
@@ -117,10 +118,11 @@ export default function AuthoringPage() {
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Label')}<input style={inp} value={fieldDraft.label} placeholder="Passport number" onChange={(e) => setFieldDraft({ ...fieldDraft, label: e.target.value })} /></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Control type')}<select style={inp} value={fieldDraft.controlType} onChange={(e) => setFieldDraft({ ...fieldDraft, controlType: e.target.value })}>{CONTROL_TYPES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Data type')}<select style={inp} value={fieldDraft.dataType} onChange={(e) => setFieldDraft({ ...fieldDraft, dataType: e.target.value })}>{DATA_TYPES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
-                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Validation pattern')}<select style={inp} value={fieldDraft.validationPatternId} onChange={(e) => setFieldDraft({ ...fieldDraft, validationPatternId: e.target.value })}><option value="">(none)</option>{patterns.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label>
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Validation pattern *')}<select style={inp} value={fieldDraft.validationPatternId} onChange={(e) => setFieldDraft({ ...fieldDraft, validationPatternId: e.target.value })}><option value="">(required — pick one)</option>{patterns.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Category (importance)')}<select style={inp} value={fieldDraft.category} onChange={(e) => setFieldDraft({ ...fieldDraft, category: e.target.value, required: e.target.value === 'primary' })}>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Classification')}<select style={inp} value={fieldDraft.securityLevel} onChange={(e) => setFieldDraft({ ...fieldDraft, securityLevel: e.target.value })}>{SECURITY.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
                       <label style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'end' }}><input type="checkbox" checked={!!fieldDraft.required} onChange={(e) => setFieldDraft({ ...fieldDraft, required: e.target.checked })} /> Required</label>
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lbl('Default value')}<input style={inp} value={fieldDraft.defaultValue ?? ''} placeholder="(optional)" onChange={(e) => setFieldDraft({ ...fieldDraft, defaultValue: e.target.value })} /></label>
                       {fieldDraft.controlType === 'dropdown' && <label style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}>{lbl('Options (comma-separated)')}<input style={inp} value={(fieldDraft.options ?? []).join(', ')} onChange={(e) => setFieldDraft({ ...fieldDraft, options: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></label>}
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}>{lbl('Info / help text')}<input style={inp} value={fieldDraft.info} onChange={(e) => setFieldDraft({ ...fieldDraft, info: e.target.value })} /></label>
                       <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8 }}>

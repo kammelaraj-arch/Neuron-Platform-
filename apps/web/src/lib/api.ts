@@ -173,12 +173,12 @@ export interface AuthoredField {
   id: string; entityId: string; name: string; label: string; dataType: string; controlType: string;
   validationPatternId: string; category: string; required: boolean; readOnly: boolean;
   isPrimaryKey: boolean; isForeignKey: boolean; isUnique: boolean; fkEntityId: string;
-  securityLevel: string; info: string; options: string[]; controlOptions: Record<string, unknown>; sequence: number; status: string; updatedAt: number;
+  securityLevel: string; info: string; defaultValue: string; options: string[]; controlOptions: Record<string, unknown>; sequence: number; status: string; updatedAt: number;
 }
 export interface FieldInput {
   name: string; label: string; dataType: string; controlType: string; validationPatternId?: string;
   category?: string; required?: boolean; readOnly?: boolean; isPrimaryKey?: boolean; isForeignKey?: boolean; isUnique?: boolean; fkEntityId?: string;
-  securityLevel?: string; info?: string; options?: string[];
+  securityLevel?: string; info?: string; defaultValue?: string; options?: string[];
 }
 
 export const api = {

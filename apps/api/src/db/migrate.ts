@@ -200,7 +200,7 @@ CREATE TABLE IF NOT EXISTS catalog_fields (
   required boolean NOT NULL DEFAULT false, read_only boolean NOT NULL DEFAULT false,
   is_primary_key boolean NOT NULL DEFAULT false, is_foreign_key boolean NOT NULL DEFAULT false,
   is_unique boolean NOT NULL DEFAULT false, fk_entity_id varchar(64),
-  security_level varchar(24) NOT NULL DEFAULT 'personal', info text,
+  security_level varchar(24) NOT NULL DEFAULT 'personal', info text, default_value text,
   options jsonb NOT NULL DEFAULT '[]', control_options jsonb NOT NULL DEFAULT '{}',
   sequence bigint NOT NULL DEFAULT 0, status varchar(24) NOT NULL DEFAULT 'active',
   updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
@@ -211,28 +211,72 @@ CREATE TABLE IF NOT EXISTS validation_patterns (
   message text NOT NULL, message_i18n jsonb NOT NULL DEFAULT '{}',
   status varchar(24) NOT NULL DEFAULT 'active', updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
 );
--- Seed the standard regex catalogue (idempotent; admin can edit/override per fabric).
+`;
+
+// Country-SPECIFIC validation-pattern seed. Each fabric gets shared patterns PLUS its own
+// country patterns (postal code / phone / national id differ per country); the same id (e.g.
+// vp_postcode) carries the country-correct regex in each fabric. System seeds are fully
+// managed here (replaced on each migrate); admin-authored patterns (updated_by ≠ 'system')
+// are preserved. Scope: 'COMMON' for the gateway/Common, or a region for a cell.
+type SeedScope = 'COMMON' | 'IN' | 'UK' | 'US';
+const PHONE: Record<SeedScope, [string, string]> = {
+  COMMON: ['^[+]?[0-9 ()-]{6,20}$', '+44 20 7946 0958'],
+  IN: ['^(\\+?91[- ]?)?[6-9]\\d{9}$', '+91 98765 43210'],
+  UK: ['^(\\+?44[- ]?)?0?[1-9]\\d{8,9}$', '+44 20 7946 0958'],
+  US: ['^(\\+?1[- ]?)?\\(?\\d{3}\\)?[- ]?\\d{3}[- ]?\\d{4}$', '(555) 123-4567'],
+};
+const POSTCODE: Record<SeedScope, [string, string, string]> = {
+  COMMON: ['^[A-Za-z0-9 -]{3,10}$', 'SW1A 1AA', 'Enter a valid postal code'],
+  IN: ['^\\d{6}$', '560001', 'Enter a 6-digit PIN code'],
+  UK: ['^[A-Za-z]{1,2}\\d[A-Za-z\\d]? ?\\d[A-Za-z]{2}$', 'SW1A 1AA', 'Enter a valid UK postcode'],
+  US: ['^\\d{5}(-\\d{4})?$', '94105', 'Enter a valid ZIP code'],
+};
+// Patterns shared by every fabric.
+const SHARED: Array<[string, string, string, string, string]> = [
+  ['vp_text', 'Text (max 256)', '^[\\s\\S]{0,256}$', '', 'Up to 256 characters'],
+  ['vp_textarea', 'Long text (max 2000)', '^[\\s\\S]{0,2000}$', '', 'Up to 2000 characters'],
+  ['vp_date', 'Date (YYYY-MM-DD)', '^\\d{4}-\\d{2}-\\d{2}$', 'YYYY-MM-DD', 'Enter a valid date'],
+  ['vp_email', 'Email address', '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$', 'name@example.com', 'Enter a valid email address'],
+  ['vp_passport', 'Passport number', '^[A-Za-z0-9]{6,9}$', '123456789', 'Enter a valid passport number'],
+  ['vp_account', 'Account number', '^[A-Za-z0-9-]{1,34}$', '12345678', 'Enter a valid account number'],
+  ['vp_mrz', 'Machine-readable zone', '^[A-Z0-9<\\s]{0,200}$', '', 'Enter the MRZ'],
+  ['vp_reg', 'Registration mark', '^[A-Za-z0-9 -]{1,20}$', 'AB12 CDE', 'Enter a valid registration'],
+  ['vp_vin', 'VIN / chassis', '^[A-HJ-NPR-Za-hj-npr-z0-9]{11,17}$', '1HGCM82633A004352', 'Enter a valid VIN'],
+  ['vp_money', 'Amount', '^[0-9][0-9.,]*$', '1000.00', 'Enter a valid amount'],
+];
+// Country-only patterns (national ids, banking codes).
+const REGION_ONLY: Record<SeedScope, Array<[string, string, string, string, string]>> = {
+  COMMON: [],
+  IN: [
+    ['vp_pan', 'PAN (India)', '^[A-Z]{5}[0-9]{4}[A-Z]$', 'AAAAA9999A', 'Enter a valid PAN (AAAAA9999A)'],
+    ['vp_aadhaar', 'Aadhaar', '^\\d{4}\\s?\\d{4}\\s?\\d{4}$', '1234 5678 9012', 'Enter a 12-digit Aadhaar'],
+    ['vp_ifsc', 'IFSC code', '^[A-Z]{4}0[A-Z0-9]{6}$', 'HDFC0001234', 'Enter a valid IFSC code'],
+  ],
+  UK: [
+    ['vp_ni', 'NI number (UK)', '^[A-Za-z]{2}\\d{6}[A-Da-d]$', 'QQ123456C', 'Enter a valid NI number'],
+    ['vp_sortcode', 'Sort code (UK)', '^\\d{2}-?\\d{2}-?\\d{2}$', '12-34-56', 'Enter a valid sort code'],
+  ],
+  US: [
+    ['vp_ssn', 'SSN (US)', '^\\d{3}-?\\d{2}-?\\d{4}$', '123-45-6789', 'Enter a 9-digit SSN'],
+    ['vp_routing', 'Routing number (US)', '^\\d{9}$', '021000021', 'Enter a 9-digit routing number'],
+  ],
+};
+const esc = (s: string) => s.replace(/'/g, "''");
+function patternSeedSql(scope: SeedScope): string {
+  const rows: Array<[string, string, string, string, string]> = [
+    ...SHARED,
+    ['vp_phone', 'Phone number', PHONE[scope][0], PHONE[scope][1], 'Enter a valid phone number'],
+    ['vp_postcode', POSTCODE[scope][1] === '560001' ? 'PIN code (India)' : POSTCODE[scope][2].replace('Enter a valid ', '').replace('Enter a ', ''), POSTCODE[scope][0], POSTCODE[scope][1], POSTCODE[scope][2]],
+    ...REGION_ONLY[scope],
+  ];
+  const values = rows.map(([id, name, pat, ex, msg]) => `('${id}','${esc(name)}','${esc(pat)}','${esc(ex)}','${esc(msg)}','system',0)`).join(',\n ');
+  // Replace the system-managed seed for this fabric, preserving admin-authored patterns.
+  return `DELETE FROM validation_patterns WHERE updated_by='system';
 INSERT INTO validation_patterns (id,name,pattern,example,message,updated_by,updated_at) VALUES
- ('vp_text','Text (max 256)','^[\\s\\S]{0,256}$','','Up to 256 characters','system',0),
- ('vp_textarea','Long text (max 2000)','^[\\s\\S]{0,2000}$','','Up to 2000 characters','system',0),
- ('vp_date','Date (YYYY-MM-DD)','^\\d{4}-\\d{2}-\\d{2}$','YYYY-MM-DD','Enter a valid date','system',0),
- ('vp_email','Email address','^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$','name@example.com','Enter a valid email address','system',0),
- ('vp_phone','Phone number','^[+]?[0-9 ()-]{6,20}$','+44 20 7946 0958','Enter a valid phone number','system',0),
- ('vp_passport','Passport number','^[A-Za-z0-9]{6,9}$','123456789','Enter a valid passport number','system',0),
- ('vp_pan','PAN (India)','^[A-Z]{5}[0-9]{4}[A-Z]$','AAAAA9999A','Enter a valid PAN (AAAAA9999A)','system',0),
- ('vp_aadhaar','Aadhaar','^\\d{4}\\s?\\d{4}\\s?\\d{4}$','1234 5678 9012','Enter a 12-digit Aadhaar','system',0),
- ('vp_ni','NI number (UK)','^[A-Za-z]{2}\\d{6}[A-Da-d]$','QQ123456C','Enter a valid NI number','system',0),
- ('vp_ssn','SSN (US)','^\\d{3}-?\\d{2}-?\\d{4}$','123-45-6789','Enter a 9-digit SSN','system',0),
- ('vp_ifsc','IFSC code','^[A-Z]{4}0[A-Z0-9]{6}$','HDFC0001234','Enter a valid IFSC code','system',0),
- ('vp_sortcode','Sort code (UK)','^\\d{2}-?\\d{2}-?\\d{2}$','12-34-56','Enter a valid sort code','system',0),
- ('vp_account','Account number','^[A-Za-z0-9-]{1,34}$','12345678','Enter a valid account number','system',0),
- ('vp_mrz','Machine-readable zone','^[A-Z0-9<\\s]{0,200}$','','Enter the MRZ','system',0),
- ('vp_reg','Registration mark','^[A-Za-z0-9 -]{1,20}$','AB12 CDE','Enter a valid registration','system',0),
- ('vp_vin','VIN / chassis','^[A-HJ-NPR-Za-hj-npr-z0-9]{11,17}$','1HGCM82633A004352','Enter a valid VIN','system',0),
- ('vp_money','Amount','^[0-9][0-9.,]*$','1000.00','Enter a valid amount','system',0),
- ('vp_postcode','Postal / ZIP / PIN code','^[A-Za-z0-9 -]{3,10}$','SW1A 1AA','Enter a valid postal code','system',0)
+ ${values}
 ON CONFLICT (id) DO NOTHING;
 `;
+}
 
 async function run(connectionString: string, ddl: string): Promise<void> {
   const client = new pgPkg.Client({ connectionString });
@@ -245,19 +289,20 @@ async function run(connectionString: string, ddl: string): Promise<void> {
 }
 
 /** Control-plane schema (Common DB): global identity + account routing + the Main fabric's
- *  own data-source configuration. */
+ *  own data-source configuration + shared validation patterns. */
 export async function migrateCommon(connectionString: string): Promise<void> {
-  await run(connectionString, COMMON_DDL + CONFIG_DDL);
+  await run(connectionString, COMMON_DDL + CONFIG_DDL + patternSeedSql('COMMON'));
 }
 
-/** Per-country schema (a region cell DB): all personal data + that cell's data-source config. */
-export async function migrateRegion(connectionString: string): Promise<void> {
-  await run(connectionString, REGION_DDL + CONFIG_DDL);
+/** Per-country schema (a region cell DB): personal data + that cell's config + its
+ *  COUNTRY-SPECIFIC validation patterns. */
+export async function migrateRegion(connectionString: string, region: 'IN' | 'UK' | 'US'): Promise<void> {
+  await run(connectionString, REGION_DDL + CONFIG_DDL + patternSeedSql(region));
 }
 
-/** Apply ALL schemas to one DB — used by single-DB deployments. */
+/** Apply ALL schemas to one DB — used by single-DB deployments (shared patterns). */
 export async function migrate(connectionString: string): Promise<void> {
-  await run(connectionString, COMMON_DDL + REGION_DDL + CONFIG_DDL);
+  await run(connectionString, COMMON_DDL + REGION_DDL + CONFIG_DDL + patternSeedSql('COMMON'));
 }
 
 // Direct invocation: migrate the Common DB + every configured region cell. With only
@@ -272,11 +317,22 @@ if (require.main === module) {
     console.error('Set COMMON_DATABASE_URL and/or DATABASE_URL[_IN|_UK|_US]');
     process.exit(1);
   }
+  void regionUrls;
   (async () => {
     if (commonUrl) await migrateCommon(commonUrl);
-    // Region DDL is idempotent (IF NOT EXISTS), so applying it per cell — including when a
-    // cell shares the Common DB in single-DB mode — is safe.
-    for (const url of [...new Set(regionUrls)]) await migrateRegion(url);
+    // Group regions by their DB URL so each DEDICATED cell DB gets its COUNTRY-SPECIFIC
+    // patterns, while shared/single-DB modes get the generic (COMMON) set (one DB can't hold
+    // three different country pattern sets).
+    const byUrl = new Map<string, ('IN' | 'UK' | 'US')[]>();
+    for (const r of ['IN', 'UK', 'US'] as const) {
+      const u = process.env[`DATABASE_URL_${r}`] ?? base;
+      if (u) byUrl.set(u, [...(byUrl.get(u) ?? []), r]);
+    }
+    for (const [u, rs] of byUrl) {
+      if (u === commonUrl) await run(u, REGION_DDL + CONFIG_DDL); // shares Common → keep COMMON patterns
+      else if (rs.length === 1) await migrateRegion(u, rs[0]!); // dedicated cell → country-specific
+      else await run(u, REGION_DDL + CONFIG_DDL + patternSeedSql('COMMON')); // shared by many → generic
+    }
     console.log('migration complete');
     process.exit(0);
   })().catch((err) => { console.error(err); process.exit(1); });

@@ -22,7 +22,7 @@ const CONTROL_TYPES = ['text', 'phone', 'email', 'date', 'dropdown', 'multilineT
 const CATEGORIES = ['primary', 'secondary', 'additional'];
 const SECURITY = ['public', 'personal', 'confidential', 'secret', 'sensitive'];
 
-interface Draft { name: string; label: string; dataType: string; controlType: string; validationPatternId: string; category: string; required: boolean; readOnly: boolean; isPrimaryKey: boolean; isForeignKey: boolean; isUnique: boolean; securityLevel: string; info: string }
+interface Draft { name: string; label: string; dataType: string; controlType: string; validationPatternId: string; category: string; required: boolean; readOnly: boolean; isPrimaryKey: boolean; isForeignKey: boolean; isUnique: boolean; securityLevel: string; info: string; defaultValue: string }
 
 export default function EntityModelPage() {
   const [region, setRegion] = useState<RegionCode>('UK');
@@ -91,7 +91,7 @@ export default function EntityModelPage() {
       readOnly: o?.readOnly ?? f.isReadOnly,
       isPrimaryKey: o?.isPrimaryKey ?? f.isPrimaryKey, isForeignKey: o?.isForeignKey ?? f.isForeignKey, isUnique: o?.isUnique ?? false,
       securityLevel: o?.securityLevel || f.classification.securityLevel,
-      info: o?.info || (f.infoText ?? ''),
+      info: o?.info || (f.infoText ?? ''), defaultValue: o?.defaultValue || '',
     });
     setMsg('');
   };
@@ -102,7 +102,7 @@ export default function EntityModelPage() {
         name: editing.name, label: editing.label, dataType: editing.dataType, controlType: editing.controlType,
         validationPatternId: editing.validationPatternId, category: editing.category, required: editing.required,
         readOnly: editing.readOnly, isPrimaryKey: editing.isPrimaryKey, isForeignKey: editing.isForeignKey, isUnique: editing.isUnique,
-        securityLevel: editing.securityLevel, info: editing.info,
+        securityLevel: editing.securityLevel, info: editing.info, defaultValue: editing.defaultValue,
       });
       setMsg(`Saved override for ${editing.name}.`); setEditing(null); await loadOverrides(region, selected.id);
     } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not save.'); }
@@ -201,6 +201,7 @@ export default function EntityModelPage() {
                   <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={editing.isForeignKey} onChange={(e) => setEditing({ ...editing, isForeignKey: e.target.checked })} /> Foreign key</label>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={editing.isUnique} onChange={(e) => setEditing({ ...editing, isUnique: e.target.checked })} /> Unique</label>
                 </div>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Default value</span><input style={inp} value={editing.defaultValue} placeholder="(optional)" onChange={(e) => setEditing({ ...editing, defaultValue: e.target.value })} /></label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}><span style={{ fontSize: 12, fontWeight: 600 }}>Info / help text</span><input style={inp} value={editing.info} onChange={(e) => setEditing({ ...editing, info: e.target.value })} /></label>
               </div>
               <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>

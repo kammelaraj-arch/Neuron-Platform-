@@ -148,7 +148,7 @@ export class SettingsService {
         id: r.id, entityId: r.entityId, name: r.name, label: r.label, dataType: r.dataType, controlType: r.controlType,
         validationPatternId: r.validationPatternId ?? '', category: r.category, required: r.required, readOnly: r.readOnly,
         isPrimaryKey: r.isPrimaryKey, isForeignKey: r.isForeignKey, isUnique: r.isUnique, fkEntityId: r.fkEntityId ?? '',
-        securityLevel: r.securityLevel, info: r.info ?? '', options: (r.options as string[]) ?? [],
+        securityLevel: r.securityLevel, info: r.info ?? '', defaultValue: r.defaultValue ?? '', options: (r.options as string[]) ?? [],
         controlOptions: (r.controlOptions as Record<string, unknown>) ?? {}, sequence: r.sequence, status: r.status, updatedAt: r.updatedAt,
       }))
       .sort((a, b) => a.sequence - b.sequence || a.label.localeCompare(b.label));
@@ -157,7 +157,7 @@ export class SettingsService {
     id: string; entityId: string; name: string; label: string; dataType: string; controlType: string;
     validationPatternId?: string; category?: string; required?: boolean; readOnly?: boolean; securityLevel?: string;
     isPrimaryKey?: boolean; isForeignKey?: boolean; isUnique?: boolean; fkEntityId?: string;
-    info?: string; options?: string[]; controlOptions?: Record<string, unknown>; sequence?: number;
+    info?: string; defaultValue?: string; options?: string[]; controlOptions?: Record<string, unknown>; sequence?: number;
   }, by: string): Promise<void> {
     const now = Date.now();
     const existing = (await this.db(fabric).select().from(s.catalogFields).where(eq(s.catalogFields.id, f.id)))[0];
@@ -166,7 +166,7 @@ export class SettingsService {
       validationPatternId: f.validationPatternId ?? null, category: f.category ?? 'primary', required: f.required ?? false,
       readOnly: f.readOnly ?? false, isPrimaryKey: f.isPrimaryKey ?? false, isForeignKey: f.isForeignKey ?? false,
       isUnique: f.isUnique ?? false, fkEntityId: f.fkEntityId || null,
-      securityLevel: f.securityLevel ?? 'personal', info: f.info ?? '',
+      securityLevel: f.securityLevel ?? 'personal', info: f.info ?? '', defaultValue: f.defaultValue ?? '',
       options: f.options ?? [], controlOptions: f.controlOptions ?? {}, sequence: f.sequence ?? 0,
       status: 'active', updatedBy: by, updatedAt: now,
     };

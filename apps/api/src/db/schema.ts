@@ -129,6 +129,7 @@ export const catalogFields = pgTable('catalog_fields', {
   fkEntityId: varchar('fk_entity_id', { length: 64 }),
   securityLevel: varchar('security_level', { length: 24 }).notNull().default('personal'),
   info: text('info'),
+  defaultValue: text('default_value'),
   options: jsonb('options').notNull().default([]),
   controlOptions: jsonb('control_options').notNull().default({}),
   sequence: bigint('sequence', { mode: 'number' }).notNull().default(0),
