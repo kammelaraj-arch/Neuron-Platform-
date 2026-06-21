@@ -14,8 +14,6 @@ import { fieldsForEntity } from '@anvaya/domain';
 import { infoLibrarySnapshot } from '../../../../lib/info-catalog';
 import { Pill, Chips, type Tone } from '../../../../components/cells';
 
-type FieldRow = CatalogField & { __inherited: boolean };
-
 const SEC_TONE: Record<string, Tone> = { public: 'grey', personal: 'blue', confidential: 'amber', secret: 'red', sensitive: 'red' };
 const CRIT_TONE: Record<string, Tone> = { low: 'grey', medium: 'blue', high: 'amber', critical: 'red' };
 const REGIONS: RegionCode[] = ['IN', 'UK', 'US'];
@@ -24,29 +22,19 @@ export default function EntityModelPage() {
   const [region, setRegion] = useState<RegionCode>('UK');
   const snapshot = useMemo(() => infoLibrarySnapshot(region), [region]);
 
-  // ONE row per type: leaves = entities that aren't a parent (uniform types + the per-country
-  // entities). Base entities (which have children) are folded into their country entity below.
-  const parentIds = useMemo(() => new Set(snapshot.entities.filter((e) => e.parentId).map((e) => e.parentId)), [snapshot]);
-  const leaves = useMemo(() => snapshot.entities.filter((e) => !parentIds.has(e.id)), [snapshot, parentIds]);
-
-  const [selId, setSelId] = useState(leaves[0]?.id ?? '');
-  const selected = leaves.find((e) => e.id === selId) ?? leaves[0];
-  const parent = selected?.parentId ? snapshot.entities.find((e) => e.id === selected.parentId) : undefined;
+  // One entity per record type for the selected jurisdiction (per-country DBs ⇒ no base/country
+  // split). Country is implicit from the cell.
+  const entities = snapshot.entities;
+  const [selId, setSelId] = useState(entities[0]?.id ?? '');
+  const selected = entities.find((e) => e.id === selId) ?? entities[0];
   const ownFields = useMemo(() => (selected ? fieldsForEntity(snapshot, selected.id) : []), [snapshot, selected]);
-  const inheritedFields = useMemo(() => (parent ? fieldsForEntity(snapshot, parent.id) : []), [snapshot, parent]);
-  // Effective = inherited (common) first, then this country's own fields.
-  const effective: FieldRow[] = useMemo(() => [
-    ...inheritedFields.map((f) => ({ ...f, __inherited: true })),
-    ...ownFields.map((f) => ({ ...f, __inherited: false })),
-  ], [inheritedFields, ownFields]);
 
   const patternById = useMemo(() => new Map(snapshot.validationPatterns.map((v) => [v.id, v])), [snapshot]);
   const regexOf = (f: CatalogField) => (f.validationPatternId ? patternById.get(f.validationPatternId)?.pattern ?? '' : '');
 
   const yn = (b: boolean) => (b ? 'Yes' : '—');
-  const columns: GridDataSource<FieldRow>['columns'] = [
+  const columns: GridDataSource<CatalogField>['columns'] = [
     { key: 'name', header: 'Name' },
-    { key: 'inherited', header: 'Source', value: (f) => (f.__inherited ? 'inherited' : 'this country'), sortable: false },
     { key: 'displayName', header: 'Label' },
     { key: 'dataType', header: 'Type' },
     { key: 'controlType', header: 'Control' },
@@ -60,7 +48,7 @@ export default function EntityModelPage() {
     { key: 'criticality', header: 'Criticality' },
     { key: 'status', header: 'Status', value: (f) => f.status },
   ];
-  const src: GridDataSource<FieldRow> = useMemo(() => ({ columns, rows: effective }), [effective]);
+  const src: GridDataSource<CatalogField> = useMemo(() => ({ columns, rows: ownFields }), [ownFields]);
 
   const entityBtn = (e: CatalogEntity): React.CSSProperties => ({
     display: 'block', width: '100%', textAlign: 'left', cursor: 'pointer',
@@ -81,9 +69,9 @@ export default function EntityModelPage() {
       <h1 className="admin-h1">Entity Model</h1>
       <p className="admin-lead">
         The live OneFabric model behind the Information Library — one <strong>entity per record
-        type</strong> for the selected jurisdiction. Where a document differs by country its table
-        shows the <strong>effective</strong> fields: the shared base fields (marked “inherited”)
-        plus the country-specific ones. {leaves.length} entities · {snapshot.fields.length} fields.
+        type</strong> for the selected jurisdiction (the country is implicit from the cell, so the
+        same id e.g. <code>e_passport</code> holds that country's fields). {entities.length} entities ·
+        {snapshot.fields.length} fields.
       </p>
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 14 }}>
@@ -95,7 +83,7 @@ export default function EntityModelPage() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 300px) 1fr', gap: 18, alignItems: 'start' }}>
         <div className="admin-card" style={{ padding: 12, maxHeight: '70vh', overflowY: 'auto' }}>
-          {leaves.map((e) => (
+          {entities.map((e) => (
             <button key={e.id} type="button" style={entityBtn(e)} onClick={() => setSelId(e.id)}>
               {e.displayName}
             </button>
@@ -112,9 +100,7 @@ export default function EntityModelPage() {
               </div>
               <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, fontSize: 13, color: 'var(--text-secondary)' }}>
                 <Fact label="Data source" value="Information Library" />
-                <Fact label="Effective fields" value={String(effective.length)} />
-                <Fact label="Country-specific" value={String(ownFields.length)} />
-                <Fact label="Inherited (shared)" value={parent ? `${inheritedFields.length} from ${parent.displayName}` : '—'} />
+                <Fact label="Fields" value={String(ownFields.length)} />
                 <Fact label="Status" value={`${selected.status}${selected.isActive ? ' · active' : ''}`} />
                 <Fact label="Temporal" value={selected.defaultClassification.temporal} />
                 <Fact label="Created" value={`${selected.createdBy ?? '—'} · ${new Date(selected.createdAt).toISOString().slice(0, 10)}`} />
@@ -129,14 +115,13 @@ export default function EntityModelPage() {
           <ThemeProvider>
             <DataGrid
               source={src}
-              title={`Fields — ${selected?.displayName ?? '—'} (effective)`}
+              title={`Fields — ${selected?.displayName ?? '—'}`}
               theme="graphite"
               pageSize={20}
               rowKey={(f) => f.id}
               searchPlaceholder="Search fields…"
               allowViewToggle={false}
               cellRenderers={{
-                inherited: (f) => <Pill label={f.__inherited ? 'inherited' : 'this country'} tone={f.__inherited ? 'grey' : 'blue'} />,
                 dataType: (f) => <code style={{ fontSize: 12.5 }}>{f.dataType}</code>,
                 controlType: (f) => <code style={{ fontSize: 12.5 }}>{f.controlType ?? '—'}</code>,
                 validation: (f) => {

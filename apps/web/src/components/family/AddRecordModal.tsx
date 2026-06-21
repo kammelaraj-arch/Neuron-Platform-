@@ -123,7 +123,7 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
     if (notes.trim()) data.notes = notes.trim();
     try {
       if (apiEnabled()) {
-        const rec = await api.records.create({ category, type, title: title.trim(), data, country, entityId: entityIdForType(type, country), ...(supersedesId ? { supersedesId } : {}) });
+        const rec = await api.records.create({ category, type, title: title.trim(), data, country, entityId: entityIdForType(type), ...(supersedesId ? { supersedesId } : {}) });
         for (const f of files) await api.records.addFile(rec.id, f);
       }
       onSaved(category, type);

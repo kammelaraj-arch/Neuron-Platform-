@@ -10,7 +10,7 @@ import type {
   ControlType, FieldDataType, RegionCode, Classification, Criticality, ValidationPattern,
 } from '@anvaya/contracts';
 import { INFO_LIBRARY } from './info-library';
-import { recordFields, isJurisdictionalType, jurisdictionsForType, type RecordField } from './record-fields';
+import { recordFields, type RecordField } from './record-fields';
 import { fieldRegex } from './field-validation';
 
 const T = 1_700_000_000_000;
@@ -25,26 +25,12 @@ const base = (id: string) => ({
 export const INFO_SOURCE_ID = 'ds_info_library';
 
 /**
- * Stable catalog entity id for a record type. Documents whose OFFICIAL form differs by
- * country are catalogued as an abstract BASE entity (`e_passport`) with a SEPARATE entity
- * per country (`e_passport_uk`, `e_passport_in`) that INHERITS the base and adds only the
- * country deltas; uniform documents share one entity (`e_electricity`). A record is an
- * instance of the most-specific entity (this id). This is the "base + per-country where
- * necessary" rule, applied consistently to every type.
+ * Catalog entity id for a record type — `e_<type>` (no country suffix). With per-country
+ * databases the country is implicit from the cell: the UK cell's `e_passport` holds UK
+ * passport fields, the India cell's `e_passport` holds India's. The id is unique within a
+ * cell and is what `records.entity_id` references (entity identity lives at the fabric level).
  */
-export const entityIdForType = (type: string, region: RegionCode): string =>
-  isJurisdictionalType(type) ? `e_${type}_${region.toLowerCase()}` : `e_${type}`;
-/** The abstract base entity id for a type (the parent the country entities inherit from). */
-export const baseEntityIdForType = (type: string): string => `e_${type}`;
-
-/** Field keys common to a jurisdictional type across ALL its countries (→ the base entity).
- *  Country entities carry only the remaining (delta) fields. */
-function commonFieldKeys(type: string): Set<string> {
-  const regions = jurisdictionsForType(type);
-  if (regions.length === 0) return new Set();
-  const keySets = regions.map((r) => new Set(recordFields(type, r).map((f) => f.key)));
-  return keySets.reduce((acc, set) => new Set([...acc].filter((k) => set.has(k))), keySets[0]!);
-}
+export const entityIdForType = (type: string): string => `e_${type}`;
 
 const ORG: CatalogOrganisation = { ...base('org_anvaya'), name: 'Anvaya', homeRegion: 'UK' };
 
@@ -105,9 +91,8 @@ function validationPatternsFor(rfs: { rf: RecordField }[]): ValidationPattern[] 
   return [...byId.values()];
 }
 
-const entity = (id: string, name: string, displayName: string, sensitive: boolean, parentId?: string): CatalogEntity => ({
-  ...base(id), name, displayName, dataSourceId: INFO_SOURCE_ID,
-  ...(parentId ? { parentId } : {}), pkField: 'id', kind: 'primary',
+const entity = (id: string, name: string, displayName: string, sensitive: boolean): CatalogEntity => ({
+  ...base(id), name, displayName, dataSourceId: INFO_SOURCE_ID, pkField: 'id', kind: 'primary',
   defaultClassification: cls(sensitive ? 'secret' : 'personal'), auditEnabled: true,
 });
 
@@ -126,40 +111,25 @@ function typesForRegion(region: RegionCode): { type: string; label: string; sens
   return out;
 }
 
-/** The whole Information Library as a OneFabric CatalogSnapshot for a jurisdiction. For each
- *  jurisdictional type it emits an abstract base entity (common fields) + the country entity
- *  (deltas) that inherits it; uniform types emit a single entity. */
+/** The whole Information Library as a OneFabric CatalogSnapshot for a jurisdiction — ONE
+ *  entity (`e_<type>`) per record type, carrying that country's fields. (Per-country DBs make
+ *  the country implicit, so there's no base/country split or suffix.) */
 export function infoLibrarySnapshot(region: RegionCode): CatalogSnapshot {
   const entities: CatalogEntity[] = [];
   const fields: CatalogField[] = [];
   const usedRfs: { rf: RecordField }[] = [];
-  const baseAdded = new Set<string>();
-  const add = (f: RecordField, entityId: string, sensitive: boolean) => {
-    fields.push(recordFieldToCatalogField(f, entityId, region, sensitive));
-    usedRfs.push({ rf: f });
-  };
   for (const t of typesForRegion(region)) {
-    if (isJurisdictionalType(t.type)) {
-      const baseId = baseEntityIdForType(t.type);
-      const common = commonFieldKeys(t.type);
-      if (!baseAdded.has(baseId)) {
-        baseAdded.add(baseId);
-        entities.push(entity(baseId, t.type, t.label, t.sensitive));
-        for (const f of recordFields(t.type, region)) if (common.has(f.key)) add(f, baseId, t.sensitive);
-      }
-      const countryId = entityIdForType(t.type, region);
-      entities.push(entity(countryId, t.type, t.label, t.sensitive, baseId));
-      for (const f of recordFields(t.type, region)) if (!common.has(f.key)) add(f, countryId, t.sensitive);
-    } else {
-      const id = entityIdForType(t.type, region); // e_<type>
-      entities.push(entity(id, t.type, t.label, t.sensitive));
-      for (const f of recordFields(t.type, region)) add(f, id, t.sensitive);
+    const id = entityIdForType(t.type);
+    entities.push(entity(id, t.type, t.label, t.sensitive));
+    for (const f of recordFields(t.type, region)) {
+      fields.push(recordFieldToCatalogField(f, id, region, t.sensitive));
+      usedRfs.push({ rf: f });
     }
   }
   return { organisation: ORG, dataSources: [infoSource(region)], entities, fields, relationships: [], validationPatterns: validationPatternsFor(usedRfs) };
 }
 
-/** All catalogued entities for a jurisdiction (base + per-country + uniform). */
+/** All catalogued entities for a jurisdiction (one per record type). */
 export function infoLibraryEntities(region: RegionCode): CatalogEntity[] {
   return infoLibrarySnapshot(region).entities;
 }
