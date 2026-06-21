@@ -11,18 +11,21 @@ shareable system of record.
 ## Concept
 
 The platform follows a **Digital DNA → Digital Space → Digital Brain → Intelligent
-outcomes** model, applied to families. The canonical, guiding model — the 8-layer
-"enterprise genetic code" — is in [`docs/digital-dna.md`](docs/digital-dna.md)
-(**store and follow**).
+outcomes** model, applied to families. Two canonical, **mandatory** references —
+**build this way only**:
+- [`docs/digital-dna.md`](docs/digital-dna.md) — the 8-layer "enterprise genetic code".
+- [`docs/digital-brain.md`](docs/digital-brain.md) — the intelligence layer (the
+  6-step think/act cycle + maturity ladder).
 
 - **Digital DNA = family memory** — the 8 layers: Identity, Ontology & Semantics,
   Relationships, Knowledge, Rules & Governance, Senses & Observability, Intelligence,
   Actions & Adaptation.
 - **Digital Space = OneFabric** — the universal data fabric, metadata catalog,
   connectors, identity, sync, events, and governance.
-- **Digital Brain = family intelligence** — reasoning over the graph, grown along a
-  maturity ladder (Reporting → Insights → Prediction → Recommendation → Automation
-  → Autonomous).
+- **Digital Brain = family intelligence** — reasoning over the graph via a closed
+  6-step cycle (context from DNA → observe → reason → predict/recommend → act → learn),
+  grown along a maturity ladder (Reporting → Insights → Prediction → Recommendation →
+  Automation → Autonomous).
 
 ## Principles (strictly enforced)
 

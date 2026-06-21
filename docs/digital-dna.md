@@ -29,7 +29,8 @@ For Anvaya:
   this layer.
 - **Digital Brain = family intelligence** — reasoning over the graph along the
   maturity ladder (Reporting → Insights → Prediction → Recommendation → Automation →
-  Autonomous). MVP sits at Reporting/Insights.
+  Autonomous). MVP sits at Reporting/Insights. See the companion canonical reference
+  [`docs/digital-brain.md`](digital-brain.md) — **mandatory; implement this way only.**
 
 ## The 8 layers (the genetic code)
 
