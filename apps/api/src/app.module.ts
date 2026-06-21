@@ -11,10 +11,11 @@ import { ProfileController } from './profile/profile.controller';
 import { FamilyController } from './family/family.controller';
 import { RecordsController } from './records/records.controller';
 import { OpsController } from './ops/ops.controller';
+import { AddressController } from './address/address.controller';
 
 @Module({
   imports: [CoreModule, AccessModule, AuthModule, AuditModule],
-  controllers: [HealthController, ProfileController, FamilyController, RecordsController, OpsController],
+  controllers: [HealthController, ProfileController, FamilyController, RecordsController, OpsController, AddressController],
   // Built-in at every level: structured request logging + tamper-evident audit, globally.
   providers: [
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },

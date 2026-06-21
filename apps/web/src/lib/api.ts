@@ -131,7 +131,16 @@ export interface AuditResponse {
   entries: AuditEntry[];
 }
 
+export interface AddressCandidate {
+  label: string; line1?: string; line2?: string; city?: string; locality?: string; district?: string;
+  county?: string; state?: string; postcode?: string; pinCode?: string; zip?: string; country?: string;
+}
+export interface AddressLookup { provider: string; configured: boolean; candidates: AddressCandidate[] }
+
 export const api = {
+  address: {
+    lookup: (q: string) => call<AddressLookup>(`/address/lookup?q=${encodeURIComponent(q)}`),
+  },
   ops: {
     cells: () => call<CellsHealth>('/ops/cells'),
     audit: (region?: string, entity?: string, op?: string) => {

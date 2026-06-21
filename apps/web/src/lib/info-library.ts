@@ -52,6 +52,16 @@ export const INFO_LIBRARY: InfoCategory[] = [
     ],
   },
   {
+    id: 'contact',
+    label: 'Address & contact',
+    icon: 'M12 21s-7-5.5-7-11a7 7 0 1114 0c0 5.5-7 11-7 11zM12 12a2.5 2.5 0 100-5 2.5 2.5 0 000 5z',
+    accent: 'linear-gradient(135deg,#0EA5E9,#6366F1)',
+    blurb: 'Where you live and how to be reached — with address lookup.',
+    types: [
+      { id: 'address', label: 'Address', hint: 'Home / correspondence address (with lookup)' },
+    ],
+  },
+  {
     id: 'property',
     label: 'Property & home',
     icon: 'M3 12l9-9 9 9M5 10v10h14V10',

@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react';
 import { Icon, TextControl, DateFieldControl, DropdownControl, MultiLineTextControl } from '@anvaya/ui-web';
 import type { RegionCode } from '@anvaya/contracts';
 import { parseTd3 } from '@anvaya/domain';
-import { api, apiEnabled, ApiError } from '@/lib/api';
+import { api, apiEnabled, ApiError, type AddressCandidate } from '@/lib/api';
 import { recordFields, type RecordField } from '@/lib/record-fields';
 import { recordFieldContract } from '@/lib/record-contracts';
 import { entityIdForType } from '@/lib/info-catalog';
@@ -57,8 +57,37 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
   const [error, setError] = useState('');
   const [mrz, setMrz] = useState('');
   const [mrzMsg, setMrzMsg] = useState('');
+  const [addrQ, setAddrQ] = useState('');
+  const [addrHits, setAddrHits] = useState<AddressCandidate[]>([]);
+  const [addrMsg, setAddrMsg] = useState('');
+  const [addrBusy, setAddrBusy] = useState(false);
 
   const set = (k: string, v: string) => setValues((s) => ({ ...s, [k]: v }));
+
+  // Address lookup → fill the address fields from the country fabric's provider (UK
+  // postcodes.io · India/US Google). Search-and-select; never auto-saves.
+  const findAddress = async () => {
+    if (!addrQ.trim() || !apiEnabled()) { setAddrMsg('Enter a postcode/PIN or street to search.'); return; }
+    setAddrBusy(true); setAddrMsg('');
+    try {
+      const res = await api.address.lookup(addrQ.trim());
+      setAddrHits(res.candidates);
+      if (!res.configured) setAddrMsg(`Address lookup for your region isn’t configured yet (${res.provider}). Type it manually.`);
+      else if (res.candidates.length === 0) setAddrMsg('No matches — type the address manually.');
+    } catch { setAddrMsg('Lookup failed — type the address manually.'); }
+    finally { setAddrBusy(false); }
+  };
+  const applyCandidate = (c: AddressCandidate) => {
+    setValues((s) => ({
+      ...s,
+      ...(c.line1 ? { line1: c.line1 } : {}), ...(c.line2 ? { line2: c.line2 } : {}),
+      ...(c.city ? { city: c.city } : {}), ...(c.locality ? { locality: c.locality } : {}),
+      ...(c.district ? { district: c.district } : {}), ...(c.county ? { county: c.county } : {}),
+      ...(c.state ? { state: c.state } : {}), ...(c.postcode ? { postcode: c.postcode } : {}),
+      ...(c.pinCode ? { pinCode: c.pinCode } : {}), ...(c.zip ? { zip: c.zip } : {}),
+    }));
+    setAddrHits([]); setAddrQ(c.label); setAddrMsg('Filled from lookup — please review.');
+  };
 
   // Passport MRZ → auto-fill. Deterministic parse of the two machine-readable lines (no AI):
   // surname, given names, passport no., nationality, DOB, sex, expiry. Always review before save.
@@ -140,6 +169,30 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
                 </button>
                 {mrzMsg && <span style={{ fontSize: 11.5, color: '#475467' }}>{mrzMsg}</span>}
               </div>
+            </div>
+          )}
+          {type === 'address' && (
+            <div style={{ background: '#F4F7FF', border: '1px solid #E0E7FF', borderRadius: 10, padding: 12 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#3538CD' }}>Find address</span>
+              <p style={{ margin: '2px 0 8px', fontSize: 11.5, color: '#667085' }}>
+                Search by postcode/PIN or street, then pick a match to auto-fill (UK postcodes.io · India/US Google).
+              </p>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input className="anv-input" value={addrQ} onChange={(e) => setAddrQ(e.target.value)} placeholder="e.g. SW1A 1AA or 10 Downing Street" />
+                <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={findAddress} disabled={addrBusy || !addrQ.trim()}>
+                  {addrBusy ? 'Searching…' : 'Search'}
+                </button>
+              </div>
+              {addrHits.length > 0 && (
+                <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 180, overflowY: 'auto' }}>
+                  {addrHits.map((c, i) => (
+                    <button key={i} type="button" onClick={() => applyCandidate(c)} style={{ textAlign: 'left', fontSize: 12.5, padding: '7px 10px', borderRadius: 8, border: '1px solid var(--fam-line)', background: '#fff', cursor: 'pointer' }}>
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {addrMsg && <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#475467' }}>{addrMsg}</p>}
             </div>
           )}
           <div className="anv-field-grid">

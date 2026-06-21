@@ -173,28 +173,29 @@ const SSN_US: RecordField[] = [
 ];
 
 // --- Visa / residence permit -----------------------------------------------
-const BRP_UK: RecordField[] = [
-  { key: 'permitNumber', label: 'Permit number' },
-  { key: 'name', label: 'Name', wide: true },
-  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
-  { key: 'placeOfBirth', label: 'Place of birth' },
-  { key: 'sex', label: 'Sex', type: 'select', options: SEX },
-  { key: 'nationality', label: 'Nationality' },
-  { key: 'validUntil', label: 'Valid until', type: 'date' },
-  { key: 'placeDateOfIssue', label: 'Place & date of issue' },
-  { key: 'typeOfPermit', label: 'Type of permit / leave', wide: true }, // e.g. T4 General Student
-  { key: 'remarks', label: 'Remarks / conditions', type: 'textarea', wide: true }, // e.g. WORK 20 HRS MAX
-  { key: 'mrz', label: 'Machine-readable zone (MRZ)', type: 'textarea', wide: true },
+// Selectable country list for documents whose relevant country is open-ended (visa is issued
+// by a host country to a foreign national — could be ANY nationality/issuer).
+const COUNTRIES: string[] = [
+  'United Kingdom', 'India', 'United States', 'Australia', 'Bangladesh', 'Canada', 'China', 'France',
+  'Germany', 'Ireland', 'Italy', 'Japan', 'Kenya', 'Malaysia', 'Nepal', 'Netherlands', 'New Zealand',
+  'Nigeria', 'Pakistan', 'Philippines', 'Poland', 'Saudi Arabia', 'Singapore', 'South Africa',
+  'Spain', 'Sri Lanka', 'UAE', 'Other',
 ];
-const VISA_GENERIC: RecordField[] = [
-  { key: 'documentType', label: 'Document type' },
-  { key: 'number', label: 'Number' },
+
+// --- Visa & immigration — ONE entity (NOT per supported country). A visa is issued by a host
+// country to a FOREIGN NATIONAL, so the relevant country is selectable (any nationality/issuer)
+// and it's only relevant for non-citizens. Covers BRP, visas, green cards, residence permits.
+const VISA: RecordField[] = [
+  { key: 'issuingCountry', label: 'Country of issue', type: 'select', options: COUNTRIES },
+  { key: 'nationality', label: 'Nationality', type: 'select', options: COUNTRIES },
+  { key: 'documentType', label: 'Visa / permit type', wide: true }, // Student, Work, Spouse, BRP, Green Card…
+  { key: 'number', label: 'Document / permit number' },
   { key: 'holderName', label: 'Holder name', wide: true },
-  { key: 'nationality', label: 'Nationality' },
-  { key: 'issuingCountry', label: 'Issuing country' },
+  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
   { key: 'validFrom', label: 'Valid from', type: 'date' },
   { key: 'validUntil', label: 'Valid until', type: 'date' },
-  { key: 'conditions', label: 'Conditions', type: 'textarea', wide: true },
+  { key: 'conditions', label: 'Conditions / remarks', type: 'textarea', wide: true },
+  { key: 'mrz', label: 'Machine-readable zone (MRZ)', type: 'textarea', wide: true },
 ];
 
 // --- Vehicle registration (RC) ---------------------------------------------
@@ -441,20 +442,46 @@ const NATIONAL_ID: Record<RegionCode, RecordField[]> = {
   ],
 };
 
+// --- Address (jurisdiction-aware; common base = line1/line2/city, country deltas differ) ---
+const ADDRESS_UK: RecordField[] = [
+  { key: 'line1', label: 'Address line 1' },
+  { key: 'line2', label: 'Address line 2' },
+  { key: 'city', label: 'Town / City' },
+  { key: 'county', label: 'County' },
+  { key: 'postcode', label: 'Postcode' },
+];
+const ADDRESS_IN: RecordField[] = [
+  { key: 'line1', label: 'Address line 1' },
+  { key: 'line2', label: 'Address line 2' },
+  { key: 'locality', label: 'Locality / area' },
+  { key: 'city', label: 'Town / City' },
+  { key: 'district', label: 'District' },
+  { key: 'state', label: 'State' },
+  { key: 'pinCode', label: 'PIN code' },
+];
+const ADDRESS_US: RecordField[] = [
+  { key: 'line1', label: 'Address line 1' },
+  { key: 'line2', label: 'Address line 2' },
+  { key: 'city', label: 'City' },
+  { key: 'state', label: 'State' },
+  { key: 'zip', label: 'ZIP code' },
+];
+
 const BY_TYPE_REGION: Record<string, Partial<Record<RegionCode, RecordField[]>>> = {
   passport: { UK: PASSPORT_UK, IN: PASSPORT_IN, US: PASSPORT_US },
   driving_licence: { UK: DL_UK, IN: DL_IN, US: DL_US },
   national_id: NATIONAL_ID,
   registration: { IN: RC_IN, UK: RC_UK, US: RC_US },
-  visa_immigration: { UK: BRP_UK, IN: VISA_GENERIC, US: VISA_GENERIC },
   bank_accounts: { UK: BANK_UK, IN: BANK_IN, US: BANK_US },
   certificates: { IN: CERT_IN, UK: CERT_UK, US: CERT_US },
   mot_service: { UK: MOT_UK, IN: PUC_IN, US: INSPECTION_US },
   birth_certificate: { IN: BIRTH_IN, UK: BIRTH_UK, US: BIRTH_US },
+  address: { UK: ADDRESS_UK, IN: ADDRESS_IN, US: ADDRESS_US },
 };
 
 // Sensible non-jurisdictional defaults for the other library types.
 const BY_TYPE: Record<string, RecordField[]> = {
+  visa_immigration: VISA,
   oci: OCI,
   aadhaar: AADHAAR,
   pan: PAN,

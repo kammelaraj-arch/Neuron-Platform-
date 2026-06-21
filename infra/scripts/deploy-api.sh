@@ -151,6 +151,7 @@ run_cell() {
     -e NEO4J_URI="$NEO_URI" -e NEO4J_USER=neo4j -e NEO4J_PASSWORD="$NEO4J_PASSWORD" \
     -e SESSION_SECRET="$SESSION_SECRET" -e DATA_KEK="$DATA_KEK" -e "DATA_KEK_${region}=${kek}" \
     -e OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-}" \
+    -e GOOGLE_MAPS_API_KEY="${GOOGLE_MAPS_API_KEY:-}" \
     "$NODE_IMAGE" node dist/main.js
 }
 run_cell "$FAB_IN" IN "$DB_URL_IN" "$DATA_KEK_IN"
