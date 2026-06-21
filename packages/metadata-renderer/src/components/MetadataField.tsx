@@ -34,8 +34,25 @@ export interface MetadataFieldProps {
 // mode. Control bodies are value/input only:
 // - Sensitive → SensitivityField (security/reveal/audit logic in ui-core, never bypassed).
 // - Otherwise → the registered control for its type (fallback BasicField).
+// Run the contract's validation rules against a value → the first error message (or none).
+// Empty + not-required is valid; the regex/maxLength rules only apply to a non-empty value.
+function validate(contract: ControlContract, value: unknown): string | undefined {
+  const str = value == null ? '' : String(value);
+  for (const r of contract.validation) {
+    if (r.required && str.trim() === '') return r.message;
+    if (str === '') continue;
+    if (r.regex) {
+      try { if (!new RegExp(r.regex).test(str)) return r.message; } catch { /* bad pattern → skip */ }
+    }
+    if (r.maxLength !== undefined && str.length > r.maxLength) return r.message;
+  }
+  return undefined;
+}
+
 export function MetadataField({ contract, circleId, registry, whoCanSee, auditHref, mode = 'edit', allowFieldEdit = true, value, onChange }: MetadataFieldProps) {
   const [fieldEdit, setFieldEdit] = useState(false);
+  // `touched` gates error display — we don't shout at the user before they've typed.
+  const [touched, setTouched] = useState(false);
   // Field-level audit: emit one `edit` AuditEvent the first time the user changes this
   // field in an editing session (no values/PII — see AuditEvent). Sensitive fields also
   // emit reveal/revealDenied from ui-core, so control-level audit is never bypassed.
@@ -56,6 +73,7 @@ export function MetadataField({ contract, circleId, registry, whoCanSee, auditHr
   // sensitive fields keep their reveal/audit path and are not wired for inline editing here.
   const controlled = editing && onChange !== undefined;
   const auditedOnChange = (next: unknown) => {
+    if (!touched) setTouched(true);
     if (!editedRef.current) {
       editedRef.current = true;
       const event: AuditEvent = { type: 'edit', fieldName: contract.fieldName, circleId, at: Date.now(), outcome: 'success' };
@@ -63,6 +81,11 @@ export function MetadataField({ contract, circleId, registry, whoCanSee, auditHr
     }
     onChange?.(next);
   };
+  // Show validation errors once the user has interacted (or for a non-empty pre-filled value
+  // that's invalid). Only for editable, controlled, non-sensitive fields.
+  const error = !isSensitive && controlled && (touched || (value != null && String(value) !== ''))
+    ? validate(effective, value)
+    : undefined;
   const body = isSensitive ? (
     <SensitivityField contract={effective} circleId={circleId} hideChrome />
   ) : (
@@ -80,6 +103,7 @@ export function MetadataField({ contract, circleId, registry, whoCanSee, auditHr
       {...(canToggleEdit || fieldEdit ? { onToggleEdit: () => setFieldEdit((e) => !e) } : {})}
       {...(whoCanSee !== undefined ? { whoCanSee } : {})}
       {...(auditHref !== undefined ? { auditHref } : {})}
+      {...(error ? { error } : {})}
     >
       {body}
     </FieldShell>

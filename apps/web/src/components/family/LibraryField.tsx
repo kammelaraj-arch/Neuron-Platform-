@@ -22,14 +22,18 @@ export function LibraryField({ field, country, value, onChange, circleId = 'prof
   // Contract carries the metadata (label, the assigned control id, validation, format,
   // classification); the live value flows via props.
   const contract = useMemo(() => recordFieldContract(field, country, value), [field, country, value]);
+  // When a value is already set the field shows READ-ONLY with an edit (✎) icon — click it to
+  // change just that field. Empty fields open directly editable. (Restores the per-field edit
+  // affordance.) Validation errors render inline beneath the control.
+  const hasValue = value != null && String(value).trim() !== '';
   return (
     <ThemeProvider>
       <MetadataField
         contract={contract}
         registry={registry}
         circleId={circleId}
-        mode="edit"
-        allowFieldEdit={false}
+        mode={hasValue ? 'view' : 'edit'}
+        allowFieldEdit
         value={value}
         onChange={(v) => onChange(v == null ? '' : String(v))}
       />

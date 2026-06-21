@@ -22,6 +22,8 @@ export interface FieldShellProps {
   editing?: boolean;
   /** When provided, render a per-field edit toggle (✎ to edit one field, ✓ when done). */
   onToggleEdit?: () => void;
+  /** Validation error to show under the control (red), when the value is invalid. */
+  error?: string;
 }
 
 const TIER = {
@@ -40,7 +42,7 @@ function metaChips(contract: ControlContract): string[] {
   return parts;
 }
 
-export function FieldShell({ contract, children, whoCanSee, auditHref, editing, onToggleEdit }: FieldShellProps) {
+export function FieldShell({ contract, children, whoCanSee, auditHref, editing, onToggleEdit, error }: FieldShellProps) {
   const required = contract.validation.some((r) => r.required);
   const tier = securityLevelToTier[contract.classification.securityLevel];
   const t = TIER[tier];
@@ -78,6 +80,12 @@ export function FieldShell({ contract, children, whoCanSee, auditHref, editing, 
       </div>
 
       {children}
+
+      {error ? (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#B42318', fontWeight: 500 }}>
+          <Icon name="shield-alert" size={13} color="#B42318" /> {error}
+        </div>
+      ) : null}
 
       <div className="anv-meta">
         {metaChips(contract).map((c, i) => (
