@@ -95,4 +95,37 @@ export class AdminSettingsController {
     await this.settings.removeSource(fabric, id);
     return { ok: true };
   }
+
+  // --- Validation patterns (regex catalogue) per fabric ---
+  @Get('patterns')
+  async listPatterns(@CurrentUser() p: Principal, @Query('fabric') fabricQ?: string) {
+    await this.assertAdmin(p);
+    return { fabric: this.fabric(fabricQ), patterns: await this.settings.listPatterns(this.fabric(fabricQ)) };
+  }
+
+  @Put('patterns/:id')
+  async setPattern(
+    @CurrentUser() p: Principal,
+    @Query('fabric') fabricQ: string | undefined,
+    @Param('id') id: string,
+    @Body() body: { name?: string; pattern?: string; example?: string; message?: string },
+  ) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    if (!/^[a-z0-9_]+$/i.test(id)) throw new BadRequestException('Pattern id must be alphanumeric/underscore');
+    if (!body?.pattern) throw new BadRequestException('Pattern (regex) is required');
+    try { new RegExp(body.pattern); } catch { throw new BadRequestException('Invalid regular expression'); }
+    await this.settings.setPattern(fabric, {
+      id, name: (body.name ?? id).trim(), pattern: body.pattern,
+      example: (body.example ?? '').trim(), message: (body.message ?? 'Invalid value').trim(),
+    }, p.userId);
+    return { ok: true };
+  }
+
+  @Delete('patterns/:id')
+  async deletePattern(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Param('id') id: string) {
+    await this.assertAdmin(p);
+    await this.settings.deletePattern(this.fabric(fabricQ), id);
+    return { ok: true };
+  }
 }

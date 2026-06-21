@@ -188,6 +188,32 @@ CREATE TABLE IF NOT EXISTS settings (
   status varchar(24) NOT NULL DEFAULT 'active', updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
 );
 CREATE INDEX IF NOT EXISTS settings_source_idx ON settings (source_id);
+CREATE TABLE IF NOT EXISTS validation_patterns (
+  id varchar(64) PRIMARY KEY, name text NOT NULL, pattern text NOT NULL, example text,
+  message text NOT NULL, message_i18n jsonb NOT NULL DEFAULT '{}',
+  status varchar(24) NOT NULL DEFAULT 'active', updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
+);
+-- Seed the standard regex catalogue (idempotent; admin can edit/override per fabric).
+INSERT INTO validation_patterns (id,name,pattern,example,message,updated_by,updated_at) VALUES
+ ('vp_text','Text (max 256)','^[\\s\\S]{0,256}$','','Up to 256 characters','system',0),
+ ('vp_textarea','Long text (max 2000)','^[\\s\\S]{0,2000}$','','Up to 2000 characters','system',0),
+ ('vp_date','Date (YYYY-MM-DD)','^\\d{4}-\\d{2}-\\d{2}$','YYYY-MM-DD','Enter a valid date','system',0),
+ ('vp_email','Email address','^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$','name@example.com','Enter a valid email address','system',0),
+ ('vp_phone','Phone number','^[+]?[0-9 ()-]{6,20}$','+44 20 7946 0958','Enter a valid phone number','system',0),
+ ('vp_passport','Passport number','^[A-Za-z0-9]{6,9}$','123456789','Enter a valid passport number','system',0),
+ ('vp_pan','PAN (India)','^[A-Z]{5}[0-9]{4}[A-Z]$','AAAAA9999A','Enter a valid PAN (AAAAA9999A)','system',0),
+ ('vp_aadhaar','Aadhaar','^\\d{4}\\s?\\d{4}\\s?\\d{4}$','1234 5678 9012','Enter a 12-digit Aadhaar','system',0),
+ ('vp_ni','NI number (UK)','^[A-Za-z]{2}\\d{6}[A-Da-d]$','QQ123456C','Enter a valid NI number','system',0),
+ ('vp_ssn','SSN (US)','^\\d{3}-?\\d{2}-?\\d{4}$','123-45-6789','Enter a 9-digit SSN','system',0),
+ ('vp_ifsc','IFSC code','^[A-Z]{4}0[A-Z0-9]{6}$','HDFC0001234','Enter a valid IFSC code','system',0),
+ ('vp_sortcode','Sort code (UK)','^\\d{2}-?\\d{2}-?\\d{2}$','12-34-56','Enter a valid sort code','system',0),
+ ('vp_account','Account number','^[A-Za-z0-9-]{1,34}$','12345678','Enter a valid account number','system',0),
+ ('vp_mrz','Machine-readable zone','^[A-Z0-9<\\s]{0,200}$','','Enter the MRZ','system',0),
+ ('vp_reg','Registration mark','^[A-Za-z0-9 -]{1,20}$','AB12 CDE','Enter a valid registration','system',0),
+ ('vp_vin','VIN / chassis','^[A-HJ-NPR-Za-hj-npr-z0-9]{11,17}$','1HGCM82633A004352','Enter a valid VIN','system',0),
+ ('vp_money','Amount','^[0-9][0-9.,]*$','1000.00','Enter a valid amount','system',0),
+ ('vp_postcode','Postal / ZIP / PIN code','^[A-Za-z0-9 -]{3,10}$','SW1A 1AA','Enter a valid postal code','system',0)
+ON CONFLICT (id) DO NOTHING;
 `;
 
 async function run(connectionString: string, ddl: string): Promise<void> {

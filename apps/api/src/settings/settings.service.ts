@@ -103,4 +103,22 @@ export class SettingsService {
     const src = (await this.db(fabric).select().from(s.dataSources).where(and(eq(s.dataSources.kind, kind), eq(s.dataSources.status, 'active'))))[0];
     return Boolean(src);
   }
+
+  // --- Validation patterns (regex catalogue) per fabric ---
+  async listPatterns(fabric: Fabric) {
+    const rows = await this.db(fabric).select().from(s.validationPatterns);
+    return rows
+      .map((r) => ({ id: r.id, name: r.name, pattern: r.pattern, example: r.example ?? '', message: r.message, status: r.status, updatedAt: r.updatedAt }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+  }
+  async setPattern(fabric: Fabric, p: { id: string; name: string; pattern: string; example?: string; message: string }, by: string): Promise<void> {
+    const now = Date.now();
+    const existing = (await this.db(fabric).select().from(s.validationPatterns).where(eq(s.validationPatterns.id, p.id)))[0];
+    const values = { name: p.name, pattern: p.pattern, example: p.example ?? '', message: p.message, updatedBy: by, updatedAt: now };
+    if (existing) await this.db(fabric).update(s.validationPatterns).set(values).where(eq(s.validationPatterns.id, p.id));
+    else await this.db(fabric).insert(s.validationPatterns).values({ id: p.id, status: 'active', messageI18n: {}, ...values });
+  }
+  async deletePattern(fabric: Fabric, id: string): Promise<void> {
+    await this.db(fabric).delete(s.validationPatterns).where(eq(s.validationPatterns.id, id));
+  }
 }

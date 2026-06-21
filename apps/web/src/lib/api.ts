@@ -166,6 +166,8 @@ export interface ConfigMeta { fabrics: string[]; connectionTypes: ConnectionType
 export interface DataSourceConfigEntry { key: string; secret: boolean; status: string; set: boolean; updatedAt: number }
 export interface DataSourceItem { id: string; kind: string; name: string; status: string; updatedAt: number; type: ConnectionTypeDef | null; config: DataSourceConfigEntry[] }
 export interface DataSourcesResponse { fabric: string; sources: DataSourceItem[] }
+export interface ValidationPatternItem { id: string; name: string; pattern: string; example: string; message: string; status: string; updatedAt: number }
+export interface PatternsResponse { fabric: string; patterns: ValidationPatternItem[] }
 
 export const api = {
   profile: {
@@ -192,6 +194,11 @@ export const api = {
       call<{ ok: true }>(`/admin/datasources/${id}/status?fabric=${fabric}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
     removeDataSource: (fabric: string, id: string) =>
       call<{ ok: true }>(`/admin/datasources/${id}?fabric=${fabric}`, { method: 'DELETE' }),
+    patterns: (fabric: string) => call<PatternsResponse>(`/admin/patterns?fabric=${fabric}`),
+    setPattern: (fabric: string, id: string, body: { name: string; pattern: string; example: string; message: string }) =>
+      call<{ ok: true }>(`/admin/patterns/${id}?fabric=${fabric}`, { method: 'PUT', body: JSON.stringify(body) }),
+    deletePattern: (fabric: string, id: string) =>
+      call<{ ok: true }>(`/admin/patterns/${id}?fabric=${fabric}`, { method: 'DELETE' }),
   },
   address: {
     lookup: (q: string) => call<AddressLookup>(`/address/lookup?q=${encodeURIComponent(q)}`),

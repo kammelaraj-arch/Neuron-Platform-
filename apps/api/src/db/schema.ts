@@ -98,6 +98,21 @@ export const dataSources = pgTable('data_sources', {
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
 
+// Per-fabric VALIDATION PATTERNS (regex catalogue). Common holds the shared defaults; a
+// country cell inherits them and may override/add its own. Each entity field references one
+// by id (validationPatternId). Authored by the fabric admin; carries a localizable message.
+export const validationPatterns = pgTable('validation_patterns', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  name: text('name').notNull(),
+  pattern: text('pattern').notNull(),
+  example: text('example'),
+  message: text('message').notNull(),
+  messageI18n: jsonb('message_i18n').notNull().default({}),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
 // Per-fabric CONFIGURATION ENTRIES (Level 1) — the typed key/value settings of a data source
 // (connection string, host, URL, API key, client secret, …). Secret values are stored
 // ENCRYPTED (envelope), never plaintext. id = `${sourceId}.${key}` (unique within the fabric).

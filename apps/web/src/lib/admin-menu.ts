@@ -90,6 +90,15 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     icon: 'M12 3c4.4 0 8 1.34 8 3v12c0 1.66-3.6 3-8 3s-8-1.34-8-3V6c0-1.66 3.6-3 8-3zM4 6c0 1.66 3.6 3 8 3s8-1.34 8-3M4 12c0 1.66 3.6 3 8 3s8-1.34 8-3',
   },
   {
+    id: 'fabric-patterns',
+    label: 'Validation Patterns',
+    href: '/admin/patterns',
+    section: 'fabric',
+    status: 'live',
+    sequence: 6,
+    icon: 'M4 7h16M4 12h10M4 17h7',
+  },
+  {
     id: 'fabric-catalog',
     label: 'Catalog Explorer',
     href: '/admin/fabric/catalog',
