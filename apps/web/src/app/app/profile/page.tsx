@@ -6,7 +6,7 @@
 // account. Saved to the person via PATCH /persons (names in columns; dob/gender/language/photo/
 // contacts in attributes).
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
 import type { AudienceScope } from '@anvaya/contracts';
 import { LibraryField } from '@/components/family/LibraryField';
@@ -21,14 +21,19 @@ import { localeForLanguage } from '@/lib/locales';
 // The date of birth uses the agreed 3-dropdown date control WITH a clickable calendar
 // (configured per field via controlOptions — the field's attached control configuration).
 const FIELDS: { group: string; field: RecordField; attr?: boolean }[] = [
-  { group: 'About you', field: { key: 'displayName', label: 'Display name', info: 'The name shown to your family across Anvaya. You can add other names (work, legal, nicknames) below in “Also known as”.' } },
-  { group: 'About you', field: { key: 'legalFirstName', label: 'Legal first name(s)', info: 'Your given name(s) exactly as on official documents (passport, ID).' } },
-  { group: 'About you', field: { key: 'surname', label: 'Surname', info: 'Your family name / last name as on official documents.' } },
-  { group: 'About you', field: { key: 'maritalName', label: 'Marital / former name', info: 'A previous or married name, if different from your legal name. Kept as history.' } },
-  { group: 'About you', field: { key: 'dob', label: 'Date of birth', type: 'date', controlOptions: { calendar: true }, info: 'Pick day, month and year, or use the calendar. Stored in one standard format; shown in your country’s format.' }, attr: true },
-  { group: 'About you', field: { key: 'gender', label: 'Gender', type: 'select', options: ['Female', 'Male', 'Other', 'Prefer not to say'], info: 'Optional. Used only where a record requires it; never shared without your consent.' }, attr: true },
-  { group: 'About you', field: { key: 'preferredLanguage', label: 'Preferred language', type: 'select', options: ['English', 'Hindi', 'Bengali', 'Telugu', 'Tamil', 'Gujarati', 'Punjabi', 'Urdu'], info: 'The language Anvaya uses for you — labels and field help text are shown in this language where available.' }, attr: true },
+  { group: 'About you', field: { key: 'displayName', label: 'Display name', category: 'primary', info: 'The name shown to your family across Anvaya. You can add other names (work, legal, nicknames) below in “Also known as”.' } },
+  { group: 'About you', field: { key: 'legalFirstName', label: 'Legal first name(s)', category: 'primary', info: 'Your given name(s) exactly as on official documents (passport, ID).' } },
+  { group: 'About you', field: { key: 'surname', label: 'Surname', category: 'primary', info: 'Your family name / last name as on official documents.' } },
+  { group: 'About you', field: { key: 'dob', label: 'Date of birth', type: 'date', category: 'primary', controlOptions: { calendar: true }, info: 'Pick day, month and year, or use the calendar. Stored in one standard format; shown in your country’s format.' }, attr: true },
+  { group: 'About you', field: { key: 'gender', label: 'Gender', type: 'select', category: 'secondary', options: ['Female', 'Male', 'Other', 'Prefer not to say'], info: 'Optional. Used only where a record requires it; never shared without your consent.' }, attr: true },
+  { group: 'About you', field: { key: 'maritalName', label: 'Marital / former name', category: 'secondary', info: 'A previous or married name, if different from your legal name. Kept as history.' } },
+  { group: 'About you', field: { key: 'preferredLanguage', label: 'Preferred language', type: 'select', category: 'additional', options: ['English', 'Hindi', 'Bengali', 'Telugu', 'Tamil', 'Gujarati', 'Punjabi', 'Urdu'], info: 'The language Anvaya uses for you — labels and field help text are shown in this language where available.' }, attr: true },
 ];
+
+// Importance axis → grouped display order + heading. Primary shows first, then secondary,
+// then additional. Built into every field via its `category`.
+const CATEGORY_ORDER: Array<'primary' | 'secondary' | 'additional'> = ['primary', 'secondary', 'additional'];
+const CATEGORY_LABEL: Record<string, string> = { primary: 'Primary information', secondary: 'Secondary', additional: 'Additional' };
 
 const CONTACT_KINDS = ['Mobile', 'Home phone', 'Work phone', 'Personal email', 'Work email', 'Other'];
 // Contact-point fields, each rendered through its ASSIGNED control-library control:
@@ -162,7 +167,6 @@ export default function ProfilePage() {
     } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not save.'); } finally { setSaving(false); }
   };
 
-  const groups = useMemo(() => Array.from(new Set(FIELDS.map((f) => f.group))), []);
   const initial = (values.displayName || me?.user.email || 'A').slice(0, 1).toUpperCase();
   // The user's selected language drives translation of labels / help text / validation.
   const uiLocale = localeForLanguage(values.preferredLanguage);
@@ -189,11 +193,11 @@ export default function ProfilePage() {
                 <LibraryField field={PHOTO_FIELD} country={region} locale={uiLocale} value={photo} onChange={setPhoto} />
               </div>
             </div>
-            {groups.map((g) => (
-              <div key={g} style={{ marginBottom: 8 }}>
-                <h3 style={{ margin: '0 0 12px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>{g}</h3>
+            {CATEGORY_ORDER.filter((cat) => FIELDS.some((f) => (f.field.category ?? 'primary') === cat)).map((cat) => (
+              <div key={cat} style={{ marginBottom: 8 }}>
+                <h3 style={{ margin: '0 0 12px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>{CATEGORY_LABEL[cat]}</h3>
                 <div className="anv-field-grid">
-                  {FIELDS.filter((f) => f.group === g).map(({ field }) => (
+                  {FIELDS.filter((f) => (f.field.category ?? 'primary') === cat).map(({ field }) => (
                     <div key={field.key}>
                       <LibraryField field={field} country={region} locale={uiLocale} value={values[field.key] ?? ''} onChange={(v) => set(field.key, v)} />
                     </div>

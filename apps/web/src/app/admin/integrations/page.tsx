@@ -94,6 +94,9 @@ export default function ConfigPage() {
     background: f === fabric ? 'var(--accent)' : 'var(--glass)', color: f === fabric ? '#fff' : 'var(--text-secondary)',
   });
   const inputStyle: React.CSSProperties = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--glass-border)', background: '#fff', color: '#1f2937', fontSize: 13 };
+  // Explicit button styles (the admin pages don't load the anv-btn theme classes).
+  const btnP: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, padding: '8px 14px', borderRadius: 9, border: 'none', cursor: 'pointer', background: 'var(--accent)', color: '#fff' };
+  const btnS: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, padding: '7px 12px', borderRadius: 9, cursor: 'pointer', border: '1px solid var(--glass-border)', background: 'var(--glass)', color: 'var(--text-secondary)' };
 
   return (
     <main>
@@ -115,7 +118,7 @@ export default function ConfigPage() {
               <button key={f} type="button" style={fabricBtn(f)} onClick={() => { setFabric(f); resetWizard(); }}>{FABRIC_LABEL[f] ?? f}</button>
             ))}
             <span style={{ flex: 1 }} />
-            {!wizardOpen && <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={() => setWizardOpen(true)}>+ Add data source</button>}
+            {!wizardOpen && <button type="button" style={btnP} onClick={() => setWizardOpen(true)}>+ Add data source</button>}
           </div>
 
           {error && <div className="admin-card" style={{ padding: 16, color: '#F97066', marginBottom: 14 }}>{error}</div>}
@@ -130,7 +133,7 @@ export default function ConfigPage() {
                 <span>→</span>
                 <span style={{ fontWeight: step === 3 ? 700 : 400, color: step === 3 ? 'var(--text-primary)' : undefined }}>3 · Review</span>
                 <span style={{ flex: 1 }} />
-                <button type="button" className="anv-btn" onClick={resetWizard}>Cancel</button>
+                <button type="button" style={btnS} onClick={resetWizard}>Cancel</button>
               </div>
 
               {step === 1 && (
@@ -166,8 +169,8 @@ export default function ConfigPage() {
                     </label>
                   ))}
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" className="anv-btn" onClick={() => setStep(1)}>Back</button>
-                    <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={() => setStep(3)}>Review</button>
+                    <button type="button" style={btnS} onClick={() => setStep(1)}>Back</button>
+                    <button type="button" style={btnP} onClick={() => setStep(3)}>Review</button>
                   </div>
                 </div>
               )}
@@ -181,8 +184,8 @@ export default function ConfigPage() {
                     ))}
                   </ul>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" className="anv-btn" onClick={() => setStep(2)}>Back</button>
-                    <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} disabled={busy} onClick={finishWizard}>{busy ? 'Saving…' : 'Add data source'}</button>
+                    <button type="button" style={btnS} onClick={() => setStep(2)}>Back</button>
+                    <button type="button" style={btnP} disabled={busy} onClick={finishWizard}>{busy ? 'Saving…' : 'Add data source'}</button>
                   </div>
                 </div>
               )}
@@ -203,8 +206,8 @@ export default function ConfigPage() {
                     <code style={{ fontSize: 11.5 }}>{src.kind}</code>
                     <span style={{ fontSize: 11.5, fontWeight: 700, color: src.status === 'active' ? '#067647' : '#B42318' }}>{src.status}</span>
                     <span style={{ flex: 1 }} />
-                    <button type="button" className="anv-btn" onClick={() => toggleStatus(src)}>{src.status === 'active' ? 'Disable' : 'Enable'}</button>
-                    <button type="button" className="anv-btn" onClick={() => remove(src)}>Remove</button>
+                    <button type="button" style={btnS} onClick={() => toggleStatus(src)}>{src.status === 'active' ? 'Disable' : 'Enable'}</button>
+                    <button type="button" style={btnS} onClick={() => remove(src)}>Remove</button>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     {(src.type?.fields ?? src.config.map((c) => ({ key: c.key, label: c.key, secret: c.secret, type: 'text' as const, placeholder: '' }))).map((f) => {
@@ -219,7 +222,7 @@ export default function ConfigPage() {
                           <input style={{ ...inputStyle, flex: '1 1 240px', minWidth: 200 }} type={f.secret ? 'password' : (f.type === 'number' ? 'number' : 'text')} autoComplete="off"
                             placeholder={entry?.set ? '•••••• (enter new value to replace)' : (f.placeholder ?? 'Enter value')}
                             value={drafts[dk] ?? ''} onChange={(e) => setDrafts((d) => ({ ...d, [dk]: e.target.value }))} />
-                          <button type="button" className="anv-btn" disabled={busy} onClick={() => saveField(src, f.key)}>Save</button>
+                          <button type="button" style={btnS} disabled={busy} onClick={() => saveField(src, f.key)}>Save</button>
                         </div>
                       );
                     })}

@@ -58,8 +58,10 @@ export function recordFieldContract(field: RecordField, country: RegionCode, val
     dataType: dataTypeFor(field.type), controlType,
     nullable: true, isPrimaryKey: false, isForeignKey: false,
     validationPatternId: regex.id,
-    classification: { securityLevel: 'personal', scope: 'family', category: 'primary', retention: 'lifetime', temporal: 'current' },
-    isRequired: false, isReadOnly: false, criticality: 'medium',
+    classification: { securityLevel: 'personal', scope: 'family', category: field.category ?? 'primary', retention: 'lifetime', temporal: 'current' },
+    // Required defaults from the importance axis (primary ⇒ required); the field's explicit
+    // `required` overrides (admin can force-require or relax any field).
+    isRequired: field.required ?? (field.category === 'primary'), isReadOnly: false, criticality: 'medium',
     search: { quickSearchable: false, advancedSearchable: true, quickView: false },
   };
   const validationPatterns: ValidationPattern[] = [

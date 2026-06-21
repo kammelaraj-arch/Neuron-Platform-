@@ -14,6 +14,12 @@ export interface RecordField {
   // control-library controls; text/date/textarea/select to their controls.
   type?: 'text' | 'date' | 'textarea' | 'select' | 'phone' | 'email' | 'image' | 'address';
   options?: string[];
+  /** Importance axis — drives grouped display (primary first, then secondary, then additional).
+   *  Stored at the field level; defaults to 'primary'. */
+  category?: 'primary' | 'secondary' | 'additional';
+  /** Whether a value is required. Defaults from category (primary ⇒ required); set explicitly
+   *  to override (the fabric admin can force-require or relax any field). */
+  required?: boolean;
   /** Help/info text shown on hover of the field's info icon. Stored at the field level. */
   info?: string;
   /** Localized help text per locale (translated by preferred language). Falls back to `info`. */
