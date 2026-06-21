@@ -98,6 +98,41 @@ export const dataSources = pgTable('data_sources', {
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
 
+// Per-fabric AUTHORED ENTITY MODEL — the fabric admin defines entities and their fields here
+// (Common defaults + per-country overrides). A field references a validation pattern by id and
+// carries all its options (control type, category/importance, required, classification, info,
+// control options). The app renders from these authored definitions.
+export const catalogEntities = pgTable('catalog_entities', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  name: varchar('name', { length: 64 }).notNull(),
+  label: text('label').notNull(),
+  description: text('description'),
+  sequence: bigint('sequence', { mode: 'number' }).notNull().default(0),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+export const catalogFields = pgTable('catalog_fields', {
+  id: varchar('id', { length: 160 }).primaryKey(),
+  entityId: varchar('entity_id', { length: 64 }).notNull(),
+  name: varchar('name', { length: 64 }).notNull(),
+  label: text('label').notNull(),
+  dataType: varchar('data_type', { length: 24 }).notNull().default('string'),
+  controlType: varchar('control_type', { length: 32 }).notNull().default('text'),
+  validationPatternId: varchar('validation_pattern_id', { length: 64 }),
+  category: varchar('category', { length: 16 }).notNull().default('primary'),
+  required: boolean('required').notNull().default(false),
+  readOnly: boolean('read_only').notNull().default(false),
+  securityLevel: varchar('security_level', { length: 24 }).notNull().default('personal'),
+  info: text('info'),
+  options: jsonb('options').notNull().default([]),
+  controlOptions: jsonb('control_options').notNull().default({}),
+  sequence: bigint('sequence', { mode: 'number' }).notNull().default(0),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
 // Per-fabric VALIDATION PATTERNS (regex catalogue). Common holds the shared defaults; a
 // country cell inherits them and may override/add its own. Each entity field references one
 // by id (validationPatternId). Authored by the fabric admin; carries a localizable message.

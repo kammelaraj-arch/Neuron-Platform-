@@ -128,4 +128,66 @@ export class AdminSettingsController {
     await this.settings.deletePattern(this.fabric(fabricQ), id);
     return { ok: true };
   }
+
+  // --- Authored entity model (entities + fields) per fabric ---
+  @Get('entities')
+  async listEntities(@CurrentUser() p: Principal, @Query('fabric') fabricQ?: string) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    return { fabric, entities: await this.settings.listEntities(fabric) };
+  }
+
+  @Put('entities/:id')
+  async setEntity(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Param('id') id: string, @Body() body: { name?: string; label?: string; description?: string; status?: string }) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    if (!/^[a-z0-9_]+$/i.test(id)) throw new BadRequestException('Entity id must be alphanumeric/underscore');
+    await this.settings.setEntity(fabric, { id, name: (body.name ?? id).trim(), label: (body.label ?? id).trim(), description: body.description, status: body.status }, p.userId);
+    return { ok: true };
+  }
+
+  @Delete('entities/:id')
+  async deleteEntity(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Param('id') id: string) {
+    await this.assertAdmin(p);
+    await this.settings.deleteEntity(this.fabric(fabricQ), id);
+    return { ok: true };
+  }
+
+  @Get('entities/:id/fields')
+  async listFields(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Param('id') id: string) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    return { fabric, entityId: id, fields: await this.settings.listFields(fabric, id) };
+  }
+
+  @Put('entities/:id/fields/:fieldId')
+  async setField(
+    @CurrentUser() p: Principal,
+    @Query('fabric') fabricQ: string | undefined,
+    @Param('id') entityId: string,
+    @Param('fieldId') fieldId: string,
+    @Body() body: { name?: string; label?: string; dataType?: string; controlType?: string; validationPatternId?: string; category?: string; required?: boolean; readOnly?: boolean; securityLevel?: string; info?: string; options?: string[]; controlOptions?: Record<string, unknown>; sequence?: number },
+  ) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    if (!body?.name || !/^[a-zA-Z0-9_]+$/.test(body.name)) throw new BadRequestException('Field name must be alphanumeric/underscore');
+    const id = `${entityId}__${body.name}`;
+    void fieldId;
+    await this.settings.setField(fabric, {
+      id, entityId, name: body.name, label: (body.label ?? body.name).trim(),
+      dataType: body.dataType ?? 'string', controlType: body.controlType ?? 'text',
+      ...(body.validationPatternId ? { validationPatternId: body.validationPatternId } : {}),
+      category: body.category ?? 'primary', required: body.required ?? (body.category === 'primary'),
+      readOnly: body.readOnly ?? false, securityLevel: body.securityLevel ?? 'personal',
+      info: body.info ?? '', options: body.options ?? [], controlOptions: body.controlOptions ?? {}, sequence: body.sequence ?? 0,
+    }, p.userId);
+    return { ok: true, id };
+  }
+
+  @Delete('entities/:id/fields/:fieldId')
+  async deleteField(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Param('fieldId') fieldId: string) {
+    await this.assertAdmin(p);
+    await this.settings.deleteField(this.fabric(fabricQ), fieldId);
+    return { ok: true };
+  }
 }

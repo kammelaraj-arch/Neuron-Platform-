@@ -188,6 +188,22 @@ CREATE TABLE IF NOT EXISTS settings (
   status varchar(24) NOT NULL DEFAULT 'active', updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
 );
 CREATE INDEX IF NOT EXISTS settings_source_idx ON settings (source_id);
+CREATE TABLE IF NOT EXISTS catalog_entities (
+  id varchar(64) PRIMARY KEY, name varchar(64) NOT NULL, label text NOT NULL, description text,
+  sequence bigint NOT NULL DEFAULT 0, status varchar(24) NOT NULL DEFAULT 'active',
+  updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
+);
+CREATE TABLE IF NOT EXISTS catalog_fields (
+  id varchar(160) PRIMARY KEY, entity_id varchar(64) NOT NULL, name varchar(64) NOT NULL, label text NOT NULL,
+  data_type varchar(24) NOT NULL DEFAULT 'string', control_type varchar(32) NOT NULL DEFAULT 'text',
+  validation_pattern_id varchar(64), category varchar(16) NOT NULL DEFAULT 'primary',
+  required boolean NOT NULL DEFAULT false, read_only boolean NOT NULL DEFAULT false,
+  security_level varchar(24) NOT NULL DEFAULT 'personal', info text,
+  options jsonb NOT NULL DEFAULT '[]', control_options jsonb NOT NULL DEFAULT '{}',
+  sequence bigint NOT NULL DEFAULT 0, status varchar(24) NOT NULL DEFAULT 'active',
+  updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS catalog_fields_entity_idx ON catalog_fields (entity_id);
 CREATE TABLE IF NOT EXISTS validation_patterns (
   id varchar(64) PRIMARY KEY, name text NOT NULL, pattern text NOT NULL, example text,
   message text NOT NULL, message_i18n jsonb NOT NULL DEFAULT '{}',

@@ -121,4 +121,55 @@ export class SettingsService {
   async deletePattern(fabric: Fabric, id: string): Promise<void> {
     await this.db(fabric).delete(s.validationPatterns).where(eq(s.validationPatterns.id, id));
   }
+
+  // --- Authored entity model (entities + fields) per fabric ---
+  async listEntities(fabric: Fabric) {
+    const rows = await this.db(fabric).select().from(s.catalogEntities);
+    return rows
+      .map((r) => ({ id: r.id, name: r.name, label: r.label, description: r.description ?? '', status: r.status, sequence: r.sequence, updatedAt: r.updatedAt }))
+      .sort((a, b) => a.sequence - b.sequence || a.label.localeCompare(b.label));
+  }
+  async setEntity(fabric: Fabric, e: { id: string; name: string; label: string; description?: string; status?: string }, by: string): Promise<void> {
+    const now = Date.now();
+    const existing = (await this.db(fabric).select().from(s.catalogEntities).where(eq(s.catalogEntities.id, e.id)))[0];
+    const v = { name: e.name, label: e.label, description: e.description ?? '', status: e.status ?? 'active', updatedBy: by, updatedAt: now };
+    if (existing) await this.db(fabric).update(s.catalogEntities).set(v).where(eq(s.catalogEntities.id, e.id));
+    else await this.db(fabric).insert(s.catalogEntities).values({ id: e.id, sequence: 0, ...v });
+  }
+  async deleteEntity(fabric: Fabric, id: string): Promise<void> {
+    await this.db(fabric).delete(s.catalogFields).where(eq(s.catalogFields.entityId, id));
+    await this.db(fabric).delete(s.catalogEntities).where(eq(s.catalogEntities.id, id));
+  }
+
+  async listFields(fabric: Fabric, entityId: string) {
+    const rows = await this.db(fabric).select().from(s.catalogFields).where(eq(s.catalogFields.entityId, entityId));
+    return rows
+      .map((r) => ({
+        id: r.id, entityId: r.entityId, name: r.name, label: r.label, dataType: r.dataType, controlType: r.controlType,
+        validationPatternId: r.validationPatternId ?? '', category: r.category, required: r.required, readOnly: r.readOnly,
+        securityLevel: r.securityLevel, info: r.info ?? '', options: (r.options as string[]) ?? [],
+        controlOptions: (r.controlOptions as Record<string, unknown>) ?? {}, sequence: r.sequence, status: r.status, updatedAt: r.updatedAt,
+      }))
+      .sort((a, b) => a.sequence - b.sequence || a.label.localeCompare(b.label));
+  }
+  async setField(fabric: Fabric, f: {
+    id: string; entityId: string; name: string; label: string; dataType: string; controlType: string;
+    validationPatternId?: string; category?: string; required?: boolean; readOnly?: boolean; securityLevel?: string;
+    info?: string; options?: string[]; controlOptions?: Record<string, unknown>; sequence?: number;
+  }, by: string): Promise<void> {
+    const now = Date.now();
+    const existing = (await this.db(fabric).select().from(s.catalogFields).where(eq(s.catalogFields.id, f.id)))[0];
+    const v = {
+      entityId: f.entityId, name: f.name, label: f.label, dataType: f.dataType, controlType: f.controlType,
+      validationPatternId: f.validationPatternId ?? null, category: f.category ?? 'primary', required: f.required ?? false,
+      readOnly: f.readOnly ?? false, securityLevel: f.securityLevel ?? 'personal', info: f.info ?? '',
+      options: f.options ?? [], controlOptions: f.controlOptions ?? {}, sequence: f.sequence ?? 0,
+      status: 'active', updatedBy: by, updatedAt: now,
+    };
+    if (existing) await this.db(fabric).update(s.catalogFields).set(v).where(eq(s.catalogFields.id, f.id));
+    else await this.db(fabric).insert(s.catalogFields).values({ id: f.id, ...v });
+  }
+  async deleteField(fabric: Fabric, id: string): Promise<void> {
+    await this.db(fabric).delete(s.catalogFields).where(eq(s.catalogFields.id, id));
+  }
 }

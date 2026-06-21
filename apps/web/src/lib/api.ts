@@ -168,6 +168,16 @@ export interface DataSourceItem { id: string; kind: string; name: string; status
 export interface DataSourcesResponse { fabric: string; sources: DataSourceItem[] }
 export interface ValidationPatternItem { id: string; name: string; pattern: string; example: string; message: string; status: string; updatedAt: number }
 export interface PatternsResponse { fabric: string; patterns: ValidationPatternItem[] }
+export interface EntityItem { id: string; name: string; label: string; description: string; status: string; sequence: number; updatedAt: number }
+export interface AuthoredField {
+  id: string; entityId: string; name: string; label: string; dataType: string; controlType: string;
+  validationPatternId: string; category: string; required: boolean; readOnly: boolean; securityLevel: string;
+  info: string; options: string[]; controlOptions: Record<string, unknown>; sequence: number; status: string; updatedAt: number;
+}
+export interface FieldInput {
+  name: string; label: string; dataType: string; controlType: string; validationPatternId?: string;
+  category?: string; required?: boolean; readOnly?: boolean; securityLevel?: string; info?: string; options?: string[];
+}
 
 export const api = {
   profile: {
@@ -199,6 +209,17 @@ export const api = {
       call<{ ok: true }>(`/admin/patterns/${id}?fabric=${fabric}`, { method: 'PUT', body: JSON.stringify(body) }),
     deletePattern: (fabric: string, id: string) =>
       call<{ ok: true }>(`/admin/patterns/${id}?fabric=${fabric}`, { method: 'DELETE' }),
+    entities: (fabric: string) => call<{ fabric: string; entities: EntityItem[] }>(`/admin/entities?fabric=${fabric}`),
+    setEntity: (fabric: string, id: string, body: { name: string; label: string; description?: string }) =>
+      call<{ ok: true }>(`/admin/entities/${id}?fabric=${fabric}`, { method: 'PUT', body: JSON.stringify(body) }),
+    deleteEntity: (fabric: string, id: string) =>
+      call<{ ok: true }>(`/admin/entities/${id}?fabric=${fabric}`, { method: 'DELETE' }),
+    fields: (fabric: string, entityId: string) =>
+      call<{ fields: AuthoredField[] }>(`/admin/entities/${entityId}/fields?fabric=${fabric}`),
+    setField: (fabric: string, entityId: string, body: FieldInput) =>
+      call<{ ok: true; id: string }>(`/admin/entities/${entityId}/fields/${body.name}?fabric=${fabric}`, { method: 'PUT', body: JSON.stringify(body) }),
+    deleteField: (fabric: string, entityId: string, fieldId: string) =>
+      call<{ ok: true }>(`/admin/entities/${entityId}/fields/${fieldId}?fabric=${fabric}`, { method: 'DELETE' }),
   },
   address: {
     lookup: (q: string) => call<AddressLookup>(`/address/lookup?q=${encodeURIComponent(q)}`),
