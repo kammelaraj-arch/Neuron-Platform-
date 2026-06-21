@@ -137,7 +137,30 @@ export interface AddressCandidate {
 }
 export interface AddressLookup { provider: string; configured: boolean; candidates: AddressCandidate[] }
 
+export interface PersonRecord {
+  id: string;
+  displayName: string | null;
+  legalFirstName: string | null;
+  surname: string | null;
+  maritalName: string | null;
+  attributes: Record<string, unknown>;
+}
+export interface ProfileMe {
+  user: { id: string; email: string; displayName: string | null; region: RegionCode };
+  person: PersonRecord | null;
+  circleId: string | null;
+}
+export interface PersonPatch {
+  displayName?: string; legalFirstName?: string; surname?: string; maritalName?: string;
+  attributes?: Record<string, unknown>;
+}
+
 export const api = {
+  profile: {
+    me: () => call<ProfileMe>('/me'),
+    update: (personId: string, patch: PersonPatch) =>
+      call<{ ok: true }>(`/persons/${personId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  },
   address: {
     lookup: (q: string) => call<AddressLookup>(`/address/lookup?q=${encodeURIComponent(q)}`),
   },
