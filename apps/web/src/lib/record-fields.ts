@@ -12,8 +12,10 @@ export interface RecordField {
   // The control-library control TYPE assigned to this field (the "attached control id").
   // The renderer uses ONLY this — no inference. phone/email/image map to dedicated
   // control-library controls; text/date/textarea/select to their controls.
-  type?: 'text' | 'date' | 'textarea' | 'select' | 'phone' | 'email' | 'image';
+  type?: 'text' | 'date' | 'textarea' | 'select' | 'phone' | 'email' | 'image' | 'address';
   options?: string[];
+  /** Per-field configuration for the assigned control (e.g. date `{ calendar: true }`). */
+  controlOptions?: Record<string, unknown>;
   /** Spans both columns in the form grid (long values). */
   wide?: boolean;
 }

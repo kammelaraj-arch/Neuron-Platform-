@@ -39,7 +39,7 @@ const checkbox: ControlRenderer = ({ contract, value, onChange }) => <CheckboxCo
 const radio: ControlRenderer = ({ contract, value, onChange }) => <RadioGroupControl contract={contract} {...ctl(value, onChange)} />;
 const file: ControlRenderer = ({ contract }) => <FileUploadControl contract={contract} />;
 const image: ControlRenderer = ({ contract, value, onChange }) => <ImageUploadControl contract={contract} {...ctl(value, onChange)} />;
-const address: ControlRenderer = ({ contract }) => <AddressControl contract={contract} />;
+const address: ControlRenderer = ({ contract, value, onChange }) => <AddressControl contract={contract} {...ctl(value, onChange)} />;
 const typeahead: ControlRenderer = ({ contract }) => <TypeaheadControl contract={contract} />;
 const multiline: ControlRenderer = ({ contract, value, onChange }) => <MultiLineTextControl contract={contract} {...ctl(value, onChange)} />;
 const richText: ControlRenderer = ({ contract }) => <RichTextControl contract={contract} />;

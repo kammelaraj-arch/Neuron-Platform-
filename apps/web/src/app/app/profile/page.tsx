@@ -9,19 +9,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Icon } from '@anvaya/ui-web';
+import type { AudienceScope } from '@anvaya/contracts';
 import { LibraryField } from '@/components/family/LibraryField';
 import type { RecordField } from '@/lib/record-fields';
 import { api, apiEnabled, ApiError, type ProfileMe } from '@/lib/api';
 import { useOnboarding } from '@/context/onboarding';
 import { AlsoKnownAs } from '@/components/family/AlsoKnownAs';
+import { AUDIENCE_LABEL, AUDIENCE_OPTIONS, audienceFromLabel } from '@/lib/audiences';
 
 // Core identity, rendered via the control library. Names map to columns; the rest to attributes.
+// The date of birth uses the agreed 3-dropdown date control WITH a clickable calendar
+// (configured per field via controlOptions — the field's attached control configuration).
 const FIELDS: { group: string; field: RecordField; attr?: boolean }[] = [
   { group: 'About you', field: { key: 'displayName', label: 'Display name' } },
   { group: 'About you', field: { key: 'legalFirstName', label: 'Legal first name(s)' } },
   { group: 'About you', field: { key: 'surname', label: 'Surname' } },
   { group: 'About you', field: { key: 'maritalName', label: 'Marital / former name' } },
-  { group: 'About you', field: { key: 'dob', label: 'Date of birth', type: 'date' }, attr: true },
+  { group: 'About you', field: { key: 'dob', label: 'Date of birth', type: 'date', controlOptions: { calendar: true } }, attr: true },
   { group: 'About you', field: { key: 'gender', label: 'Gender', type: 'select', options: ['Female', 'Male', 'Other', 'Prefer not to say'] }, attr: true },
   { group: 'About you', field: { key: 'preferredLanguage', label: 'Preferred language', type: 'select', options: ['English', 'Hindi', 'Bengali', 'Telugu', 'Tamil', 'Gujarati', 'Punjabi', 'Urdu'] }, attr: true },
 ];
@@ -35,7 +39,14 @@ const CONTACT_EMAIL_FIELD: RecordField = { key: 'contactEmail', label: 'Email', 
 // The profile photo is the control library's image-upload control (downscales + stores a
 // compact data URL via its own logic — no bespoke file handling on the page).
 const PHOTO_FIELD: RecordField = { key: 'photo', label: 'Profile photo', type: 'image' };
+// Permanent + residential (current) addresses — the search-and-select address control.
+const PERMANENT_ADDR_FIELD: RecordField = { key: 'permanentAddress', label: 'Permanent address', type: 'address', wide: true };
+const RESIDENTIAL_ADDR_FIELD: RecordField = { key: 'residentialAddress', label: 'Residential (current) address', type: 'address', wide: true };
+// A different profile photo shown to a specific audience.
+const PHOTO_AUDIENCE_FIELD: RecordField = { key: 'photoAudience', label: 'Shown to', type: 'select', options: AUDIENCE_OPTIONS };
+const AUDIENCE_PHOTO_FIELD: RecordField = { key: 'audiencePhoto', label: 'Photo', type: 'image' };
 interface ContactPoint { id: string; kind: string; value: string }
+interface AudiencePhoto { id: string; audienceScope: AudienceScope; url: string }
 const cid = () => Math.random().toString(36).slice(2, 9);
 
 export default function ProfilePage() {
@@ -44,6 +55,9 @@ export default function ProfilePage() {
   const [values, setValues] = useState<Record<string, string>>({});
   const [photo, setPhoto] = useState('');
   const [contacts, setContacts] = useState<ContactPoint[]>([]);
+  const [permanentAddr, setPermanentAddr] = useState('');
+  const [residentialAddr, setResidentialAddr] = useState('');
+  const [photos, setPhotos] = useState<AudiencePhoto[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
@@ -62,6 +76,9 @@ export default function ProfilePage() {
       });
       setPhoto(String(a.photo ?? ''));
       setContacts(Array.isArray(a.contacts) ? (a.contacts as ContactPoint[]) : []);
+      setPermanentAddr(String(a.permanentAddress ?? ''));
+      setResidentialAddr(String(a.residentialAddress ?? ''));
+      setPhotos(Array.isArray(a.photos) ? (a.photos as AudiencePhoto[]) : []);
     } catch { /* not signed in */ } finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -70,6 +87,9 @@ export default function ProfilePage() {
   const addContact = (kind: string) => setContacts((c) => [...c, { id: cid(), kind, value: '' }]);
   const setContact = (id: string, patch: Partial<ContactPoint>) => setContacts((c) => c.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const removeContact = (id: string) => setContacts((c) => c.filter((x) => x.id !== id));
+  const addPhoto = () => setPhotos((p) => [...p, { id: cid(), audienceScope: 'family', url: '' }]);
+  const setPhotoRow = (id: string, patch: Partial<AudiencePhoto>) => setPhotos((p) => p.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const removePhotoRow = (id: string) => setPhotos((p) => p.filter((x) => x.id !== id));
 
   // Import contacts from the phone (Web Contact Picker API — Android Chrome etc.).
   const phonePicker = typeof navigator !== 'undefined' && 'contacts' in navigator;
@@ -92,7 +112,12 @@ export default function ProfilePage() {
     try {
       await api.profile.update(me.person.id, {
         displayName: values.displayName, legalFirstName: values.legalFirstName, surname: values.surname, maritalName: values.maritalName,
-        attributes: { dob: values.dob, gender: values.gender, preferredLanguage: values.preferredLanguage, photo, contacts: contacts.filter((c) => c.value.trim()) },
+        attributes: {
+          dob: values.dob, gender: values.gender, preferredLanguage: values.preferredLanguage, photo,
+          contacts: contacts.filter((c) => c.value.trim()),
+          permanentAddress: permanentAddr, residentialAddress: residentialAddr,
+          photos: photos.filter((p) => p.url),
+        },
       });
       setMsg('Saved.');
     } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not save.'); } finally { setSaving(false); }
@@ -143,8 +168,8 @@ export default function ProfilePage() {
               <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: '#1F2A3D', flex: 1 }}>Contact points</h3>
               <button type="button" className="anv-btn" onClick={() => addContact('Mobile')}><Icon name="add" size={14} /> Phone</button>
               <button type="button" className="anv-btn" onClick={() => addContact('Personal email')}><Icon name="add" size={14} /> Email</button>
-              {phonePicker && <button type="button" className="anv-btn" onClick={importFromPhone}>Import from phone</button>}
-              <Link href="/app/connections" className="anv-btn">Connect email contacts</Link>
+              {phonePicker && <button type="button" className="anv-btn" onClick={importFromPhone}><Icon name="phone" size={14} /> Import from phone</button>}
+              <Link href="/app/connections" className="anv-btn"><Icon name="mail" size={14} /> Import from email account</Link>
             </div>
             {contacts.length === 0 ? (
               <p style={{ fontSize: 12.5, color: '#8A94A6', margin: 0 }}>No contact points yet — add a phone or email, or import from your phone.</p>
@@ -159,6 +184,42 @@ export default function ProfilePage() {
                       <LibraryField field={c.kind.toLowerCase().includes('email') ? CONTACT_EMAIL_FIELD : CONTACT_PHONE_FIELD} country={region} value={c.value} onChange={(v) => setContact(c.id, { value: v })} />
                     </div>
                     <button type="button" className="anv-btn" onClick={() => removeContact(c.id)} aria-label="Remove"><Icon name="close" size={13} /></button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Addresses — permanent + residential (current), via the search-and-select control */}
+          <section className="anv-card" style={{ padding: 20 }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Addresses</h3>
+            <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#667085' }}>Your permanent address and where you currently live (if different). Search and select — the address is verified and stored as one record.</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <LibraryField field={PERMANENT_ADDR_FIELD} country={region} value={permanentAddr} onChange={setPermanentAddr} />
+              <LibraryField field={RESIDENTIAL_ADDR_FIELD} country={region} value={residentialAddr} onChange={setResidentialAddr} />
+            </div>
+          </section>
+
+          {/* Per-audience photos — a different photo for specific people */}
+          <section className="anv-card" style={{ padding: 20 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
+              <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: '#1F2A3D', flex: 1 }}>Photos — who sees which</h3>
+              <button type="button" className="anv-btn" onClick={addPhoto}><Icon name="add" size={14} /> Add a photo</button>
+            </div>
+            <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#667085' }}>Optional. Show a different photo to a particular audience (e.g. a formal photo for work, a casual one for close friends). Everyone else sees your main profile photo above.</p>
+            {photos.length === 0 ? (
+              <p style={{ fontSize: 12.5, color: '#8A94A6', margin: 0 }}>No audience-specific photos — everyone sees your main photo.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {photos.map((p) => (
+                  <div key={p.id} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap', borderTop: '1px solid var(--fam-line)', paddingTop: 14 }}>
+                    <div style={{ width: 220 }}>
+                      <LibraryField field={PHOTO_AUDIENCE_FIELD} country={region} value={AUDIENCE_LABEL[p.audienceScope]} onChange={(v) => setPhotoRow(p.id, { audienceScope: audienceFromLabel(v) })} />
+                    </div>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <LibraryField field={AUDIENCE_PHOTO_FIELD} country={region} value={p.url} onChange={(v) => setPhotoRow(p.id, { url: v })} />
+                    </div>
+                    <button type="button" className="anv-btn" onClick={() => removePhotoRow(p.id)} aria-label="Remove"><Icon name="close" size={13} /></button>
                   </div>
                 ))}
               </div>

@@ -24,6 +24,7 @@ const controlFor = (t: RecordField['type']): ControlType =>
   : t === 'phone' ? 'phone'
   : t === 'email' ? 'email'
   : t === 'image' ? 'imageUpload'
+  : t === 'address' ? 'address'
   : 'text';
 
 const dataTypeFor = (t: RecordField['type']): FieldDataType =>
@@ -55,6 +56,7 @@ export function recordFieldContract(field: RecordField, country: RegionCode, val
     permissions: { canView: true, canEdit: true, canShare: false, canExport: false, requiresStepUp: false, requiredRevealMethod: 'none' },
     value, displayValue: value,
     ...(field.options ? { options: field.options.map((o) => ({ value: o, label: o })) } : {}),
+    ...(field.controlOptions ? { controlOptions: field.controlOptions } : {}),
     provenance: { setBy: 'user', setAt: now, verificationState: 'unverified', assuranceLevel: 0 },
     jurisdiction,
     localeContext: { locale: LOCALE[country] ?? 'en-GB', direction: 'ltr' },

@@ -192,20 +192,41 @@ const formatAddr = (a: AddressValue): string =>
 const mintAddrId = (a: AddressValue): string =>
   `addr_${(a.postcode || a.city || 'new').replace(/\s+/g, '').toLowerCase()}_${Math.random().toString(36).slice(2, 7)}`;
 
-export function AddressControl({ contract }: ControlBodyProps) {
+// Parse a controlled value: a full structured address is stored as JSON; a bare string is
+// treated as the address key only.
+function parseAddrValue(v: unknown): AddressValue | null {
+  if (v == null || v === '') return null;
+  if (typeof v === 'string') {
+    if (v.startsWith('{')) {
+      try {
+        const o = JSON.parse(v) as Partial<AddressValue>;
+        return { ...EMPTY_ADDR, ...o, id: o.id ?? '' };
+      } catch { /* fall through to key */ }
+    }
+    return { ...EMPTY_ADDR, id: v };
+  }
+  return null;
+}
+
+export function AddressControl({ contract, value, onChange }: ControlBodyProps) {
   const disabled = contract.readOnly;
+  const controlled = onChange !== undefined;
   const postcodeLabel = POSTAL_LABEL[contract.jurisdiction.code] ?? 'Postal code';
   // Manual-entry fallback is centrally governed per jurisdiction (true: IN; false: UK/US).
   const allowManual = contract.addressConfig?.allowManualEntry ?? true;
-  // Seed from the contract: the key is contract.value, the text is contract.displayValue.
-  const seedKey = contract.value == null ? '' : String(contract.value);
+  // Seed: controlled value (JSON/key) wins; else the contract key.
+  const seeded = parseAddrValue(controlled ? value : contract.value);
+  const seedKey = seeded?.id ?? (contract.value == null ? '' : String(contract.value));
   const [mode, setMode] = useState<'search' | 'manual' | 'selected'>(seedKey ? 'selected' : 'search');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<AddressValue[] | null>(null);
-  const [addr, setAddr] = useState<AddressValue>(EMPTY_ADDR);
+  const [addr, setAddr] = useState<AddressValue>(seeded ?? EMPTY_ADDR);
+  // Controlled fields persist the FULL structured address (JSON) so a saved profile keeps
+  // the readable lines, not just an opaque key.
+  const emit = (a: AddressValue) => { if (controlled) onChange(JSON.stringify(a)); };
 
   const runSearch = () => setResults(query.trim() ? DEMO_RESULTS : []);
-  const select = (a: AddressValue) => { setAddr(a); setResults(null); setMode('selected'); };
+  const select = (a: AddressValue) => { setAddr(a); setResults(null); setMode('selected'); emit(a); };
   // Open the selected address on a map in a new tab — reliable everywhere (no geolocation
   // permission needed). Uses the structured address, falling back to the display value.
   function showOnMap() {
@@ -215,7 +236,10 @@ export function AddressControl({ contract }: ControlBodyProps) {
     window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
   }
   const set = (k: keyof AddressValue) => (e: React.ChangeEvent<HTMLInputElement>) => setAddr((a) => ({ ...a, [k]: e.target.value }));
-  const saveManual = () => { setAddr((a) => ({ ...a, id: a.id || mintAddrId(a), verified: false })); setMode('selected'); };
+  const saveManual = () => {
+    const next: AddressValue = { ...addr, id: addr.id || mintAddrId(addr), verified: false };
+    setAddr(next); setMode('selected'); emit(next);
+  };
 
   // hidden input carries the KEY (unique address id) for form submission / field updates.
   const keyInput = (

@@ -6,7 +6,7 @@
 // and fall back to uncontrolled `defaultValue` otherwise (the read-only gallery).
 // Everything reads from the ControlContract — nothing hard-coded per field.
 
-import { useId } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ControlContract } from '@anvaya/contracts';
 import { colors } from '@anvaya/design-tokens';
 import { Icon } from '../primitives/Icon';
@@ -83,22 +83,107 @@ export function EmailControl({ contract, value, onChange }: ControlBodyProps) {
   );
 }
 
-// --- Date: a single, modern native date input (sleek, locale-rendered by the browser).
+// --- Date: the agreed THREE-DROPDOWN date control — day · month (full name) · year.
+// Storage is ALWAYS a canonical, unambiguous ISO date (YYYY-MM-DD) regardless of country,
+// so saving/editing is identical everywhere; only the read-only DISPLAY is formatted to the
+// field's country. The month dropdown shows full month names (January…December) so the date
+// is never ambiguous. Controlled when onChange is supplied; otherwise uncontrolled.
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function isoParts(v: string): { y: string; m: string; d: string } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  return match ? { y: match[1] ?? '', m: match[2] ?? '', d: match[3] ?? '' } : { y: '', m: '', d: '' };
+}
+function daysInMonth(y: string, m: string): number {
+  const yy = Number(y) || 2000;
+  const mm = Number(m) || 1;
+  return new Date(yy, mm, 0).getDate(); // day 0 of next month = last day of this month
+}
+// Country-formatted display (US: MM/DD/YYYY; UK/IN/others: DD/MM/YYYY). Storage stays ISO.
+function formatByCountry(iso: string, code: string): string {
+  const { y, m, d } = isoParts(iso);
+  if (!y || !m || !d) return iso || '—';
+  return code === 'US' ? `${m}/${d}/${y}` : `${d}/${m}/${y}`;
+}
+
 export function DateFieldControl({ contract, value, onChange }: ControlBodyProps) {
   const controlled = onChange !== undefined;
+  const seed = str(controlled ? (value ?? contract.value) : contract.value);
+  const [internal, setInternal] = useState(seed);
+  const iso = controlled ? str(value ?? contract.value) : internal;
+  const { y, m, d } = isoParts(iso);
+  // Per-field option: also offer a clickable calendar picker (configurable in the fabric).
+  const showCalendar = contract.controlOptions?.['calendar'] === true;
+  const pickerRef = useRef<HTMLInputElement>(null);
+
+  // Read-only → a country-formatted display (never an empty native control).
+  if (contract.readOnly) {
+    return <span style={{ color: colors.neutral900 }}>{iso ? formatByCountry(iso, contract.jurisdiction.code) : '—'}</span>;
+  }
+
+  // Year range: a generous window that covers dates of birth and future expiry dates.
+  const thisYear = new Date().getFullYear();
+  const years: string[] = [];
+  for (let yr = thisYear + 20; yr >= 1900; yr -= 1) years.push(String(yr));
+  const maxDay = daysInMonth(y, m);
+  const days: string[] = [];
+  for (let dd = 1; dd <= maxDay; dd += 1) days.push(String(dd).padStart(2, '0'));
+
+  const emit = (ny: string, nm: string, nd: string) => {
+    // Clamp the day to the chosen month/year (e.g. 31 → 30, or Feb 29/28).
+    let day = nd;
+    if (ny && nm && day) {
+      const max = daysInMonth(ny, nm);
+      if (Number(day) > max) day = String(max).padStart(2, '0');
+    }
+    const next = ny && nm && day ? `${ny}-${nm}-${day}` : '';
+    if (controlled) onChange(next); else setInternal(next);
+  };
+
+  const sel: React.CSSProperties = { appearance: 'auto' };
   return (
-    <div style={{ position: 'relative', width: '100%' }}>
-      <input
-        type="date"
-        aria-label={contract.label}
-        disabled={contract.readOnly}
-        className="anv-input"
-        style={{ paddingLeft: 38 }}
-        {...(controlled ? { value: str(value ?? contract.value), onChange: (e) => onChange(e.target.value) } : { defaultValue: str(contract.value) })}
-      />
-      <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}>
-        <Icon name="calendar" size={17} color={colors.neutral500} title="Date" />
-      </span>
+    <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+      <select aria-label={`${contract.label} — day`} className="anv-select" style={{ ...sel, flex: '0 0 88px' }} value={d} onChange={(e) => emit(y, m, e.target.value)}>
+        <option value="">Day</option>
+        {days.map((dd) => <option key={dd} value={dd}>{Number(dd)}</option>)}
+      </select>
+      <select aria-label={`${contract.label} — month`} className="anv-select" style={{ ...sel, flex: 1 }} value={m} onChange={(e) => emit(y, e.target.value, d)}>
+        <option value="">Month</option>
+        {MONTH_NAMES.map((name, i) => <option key={name} value={String(i + 1).padStart(2, '0')}>{name}</option>)}
+      </select>
+      <select aria-label={`${contract.label} — year`} className="anv-select" style={{ ...sel, flex: '0 0 100px' }} value={y} onChange={(e) => emit(e.target.value, m, d)}>
+        <option value="">Year</option>
+        {years.map((yr) => <option key={yr} value={yr}>{yr}</option>)}
+      </select>
+      {showCalendar ? (
+        <>
+          <button
+            type="button"
+            className="anv-btn"
+            aria-label={`${contract.label} — open calendar`}
+            title="Pick from calendar"
+            style={{ padding: 9, flex: '0 0 auto' }}
+            onClick={() => {
+              const el = pickerRef.current;
+              if (!el) return;
+              const withPicker = el as HTMLInputElement & { showPicker?: () => void };
+              if (typeof withPicker.showPicker === 'function') withPicker.showPicker();
+              else el.focus();
+            }}
+          >
+            <Icon name="calendar" size={17} color={colors.neutral600} />
+          </button>
+          <input
+            ref={pickerRef}
+            type="date"
+            aria-hidden
+            tabIndex={-1}
+            value={iso}
+            onChange={(e) => { const p = isoParts(e.target.value); emit(p.y, p.m, p.d); }}
+            style={{ width: 0, height: 0, padding: 0, margin: 0, border: 0, opacity: 0, pointerEvents: 'none' }}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

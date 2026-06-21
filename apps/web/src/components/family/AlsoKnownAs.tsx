@@ -8,17 +8,15 @@
 import { useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
 import type { NameKind, AudienceScope } from '@anvaya/contracts';
-import { NameKind as Kinds, AudienceScope as Audiences } from '@anvaya/contracts';
+import { NameKind as Kinds } from '@anvaya/contracts';
 import { resolveNameFor } from '@anvaya/domain';
 import { useOnboarding } from '@/context/onboarding';
 import { LibraryField } from '@/components/family/LibraryField';
 import type { RecordField } from '@/lib/record-fields';
+import { AUDIENCE_LABEL, AUDIENCE_OPTIONS, audienceFromLabel } from '@/lib/audiences';
 
 const KIND_LABEL: Record<NameKind, string> = {
   legal: 'Legal', preferred: 'Preferred', professional: 'Professional', nickname: 'Nickname', maiden: 'Maiden', alias: 'Alias', religious: 'Religious',
-};
-const AUDIENCE_LABEL: Record<AudienceScope, string> = {
-  everyone: 'Everyone', family: 'Family', friends: 'Friends', work: 'Work', official: 'Banks & government', circle: 'A specific circle',
 };
 const KIND_COLOR: Record<NameKind, string> = {
   legal: '#B25E00', preferred: '#0A6CE0', professional: '#1B7A3D', nickname: '#5B3FBF', maiden: '#5B6472', alias: '#5B6472', religious: '#5B6472',
@@ -30,11 +28,9 @@ const PREVIEW_AUDIENCES: AudienceScope[] = ['family', 'friends', 'work', 'offici
 // labels; we map the selected label back to the enum key on change.
 const NAME_FIELD: RecordField = { key: 'name', label: 'Name', type: 'text' };
 const KIND_OPTIONS = Object.values(Kinds).map((k) => KIND_LABEL[k]);
-const AUDIENCE_OPTIONS = Object.values(Audiences).filter((a) => a !== 'circle').map((a) => AUDIENCE_LABEL[a]);
 const KIND_FIELD: RecordField = { key: 'nameKind', label: 'Type', type: 'select', options: KIND_OPTIONS };
 const AUDIENCE_FIELD: RecordField = { key: 'nameAudience', label: 'Used by', type: 'select', options: AUDIENCE_OPTIONS };
 const kindFromLabel = (l: string): NameKind => (Object.values(Kinds).find((k) => KIND_LABEL[k] === l) ?? 'nickname');
-const audienceFromLabel = (l: string): AudienceScope => (Object.values(Audiences).find((a) => AUDIENCE_LABEL[a] === l) ?? 'family');
 
 export function AlsoKnownAs() {
   const { region, names, addName, removeName } = useOnboarding();

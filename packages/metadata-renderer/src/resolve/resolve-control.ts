@@ -37,6 +37,8 @@ export interface ResolveControlInput {
   lookup?: ControlContract['lookup'];
   /** Upload config override (multiple/folder/camera/accept). Defaults derive by control type. */
   upload?: ControlContract['upload'];
+  /** Per-field control options (e.g. date `calendar`) — the field's attached control config. */
+  controlOptions?: Record<string, unknown>;
   maskingState?: MaskingState; // server-decided; defaults from canView
   verificationState?: VerificationState;
   assuranceLevel?: number;
@@ -195,6 +197,8 @@ export function resolveControl(
     ...(controlType === 'address' ? { addressConfig: { allowManualEntry: addressManualEntryAllowed(jurisdiction.code) } } : {}),
     // Typeahead/FK-lookup config (matched rows + display style) passes through from the server.
     ...(input.lookup ? { lookup: input.lookup } : {}),
+    // Per-field control options (the field's attached control configuration).
+    ...(input.controlOptions ? { controlOptions: input.controlOptions } : {}),
     // Upload capabilities by control type (dangerous types are always blocked centrally).
     ...(controlType === 'imageUpload' ? { upload: { multiple: true, camera: true, accept: 'image/*', ...input.upload } } : {}),
     ...(controlType === 'fileUpload' ? { upload: { multiple: true, folder: true, ...input.upload } } : {}),

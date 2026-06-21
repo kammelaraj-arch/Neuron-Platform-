@@ -33,11 +33,19 @@ export type NameKind = (typeof NameKind)[keyof typeof NameKind];
 /** Who this name is used by — drives which name a viewer sees. */
 export const AudienceScope = {
   everyone: 'everyone', // public / default
-  family: 'family', // within the family circle
+  family: 'family', // immediate family circle
+  extended_family: 'extended_family', // aunts/uncles/cousins/grandparents
+  household: 'household', // people living together
+  close_friends: 'close_friends', // inner circle of friends
   friends: 'friends', // friends circle
-  work: 'work', // professional/colleagues
+  family_friends: 'family_friends', // friends of the family
+  neighbours: 'neighbours', // neighbours
+  work: 'work', // colleagues / employer
+  professional: 'professional', // wider professional network
+  community: 'community', // community / social groups
+  care_circle: 'care_circle', // carers, medical, support
   official: 'official', // banks, government, legal
-  circle: 'circle', // a specific circle (see circleId)
+  circle: 'circle', // a specific named circle (see circleId)
 } as const;
 export type AudienceScope = (typeof AudienceScope)[keyof typeof AudienceScope];
 

@@ -135,6 +135,16 @@ export interface ControlContract {
     accept?: string;
   };
 
+  /**
+   * Per-field configuration for the assigned control — the "control options" attached to
+   * THIS field in the fabric. A generic bag so each control can be configured per field
+   * without changing the contract shape. Known keys today:
+   *  - date: `calendar` (boolean) → also offer a clickable calendar picker alongside the
+   *    day/month/year dropdowns; `displayFormat` ('country' | 'iso') → read-only display.
+   * Absent when the field uses the control's defaults.
+   */
+  controlOptions?: Record<string, unknown>;
+
   // Hooks — provided by the host app, called by the control library
   onAudit: (event: AuditEvent) => void;
   onRevealRequest: (request: RevealRequest) => Promise<RevealOutcome>;

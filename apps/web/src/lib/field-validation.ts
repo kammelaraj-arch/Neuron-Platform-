@@ -60,6 +60,7 @@ export function fieldRegex(rf: RecordField): FieldRegex {
   if (rf.type === 'email') return { id: 'vp_email', ...NAMED.email };
   if (rf.type === 'phone') return { id: 'vp_phone', ...NAMED.phone };
   if (rf.type === 'image') return { id: 'vp_text', ...NAMED.text };
+  if (rf.type === 'address') return { id: 'vp_textarea', ...NAMED.textarea };
   if (rf.type === 'select' && rf.options?.length) {
     return { id: `vp_enum_${rf.key}`, pattern: `^(${rf.options.map(esc).join('|')})$`, title: 'One of the listed options' };
   }
