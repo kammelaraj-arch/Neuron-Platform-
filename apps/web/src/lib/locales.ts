@@ -41,8 +41,21 @@ export const LOCALES: LocaleOption[] = [
   { code: 'sd', label: 'Sindhi · سنڌي', dir: 'rtl' },
   { code: 'ta', label: 'Tamil · தமிழ்', dir: 'ltr' },
   { code: 'te', label: 'Telugu · తెలుగు', dir: 'ltr' },
+  { code: 'ur', label: 'Urdu · اردو', dir: 'rtl' },
 ];
 
 export function localeByCode(code: string): LocaleOption {
   return LOCALES.find((l) => l.code === code) ?? LOCALES[0]!;
+}
+
+// Map a user's preferred-language NAME (as shown in the profile dropdown) to a locale code,
+// so labels / help text / validation messages translate by the selected language — the same
+// for every country fabric. Falls back to English.
+const LANGUAGE_TO_LOCALE: Record<string, string> = {
+  English: 'en-GB', Hindi: 'hi', Bengali: 'bn', Telugu: 'te', Tamil: 'ta',
+  Gujarati: 'gu', Punjabi: 'pa', Urdu: 'ur', Marathi: 'mr', Kannada: 'kn',
+  Malayalam: 'ml', Odia: 'or', Assamese: 'as', Nepali: 'ne',
+};
+export function localeForLanguage(name: string | undefined, fallback = 'en-GB'): string {
+  return (name && LANGUAGE_TO_LOCALE[name]) || fallback;
 }

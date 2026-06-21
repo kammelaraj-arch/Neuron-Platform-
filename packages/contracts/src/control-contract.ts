@@ -45,6 +45,9 @@ export interface FieldFormatting {
 export interface ControlContract {
   fieldName: string;
   label: string; // resolved for localeContext.locale (from field metadata)
+  /** Help / info text for the field, resolved for the locale (from CatalogField.infoText).
+   *  Shown on hover of the info icon. Absent when the field has no help text. */
+  helpText?: string;
   controlType: ControlType;
 
   /**

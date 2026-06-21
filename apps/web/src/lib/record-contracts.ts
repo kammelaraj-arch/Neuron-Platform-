@@ -40,15 +40,21 @@ const controlFor = (t: RecordField['type']): ControlType =>
 const dataTypeFor = (t: RecordField['type']): FieldDataType =>
   t === 'date' ? 'date' : t === 'textarea' ? 'text' : 'string';
 
+const RTL = new Set(['ur', 'ks', 'sd']);
+
 /** Project one Information-Library field into a render-ready ControlContract — including its
- *  mandatory validation regex, so the capture form validates exactly as the catalog declares. */
-export function recordFieldContract(field: RecordField, country: RegionCode, value: string): ControlContract {
+ *  mandatory validation regex, so the capture form validates exactly as the catalog declares.
+ *  `locale` (optional) overrides the country default so labels/help/validation translate by the
+ *  user's selected language. */
+export function recordFieldContract(field: RecordField, country: RegionCode, value: string, locale?: string): ControlContract {
   const now = Date.now();
   const controlType = controlFor(field.type);
   const regex = fieldRegex(field);
   const catalogField: CatalogField = {
     id: `f_${field.key}`, isActive: true, status: 'active', createdAt: now, updatedAt: now,
     entityId: 'e_record', name: field.key, displayName: field.label,
+    ...(field.info ? { infoText: field.info } : {}),
+    ...(field.infoI18n ? { infoTextI18n: field.infoI18n } : {}),
     dataType: dataTypeFor(field.type), controlType,
     nullable: true, isPrimaryKey: false, isForeignKey: false,
     validationPatternId: regex.id,
@@ -69,7 +75,7 @@ export function recordFieldContract(field: RecordField, country: RegionCode, val
     ...(field.controlOptions ? { controlOptions: field.controlOptions } : {}),
     provenance: { setBy: 'user', setAt: now, verificationState: 'unverified', assuranceLevel: 0 },
     jurisdiction,
-    localeContext: { locale: LOCALE[country] ?? 'en-GB', direction: 'ltr' },
+    localeContext: { locale: locale ?? LOCALE[country] ?? 'en-GB', direction: locale && RTL.has(locale) ? 'rtl' : 'ltr' },
     // Field/control-level audit + observability: reveal/edit/view events flow here.
     onAudit: (event) => emitClientAudit(event),
     onRevealRequest: async () => ({ status: 'denied', reason: 'not-required' }),

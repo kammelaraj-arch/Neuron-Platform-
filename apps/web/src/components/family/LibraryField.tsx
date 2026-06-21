@@ -16,12 +16,14 @@ import type { RecordField } from '@/lib/record-fields';
 // One shared registry of control-library controls for the whole app surface.
 const registry = createDefaultRegistry();
 
-export function LibraryField({ field, country, value, onChange, circleId = 'profile' }: {
+export function LibraryField({ field, country, value, onChange, circleId = 'profile', locale }: {
   field: RecordField; country: RegionCode; value: string; onChange: (v: string) => void; circleId?: string;
+  /** Locale override so labels/help/validation translate by the user's selected language. */
+  locale?: string;
 }) {
   // Contract carries the metadata (label, the assigned control id, validation, format,
   // classification); the live value flows via props.
-  const contract = useMemo(() => recordFieldContract(field, country, value), [field, country, value]);
+  const contract = useMemo(() => recordFieldContract(field, country, value, locale), [field, country, value, locale]);
   // When a value is already set the field shows READ-ONLY with an edit (✎) icon — click it to
   // change just that field. Empty fields open directly editable. (Restores the per-field edit
   // affordance.) Validation errors render inline beneath the control.

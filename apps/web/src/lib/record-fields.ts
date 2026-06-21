@@ -14,6 +14,10 @@ export interface RecordField {
   // control-library controls; text/date/textarea/select to their controls.
   type?: 'text' | 'date' | 'textarea' | 'select' | 'phone' | 'email' | 'image' | 'address';
   options?: string[];
+  /** Help/info text shown on hover of the field's info icon. Stored at the field level. */
+  info?: string;
+  /** Localized help text per locale (translated by preferred language). Falls back to `info`. */
+  infoI18n?: Record<string, string>;
   /** Per-field configuration for the assigned control (e.g. date `{ calendar: true }`). */
   controlOptions?: Record<string, unknown>;
   /** Spans both columns in the form grid (long values). */

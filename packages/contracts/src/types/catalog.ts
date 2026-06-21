@@ -172,6 +172,11 @@ export interface CatalogField extends CatalogRecordBase {
   displayName: string; // base label (English / fallback)
   /** Localized labels per locale (multi-language). Falls back to displayName. */
   displayNameI18n?: LocalizedText;
+  /** Help / info text for the field (shown on hover of the info icon). Stored at the fabric
+   *  field level. Base (English / fallback). */
+  infoText?: string;
+  /** Localized help text per locale (multi-language). Falls back to infoText. */
+  infoTextI18n?: LocalizedText;
   /**
    * Semantic field kind (e.g. 'postal_code', 'phone', 'national_id'). When set, the
    * renderer resolves the country-correct label/regex/format from the central

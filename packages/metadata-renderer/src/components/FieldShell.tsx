@@ -55,9 +55,17 @@ export function FieldShell({ contract, children, whoCanSee, auditHref, editing, 
           verified icon + (i) provenance popover pushed to the right. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
         <Icon name={tierIcon[tier]} size={17} color={t.fg} title={`${t.label} — sensitivity tier (see Glossary)`} />
-        <label style={{ fontSize: 14, fontWeight: 600, color: '#1F2A3D', letterSpacing: '-0.01em' }}>
+        <label
+          style={{ fontSize: 14, fontWeight: 600, color: '#1F2A3D', letterSpacing: '-0.01em', ...(contract.helpText ? { cursor: 'help' } : {}) }}
+          {...(contract.helpText ? { title: contract.helpText } : {})}
+        >
           {contract.label}
         </label>
+        {contract.helpText ? (
+          <span title={contract.helpText} aria-label={contract.helpText} style={{ display: 'inline-flex', cursor: 'help' }}>
+            <Icon name="info" size={14} color="#98A2B3" />
+          </span>
+        ) : null}
         {required ? (
           <span style={{ color: '#B11F1F', fontSize: 15, fontWeight: 700, lineHeight: 1 }} title="Required">*</span>
         ) : null}

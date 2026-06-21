@@ -15,18 +15,19 @@ import { api, apiEnabled, ApiError, type ProfileMe } from '@/lib/api';
 import { useOnboarding } from '@/context/onboarding';
 import { AlsoKnownAs } from '@/components/family/AlsoKnownAs';
 import { AUDIENCE_LABEL, AUDIENCE_OPTIONS, audienceFromLabel } from '@/lib/audiences';
+import { localeForLanguage } from '@/lib/locales';
 
 // Core identity, rendered via the control library. Names map to columns; the rest to attributes.
 // The date of birth uses the agreed 3-dropdown date control WITH a clickable calendar
 // (configured per field via controlOptions — the field's attached control configuration).
 const FIELDS: { group: string; field: RecordField; attr?: boolean }[] = [
-  { group: 'About you', field: { key: 'displayName', label: 'Display name' } },
-  { group: 'About you', field: { key: 'legalFirstName', label: 'Legal first name(s)' } },
-  { group: 'About you', field: { key: 'surname', label: 'Surname' } },
-  { group: 'About you', field: { key: 'maritalName', label: 'Marital / former name' } },
-  { group: 'About you', field: { key: 'dob', label: 'Date of birth', type: 'date', controlOptions: { calendar: true } }, attr: true },
-  { group: 'About you', field: { key: 'gender', label: 'Gender', type: 'select', options: ['Female', 'Male', 'Other', 'Prefer not to say'] }, attr: true },
-  { group: 'About you', field: { key: 'preferredLanguage', label: 'Preferred language', type: 'select', options: ['English', 'Hindi', 'Bengali', 'Telugu', 'Tamil', 'Gujarati', 'Punjabi', 'Urdu'] }, attr: true },
+  { group: 'About you', field: { key: 'displayName', label: 'Display name', info: 'The name shown to your family across Anvaya. You can add other names (work, legal, nicknames) below in “Also known as”.' } },
+  { group: 'About you', field: { key: 'legalFirstName', label: 'Legal first name(s)', info: 'Your given name(s) exactly as on official documents (passport, ID).' } },
+  { group: 'About you', field: { key: 'surname', label: 'Surname', info: 'Your family name / last name as on official documents.' } },
+  { group: 'About you', field: { key: 'maritalName', label: 'Marital / former name', info: 'A previous or married name, if different from your legal name. Kept as history.' } },
+  { group: 'About you', field: { key: 'dob', label: 'Date of birth', type: 'date', controlOptions: { calendar: true }, info: 'Pick day, month and year, or use the calendar. Stored in one standard format; shown in your country’s format.' }, attr: true },
+  { group: 'About you', field: { key: 'gender', label: 'Gender', type: 'select', options: ['Female', 'Male', 'Other', 'Prefer not to say'], info: 'Optional. Used only where a record requires it; never shared without your consent.' }, attr: true },
+  { group: 'About you', field: { key: 'preferredLanguage', label: 'Preferred language', type: 'select', options: ['English', 'Hindi', 'Bengali', 'Telugu', 'Tamil', 'Gujarati', 'Punjabi', 'Urdu'], info: 'The language Anvaya uses for you — labels and field help text are shown in this language where available.' }, attr: true },
 ];
 
 const CONTACT_KINDS = ['Mobile', 'Home phone', 'Work phone', 'Personal email', 'Work email', 'Other'];
@@ -163,6 +164,8 @@ export default function ProfilePage() {
 
   const groups = useMemo(() => Array.from(new Set(FIELDS.map((f) => f.group))), []);
   const initial = (values.displayName || me?.user.email || 'A').slice(0, 1).toUpperCase();
+  // The user's selected language drives translation of labels / help text / validation.
+  const uiLocale = localeForLanguage(values.preferredLanguage);
 
   return (
     <div>
@@ -183,7 +186,7 @@ export default function ProfilePage() {
                 {photo ? <img src={photo} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 30, fontWeight: 800, color: '#6366F1' }}>{initial}</span>}
               </div>
               <div style={{ flex: 1, minWidth: 220 }}>
-                <LibraryField field={PHOTO_FIELD} country={region} value={photo} onChange={setPhoto} />
+                <LibraryField field={PHOTO_FIELD} country={region} locale={uiLocale} value={photo} onChange={setPhoto} />
               </div>
             </div>
             {groups.map((g) => (
@@ -192,7 +195,7 @@ export default function ProfilePage() {
                 <div className="anv-field-grid">
                   {FIELDS.filter((f) => f.group === g).map(({ field }) => (
                     <div key={field.key}>
-                      <LibraryField field={field} country={region} value={values[field.key] ?? ''} onChange={(v) => set(field.key, v)} />
+                      <LibraryField field={field} country={region} locale={uiLocale} value={values[field.key] ?? ''} onChange={(v) => set(field.key, v)} />
                     </div>
                   ))}
                 </div>
@@ -216,10 +219,10 @@ export default function ProfilePage() {
                 {contacts.map((c) => (
                   <div key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <div style={{ width: 170 }}>
-                      <LibraryField field={CONTACT_KIND_FIELD} country={region} value={c.kind} onChange={(v) => setContact(c.id, { kind: v })} />
+                      <LibraryField field={CONTACT_KIND_FIELD} country={region} locale={uiLocale} value={c.kind} onChange={(v) => setContact(c.id, { kind: v })} />
                     </div>
                     <div style={{ flex: 1 }}>
-                      <LibraryField field={c.kind.toLowerCase().includes('email') ? CONTACT_EMAIL_FIELD : CONTACT_PHONE_FIELD} country={region} value={c.value} onChange={(v) => setContact(c.id, { value: v })} />
+                      <LibraryField field={c.kind.toLowerCase().includes('email') ? CONTACT_EMAIL_FIELD : CONTACT_PHONE_FIELD} country={region} locale={uiLocale} value={c.value} onChange={(v) => setContact(c.id, { value: v })} />
                     </div>
                     <button type="button" className="anv-btn" onClick={() => removeContact(c.id)} aria-label="Remove"><Icon name="close" size={13} /></button>
                   </div>
@@ -233,8 +236,8 @@ export default function ProfilePage() {
             <h3 style={{ margin: '0 0 4px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Addresses</h3>
             <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#667085' }}>Your permanent address and where you currently live (if different). Search and select — the address is verified and stored as one record.</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <LibraryField field={PERMANENT_ADDR_FIELD} country={region} value={permanentAddr} onChange={setPermanentAddr} />
-              <LibraryField field={RESIDENTIAL_ADDR_FIELD} country={region} value={residentialAddr} onChange={setResidentialAddr} />
+              <LibraryField field={PERMANENT_ADDR_FIELD} country={region} locale={uiLocale} value={permanentAddr} onChange={setPermanentAddr} />
+              <LibraryField field={RESIDENTIAL_ADDR_FIELD} country={region} locale={uiLocale} value={residentialAddr} onChange={setResidentialAddr} />
             </div>
           </section>
 
@@ -252,10 +255,10 @@ export default function ProfilePage() {
                 {photos.map((p) => (
                   <div key={p.id} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap', borderTop: '1px solid var(--fam-line)', paddingTop: 14 }}>
                     <div style={{ width: 220 }}>
-                      <LibraryField field={PHOTO_AUDIENCE_FIELD} country={region} value={AUDIENCE_LABEL[p.audienceScope]} onChange={(v) => setPhotoRow(p.id, { audienceScope: audienceFromLabel(v) })} />
+                      <LibraryField field={PHOTO_AUDIENCE_FIELD} country={region} locale={uiLocale} value={AUDIENCE_LABEL[p.audienceScope]} onChange={(v) => setPhotoRow(p.id, { audienceScope: audienceFromLabel(v) })} />
                     </div>
                     <div style={{ flex: 1, minWidth: 220 }}>
-                      <LibraryField field={AUDIENCE_PHOTO_FIELD} country={region} value={p.url} onChange={(v) => setPhotoRow(p.id, { url: v })} />
+                      <LibraryField field={AUDIENCE_PHOTO_FIELD} country={region} locale={uiLocale} value={p.url} onChange={(v) => setPhotoRow(p.id, { url: v })} />
                     </div>
                     <button type="button" className="anv-btn" onClick={() => removePhotoRow(p.id)} aria-label="Remove"><Icon name="close" size={13} /></button>
                   </div>

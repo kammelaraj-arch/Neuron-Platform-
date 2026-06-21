@@ -3,7 +3,7 @@
 // File / image upload and address (search + manual override + GPS) controls.
 // Sleek, iOS-grade styling via the shared `anv-*` classes (ThemeProvider injects them).
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ControlContract, AddressSearchResult } from '@anvaya/contracts';
 import { isBlockedFile, blockedReason } from '@anvaya/contracts';
 import { colors } from '@anvaya/design-tokens';
@@ -110,12 +110,21 @@ export function FileUploadControl({ contract }: ControlBodyProps) {
 export function ImageUploadControl({ contract, value, onChange }: ControlBodyProps) {
   const cfg = contract.upload ?? { camera: true, accept: 'image/*' };
   const controlled = onChange !== undefined;
-  // Controlled: single avatar value (a data URL) flows via onChange and previews from the
-  // value. Uncontrolled: blob previews of the picked files (the read-only gallery).
   const controlledSrc = controlled ? str(value ?? contract.value) : '';
   const [urls, setUrls] = useState<string[]>([]);
   const [blocked, setBlocked] = useState<string[]>([]);
+  const [cam, setCam] = useState(false);
+  const [camError, setCamError] = useState('');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const disabled = contract.readOnly;
+
+  const stopCam = () => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  };
+  useEffect(() => () => stopCam(), []); // stop the camera on unmount
+
   const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const r = screen(e.target.files);
     setBlocked(r.blocked);
@@ -127,7 +136,50 @@ export function ImageUploadControl({ contract, value, onChange }: ControlBodyPro
     setUrls(r.ok.map((f) => URL.createObjectURL(f)));
   };
 
+  // Open the device camera (live) — desktop & mobile — via getUserMedia. The `capture`
+  // file-input only opens the camera on mobile; this opens it everywhere.
+  const openCamera = async () => {
+    setCamError('');
+    const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    if (!md?.getUserMedia) { setCamError('Camera not available on this device/browser.'); return; }
+    try {
+      const stream = await md.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      streamRef.current = stream;
+      setCam(true);
+      // attach after the <video> mounts
+      setTimeout(() => { if (videoRef.current) { videoRef.current.srcObject = stream; void videoRef.current.play(); } }, 0);
+    } catch {
+      setCamError('Could not access the camera (permission denied?).');
+    }
+  };
+  const capture = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    const max = 256;
+    const scale = Math.min(1, max / Math.max(v.videoWidth || max, v.videoHeight || max));
+    const c = document.createElement('canvas');
+    c.width = Math.round((v.videoWidth || max) * scale);
+    c.height = Math.round((v.videoHeight || max) * scale);
+    c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height);
+    const dataUrl = c.toDataURL('image/jpeg', 0.82);
+    stopCam(); setCam(false);
+    if (controlled) onChange(dataUrl); else setUrls((u) => [...u, dataUrl]);
+  };
+  const cancelCam = () => { stopCam(); setCam(false); };
+
   const previews = controlled ? (controlledSrc ? [controlledSrc] : []) : urls;
+
+  if (cam) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 360 }}>
+        <video ref={videoRef} playsInline muted style={{ width: '100%', borderRadius: 12, background: '#000', aspectRatio: '4/3', objectFit: 'cover' }} />
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={capture}><Icon name="camera" size={16} color="#fff" /> Capture</button>
+          <button type="button" className="anv-btn" onClick={cancelCam}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -148,13 +200,12 @@ export function ImageUploadControl({ contract, value, onChange }: ControlBodyPro
             aria-label={contract.label} disabled={disabled} style={{ display: 'none' }} onChange={onPick} />
         </label>
         {cfg.camera ? (
-          <label className="anv-btn" style={{ cursor: disabled ? 'default' : 'pointer' }}>
+          <button type="button" className="anv-btn" disabled={disabled} onClick={() => void openCamera()}>
             <Icon name="camera" size={16} color={colors.blue600} /> Take photo
-            <input type="file" accept="image/*" capture="environment"
-              aria-label={`${contract.label} camera`} disabled={disabled} style={{ display: 'none' }} onChange={onPick} />
-          </label>
+          </button>
         ) : null}
       </div>
+      {camError ? <span style={{ fontSize: 12.5, color: colors.red600 }}>{camError}</span> : null}
       {blocked.length ? (
         <span style={{ fontSize: 12.5, color: colors.red600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           <Icon name="block" size={13} color={colors.red600} /> {blocked[0]}

@@ -168,10 +168,13 @@ export function resolveControl(
   // Postcode/ZIP) from the rule; else the base displayName.
   const locale = input.localeContext.locale;
   const label = pickLocalized(field.displayNameI18n, locale, countryRule?.label ?? field.displayName);
+  // Help/info text resolved for the locale (translated by preferred language when provided).
+  const helpText = pickLocalized(field.infoTextI18n, locale, field.infoText ?? '');
 
   return {
     fieldName: field.name,
     label,
+    ...(helpText ? { helpText } : {}),
     controlType,
     // Stable field address — entity + field (+ record) for field-level keys/updates.
     binding: { entityId: field.entityId, fieldId: field.id, ...(input.recordId ? { recordId: input.recordId } : {}) },
