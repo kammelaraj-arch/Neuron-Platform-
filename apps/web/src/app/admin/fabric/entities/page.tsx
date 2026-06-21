@@ -1,36 +1,117 @@
 'use client';
 
-// Entity Model — a DYNAMIC, live view of the OneFabric Information-Library entity model. ONE
-// entity per type for the selected jurisdiction: documents that differ by country show their
-// EFFECTIVE fields (the shared base fields, marked "inherited", plus the country-specific
-// ones). The base→country inheritance still defines common fields once; this view merges them
-// so you see a single table per type. Built straight from infoLibrarySnapshot.
+// Entity Model — the live OneFabric model behind the Information Library, ONE entity per record
+// type per jurisdiction. Every field row is EDITABLE: the fabric admin can override the code
+// defaults (control, validation pattern, importance/category, required, read-only, sensitivity,
+// info) per fabric. Overrides are stored in that fabric's own authored catalog_fields table and
+// merged over the defaults here; "Reset" removes the override. Platform-admin only to edit.
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ThemeProvider, DataGrid } from '@anvaya/ui-web';
 import type { GridDataSource } from '@anvaya/ui-core';
 import type { CatalogEntity, CatalogField, RegionCode } from '@anvaya/contracts';
 import { fieldsForEntity } from '@anvaya/domain';
 import { infoLibrarySnapshot } from '../../../../lib/info-catalog';
 import { Pill, Chips, type Tone } from '../../../../components/cells';
+import { api, apiEnabled, ApiError, type AuthoredField, type ValidationPatternItem } from '../../../../lib/api';
 
 const SEC_TONE: Record<string, Tone> = { public: 'grey', personal: 'blue', confidential: 'amber', secret: 'red', sensitive: 'red' };
 const CRIT_TONE: Record<string, Tone> = { low: 'grey', medium: 'blue', high: 'amber', critical: 'red' };
 const REGIONS: RegionCode[] = ['IN', 'UK', 'US'];
+const CONTROL_TYPES = ['text', 'phone', 'email', 'date', 'dropdown', 'multilineText', 'imageUpload', 'address', 'checkbox', 'radioGroup', 'typeahead'];
+const CATEGORIES = ['primary', 'secondary', 'additional'];
+const SECURITY = ['public', 'personal', 'confidential', 'secret', 'sensitive'];
+
+interface Draft { name: string; label: string; dataType: string; controlType: string; validationPatternId: string; category: string; required: boolean; readOnly: boolean; isPrimaryKey: boolean; isForeignKey: boolean; isUnique: boolean; securityLevel: string; info: string }
 
 export default function EntityModelPage() {
   const [region, setRegion] = useState<RegionCode>('UK');
   const snapshot = useMemo(() => infoLibrarySnapshot(region), [region]);
-
-  // One entity per record type for the selected jurisdiction (per-country DBs ⇒ no base/country
-  // split). Country is implicit from the cell.
   const entities = snapshot.entities;
   const [selId, setSelId] = useState(entities[0]?.id ?? '');
   const selected = entities.find((e) => e.id === selId) ?? entities[0];
-  const ownFields = useMemo(() => (selected ? fieldsForEntity(snapshot, selected.id) : []), [snapshot, selected]);
+  const defaultFields = useMemo(() => (selected ? fieldsForEntity(snapshot, selected.id) : []), [snapshot, selected]);
 
-  const patternById = useMemo(() => new Map(snapshot.validationPatterns.map((v) => [v.id, v])), [snapshot]);
+  const [overrides, setOverrides] = useState<Record<string, AuthoredField>>({});
+  const [serverPatterns, setServerPatterns] = useState<ValidationPatternItem[]>([]);
+  const [canEdit, setCanEdit] = useState(false);
+  const [editing, setEditing] = useState<Draft | null>(null);
+  const [msg, setMsg] = useState('');
+
+  // Load this fabric's authored overrides + pattern catalogue (platform-admin only).
+  const loadOverrides = useCallback(async (r: RegionCode, entityId: string) => {
+    if (!apiEnabled() || !entityId) { setCanEdit(false); return; }
+    try {
+      const [f, p] = await Promise.all([api.admin.fields(r, entityId), api.admin.patterns(r)]);
+      setOverrides(Object.fromEntries(f.fields.map((x) => [x.name, x])));
+      setServerPatterns(p.patterns);
+      setCanEdit(true);
+    } catch (e) {
+      setCanEdit(false);
+      if (e instanceof ApiError && e.status !== 403 && e.status !== 401) setMsg(e.message);
+    }
+  }, []);
+  useEffect(() => { setEditing(null); void loadOverrides(region, selId); }, [region, selId, loadOverrides]);
+
+  // Regex lookup merges the code-default patterns with the fabric's authored patterns.
+  const patternById = useMemo(() => {
+    const m = new Map<string, { pattern: string; title?: string }>();
+    snapshot.validationPatterns.forEach((v) => m.set(v.id, { pattern: v.pattern, title: v.title }));
+    serverPatterns.forEach((v) => m.set(v.id, { pattern: v.pattern, title: v.name }));
+    return m;
+  }, [snapshot, serverPatterns]);
+
+  // Effective fields = code defaults with any authored override applied (by field name).
+  const fields = useMemo(() => defaultFields.map((f) => {
+    const o = overrides[f.name];
+    if (!o) return { field: f, overridden: false };
+    const merged: CatalogField = {
+      ...f,
+      controlType: (o.controlType || f.controlType) as CatalogField['controlType'],
+      validationPatternId: o.validationPatternId || f.validationPatternId,
+      isRequired: o.required,
+      isReadOnly: o.readOnly,
+      ...(o.info ? { infoText: o.info } : {}),
+      classification: { ...f.classification, securityLevel: (o.securityLevel || f.classification.securityLevel) as CatalogField['classification']['securityLevel'], category: (o.category || f.classification.category) as CatalogField['classification']['category'] },
+    };
+    return { field: merged, overridden: true };
+  }), [defaultFields, overrides]);
+
   const regexOf = (f: CatalogField) => (f.validationPatternId ? patternById.get(f.validationPatternId)?.pattern ?? '' : '');
+  const rows = fields.map((x) => x.field);
+  const isOverridden = (id: string) => fields.find((x) => x.field.id === id)?.overridden ?? false;
+
+  const openEdit = (f: CatalogField) => {
+    const o = overrides[f.name];
+    setEditing({
+      name: f.name, label: f.displayName, dataType: f.dataType,
+      controlType: o?.controlType || f.controlType || 'text',
+      validationPatternId: o?.validationPatternId || f.validationPatternId || '',
+      category: o?.category || f.classification.category, required: o?.required ?? f.isRequired,
+      readOnly: o?.readOnly ?? f.isReadOnly,
+      isPrimaryKey: o?.isPrimaryKey ?? f.isPrimaryKey, isForeignKey: o?.isForeignKey ?? f.isForeignKey, isUnique: o?.isUnique ?? false,
+      securityLevel: o?.securityLevel || f.classification.securityLevel,
+      info: o?.info || (f.infoText ?? ''),
+    });
+    setMsg('');
+  };
+  const save = async () => {
+    if (!editing || !selected) return;
+    try {
+      await api.admin.setField(region, selected.id, {
+        name: editing.name, label: editing.label, dataType: editing.dataType, controlType: editing.controlType,
+        validationPatternId: editing.validationPatternId, category: editing.category, required: editing.required,
+        readOnly: editing.readOnly, isPrimaryKey: editing.isPrimaryKey, isForeignKey: editing.isForeignKey, isUnique: editing.isUnique,
+        securityLevel: editing.securityLevel, info: editing.info,
+      });
+      setMsg(`Saved override for ${editing.name}.`); setEditing(null); await loadOverrides(region, selected.id);
+    } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not save.'); }
+  };
+  const resetToDefault = async () => {
+    if (!editing || !selected) return;
+    try { await api.admin.deleteField(region, selected.id, `${selected.id}__${editing.name}`); setMsg(`Reset ${editing.name} to default.`); setEditing(null); await loadOverrides(region, selected.id); }
+    catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not reset.'); }
+  };
 
   const yn = (b: boolean) => (b ? 'Yes' : '—');
   const columns: GridDataSource<CatalogField>['columns'] = [
@@ -41,52 +122,47 @@ export default function EntityModelPage() {
     { key: 'validation', header: 'Validation (regex)', value: (f) => regexOf(f), sortable: false },
     { key: 'required', header: 'Required', value: (f) => yn(f.isRequired) },
     { key: 'readOnly', header: 'Read-only', value: (f) => yn(f.isReadOnly) },
-    { key: 'nullable', header: 'Nullable', value: (f) => yn(f.nullable) },
+    { key: 'key', header: 'Key', value: (f) => [f.isPrimaryKey ? 'PK' : '', f.isForeignKey ? 'FK' : ''].filter(Boolean).join(' ') || '—', sortable: false },
     { key: 'securityLevel', header: 'Sensitivity', value: (f) => f.classification.securityLevel },
-    { key: 'compliance', header: 'Compliance', value: (f) => (f.compliance?.pii ? `${f.compliance.regimes.join('+')}${f.compliance.special ? ' (special)' : ''}` : '—'), sortable: false },
-    { key: 'temporal', header: 'Temporal', value: (f) => f.classification.temporal },
-    { key: 'criticality', header: 'Criticality' },
+    { key: 'category', header: 'Importance', value: (f) => f.classification.category },
+    { key: 'compliance', header: 'Compliance', value: (f) => (f.compliance?.pii ? `${f.compliance.regimes.join('+')}` : '—'), sortable: false },
     { key: 'status', header: 'Status', value: (f) => f.status },
+    { key: 'edit', header: '', value: () => '', sortable: false },
   ];
-  const src: GridDataSource<CatalogField> = useMemo(() => ({ columns, rows: ownFields }), [ownFields]);
+  const src: GridDataSource<CatalogField> = useMemo(() => ({ columns, rows }), [rows]);
 
   const entityBtn = (e: CatalogEntity): React.CSSProperties => ({
-    display: 'block', width: '100%', textAlign: 'left', cursor: 'pointer',
-    fontSize: 13, fontWeight: e.id === selId ? 700 : 500,
-    padding: '7px 11px', borderRadius: 9, marginBottom: 3,
-    border: `1px solid ${e.id === selId ? 'var(--accent)' : 'transparent'}`,
-    background: e.id === selId ? 'rgba(99,102,241,.16)' : 'transparent',
-    color: e.id === selId ? '#fff' : 'var(--text-secondary)',
+    display: 'block', width: '100%', textAlign: 'left', cursor: 'pointer', fontSize: 13, fontWeight: e.id === selId ? 700 : 500,
+    padding: '7px 11px', borderRadius: 9, marginBottom: 3, border: `1px solid ${e.id === selId ? 'var(--accent)' : 'transparent'}`,
+    background: e.id === selId ? 'rgba(99,102,241,.16)' : 'transparent', color: e.id === selId ? '#fff' : 'var(--text-secondary)',
   });
   const chip = (active: boolean): React.CSSProperties => ({
     fontSize: 12.5, fontWeight: 600, padding: '6px 12px', borderRadius: 9, cursor: 'pointer',
-    border: `1px solid ${active ? 'var(--accent)' : 'var(--glass-border)'}`,
-    background: active ? 'var(--accent)' : 'var(--glass)', color: active ? '#fff' : 'var(--text-secondary)',
+    border: `1px solid ${active ? 'var(--accent)' : 'var(--glass-border)'}`, background: active ? 'var(--accent)' : 'var(--glass)', color: active ? '#fff' : 'var(--text-secondary)',
   });
+  const inp: React.CSSProperties = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--glass-border)', background: '#fff', color: '#1f2937', fontSize: 13 };
+  const btnP: React.CSSProperties = { fontSize: 13, fontWeight: 600, padding: '8px 14px', borderRadius: 9, border: 'none', cursor: 'pointer', background: 'var(--accent)', color: '#fff' };
+  const btnS: React.CSSProperties = { fontSize: 12.5, fontWeight: 600, padding: '6px 11px', borderRadius: 8, cursor: 'pointer', border: '1px solid var(--glass-border)', background: 'var(--glass)', color: 'var(--text-secondary)' };
 
   return (
     <main>
       <h1 className="admin-h1">Entity Model</h1>
       <p className="admin-lead">
-        The live OneFabric model behind the Information Library — one <strong>entity per record
-        type</strong> for the selected jurisdiction (the country is implicit from the cell, so the
-        same id e.g. <code>e_passport</code> holds that country's fields). {entities.length} entities ·
-        {snapshot.fields.length} fields.
+        The live OneFabric model behind the Information Library — one <strong>entity per record type</strong>
+        per jurisdiction. Each field row is <strong>editable</strong>: override the defaults for this fabric
+        (control, validation pattern, importance, required, sensitivity, info). {entities.length} entities ·
+        {snapshot.fields.length} fields. {canEdit ? '' : ' (Sign in as platform admin to edit.)'}
       </p>
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 14 }}>
         <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>Jurisdiction</span>
-        {REGIONS.map((r) => (
-          <button key={r} type="button" style={chip(r === region)} onClick={() => setRegion(r)}>{r}</button>
-        ))}
+        {REGIONS.map((r) => <button key={r} type="button" style={chip(r === region)} onClick={() => setRegion(r)}>{r}</button>)}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 300px) 1fr', gap: 18, alignItems: 'start' }}>
         <div className="admin-card" style={{ padding: 12, maxHeight: '70vh', overflowY: 'auto' }}>
           {entities.map((e) => (
-            <button key={e.id} type="button" style={entityBtn(e)} onClick={() => setSelId(e.id)}>
-              {e.displayName}
-            </button>
+            <button key={e.id} type="button" style={entityBtn(e)} onClick={() => setSelId(e.id)}>{e.displayName}</button>
           ))}
         </div>
 
@@ -100,14 +176,35 @@ export default function EntityModelPage() {
               </div>
               <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, fontSize: 13, color: 'var(--text-secondary)' }}>
                 <Fact label="Data source" value="Information Library" />
-                <Fact label="Fields" value={String(ownFields.length)} />
+                <Fact label="Fields" value={String(defaultFields.length)} />
+                <Fact label="Overrides (this fabric)" value={String(Object.keys(overrides).length)} />
                 <Fact label="Status" value={`${selected.status}${selected.isActive ? ' · active' : ''}`} />
-                <Fact label="Temporal" value={selected.defaultClassification.temporal} />
-                <Fact label="Created" value={`${selected.createdBy ?? '—'} · ${new Date(selected.createdAt).toISOString().slice(0, 10)}`} />
-                <Fact label="Updated" value={`${selected.updatedBy ?? '—'} · ${new Date(selected.updatedAt).toISOString().slice(0, 10)}`} />
               </div>
-              <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <Chips items={['held by → Person (HOLDS)', 'filed in → Circle']} tone="grey" />
+            </div>
+          )}
+
+          {editing && (
+            <div className="admin-card" style={{ padding: 16 }}>
+              <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Override field — <code>{editing.name}</code> ({region})</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Label</span><input style={inp} value={editing.label} onChange={(e) => setEditing({ ...editing, label: e.target.value })} /></label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Control type</span><select style={inp} value={editing.controlType} onChange={(e) => setEditing({ ...editing, controlType: e.target.value })}>{CONTROL_TYPES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Validation pattern</span><select style={inp} value={editing.validationPatternId} onChange={(e) => setEditing({ ...editing, validationPatternId: e.target.value })}><option value="">(default)</option>{serverPatterns.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Importance</span><select style={inp} value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value, required: e.target.value === 'primary' })}>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Sensitivity</span><select style={inp} value={editing.securityLevel} onChange={(e) => setEditing({ ...editing, securityLevel: e.target.value })}>{SECURITY.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+                <div style={{ display: 'flex', gap: 16, alignItems: 'end', flexWrap: 'wrap', gridColumn: '1 / -1' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={editing.required} onChange={(e) => setEditing({ ...editing, required: e.target.checked })} /> Required</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={editing.readOnly} onChange={(e) => setEditing({ ...editing, readOnly: e.target.checked })} /> Read-only</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={editing.isPrimaryKey} onChange={(e) => setEditing({ ...editing, isPrimaryKey: e.target.checked })} /> Primary key</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={editing.isForeignKey} onChange={(e) => setEditing({ ...editing, isForeignKey: e.target.checked })} /> Foreign key</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={editing.isUnique} onChange={(e) => setEditing({ ...editing, isUnique: e.target.checked })} /> Unique</label>
+                </div>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}><span style={{ fontSize: 12, fontWeight: 600 }}>Info / help text</span><input style={inp} value={editing.info} onChange={(e) => setEditing({ ...editing, info: e.target.value })} /></label>
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                <button type="button" style={btnP} onClick={save}>Save override</button>
+                <button type="button" style={btnS} onClick={resetToDefault}>Reset to default</button>
+                <button type="button" style={btnS} onClick={() => setEditing(null)}>Cancel</button>
               </div>
             </div>
           )}
@@ -124,18 +221,20 @@ export default function EntityModelPage() {
               cellRenderers={{
                 dataType: (f) => <code style={{ fontSize: 12.5 }}>{f.dataType}</code>,
                 controlType: (f) => <code style={{ fontSize: 12.5 }}>{f.controlType ?? '—'}</code>,
-                validation: (f) => {
-                  const re = regexOf(f);
-                  return re ? <code style={{ fontSize: 11.5, color: 'var(--text-secondary)' }} title={patternById.get(f.validationPatternId ?? '')?.title ?? ''}>{re}</code> : <span style={{ color: '#98A2B3' }}>—</span>;
-                },
+                validation: (f) => { const re = regexOf(f); return re ? <code style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{re}</code> : <span style={{ color: '#98A2B3' }}>—</span>; },
                 securityLevel: (f) => <Pill label={f.classification.securityLevel} tone={SEC_TONE[f.classification.securityLevel] ?? 'grey'} />,
-                compliance: (f) => (f.compliance?.pii
-                  ? <Chips items={[...f.compliance.regimes, ...(f.compliance.special ? ['special'] : [])]} tone={f.compliance.special ? 'red' : 'amber'} />
-                  : <span style={{ color: '#98A2B3' }}>—</span>),
-                criticality: (f) => <Pill label={f.criticality} tone={CRIT_TONE[f.criticality] ?? 'grey'} />,
+                category: (f) => <Pill label={f.classification.category} tone={f.classification.category === 'primary' ? 'blue' : 'grey'} />,
+                compliance: (f) => (f.compliance?.pii ? <Chips items={[...f.compliance.regimes, ...(f.compliance.special ? ['special'] : [])]} tone={f.compliance.special ? 'red' : 'amber'} /> : <span style={{ color: '#98A2B3' }}>—</span>),
+                edit: (f) => (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {isOverridden(f.id) ? <span title="Overridden for this fabric" style={{ width: 7, height: 7, borderRadius: 999, background: '#7C5CFC', display: 'inline-block' }} /> : null}
+                    <button type="button" style={btnS} disabled={!canEdit} title={canEdit ? 'Edit / override' : 'Sign in as platform admin'} onClick={() => openEdit(f)}>Edit</button>
+                  </span>
+                ),
               }}
             />
           </ThemeProvider>
+          {msg && <div style={{ fontSize: 13, color: msg.includes('Could not') ? '#F97066' : '#067647' }}>{msg}</div>}
         </div>
       </div>
     </main>

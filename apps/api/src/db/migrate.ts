@@ -198,6 +198,8 @@ CREATE TABLE IF NOT EXISTS catalog_fields (
   data_type varchar(24) NOT NULL DEFAULT 'string', control_type varchar(32) NOT NULL DEFAULT 'text',
   validation_pattern_id varchar(64), category varchar(16) NOT NULL DEFAULT 'primary',
   required boolean NOT NULL DEFAULT false, read_only boolean NOT NULL DEFAULT false,
+  is_primary_key boolean NOT NULL DEFAULT false, is_foreign_key boolean NOT NULL DEFAULT false,
+  is_unique boolean NOT NULL DEFAULT false, fk_entity_id varchar(64),
   security_level varchar(24) NOT NULL DEFAULT 'personal', info text,
   options jsonb NOT NULL DEFAULT '[]', control_options jsonb NOT NULL DEFAULT '{}',
   sequence bigint NOT NULL DEFAULT 0, status varchar(24) NOT NULL DEFAULT 'active',

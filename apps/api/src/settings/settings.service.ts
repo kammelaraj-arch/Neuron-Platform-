@@ -147,6 +147,7 @@ export class SettingsService {
       .map((r) => ({
         id: r.id, entityId: r.entityId, name: r.name, label: r.label, dataType: r.dataType, controlType: r.controlType,
         validationPatternId: r.validationPatternId ?? '', category: r.category, required: r.required, readOnly: r.readOnly,
+        isPrimaryKey: r.isPrimaryKey, isForeignKey: r.isForeignKey, isUnique: r.isUnique, fkEntityId: r.fkEntityId ?? '',
         securityLevel: r.securityLevel, info: r.info ?? '', options: (r.options as string[]) ?? [],
         controlOptions: (r.controlOptions as Record<string, unknown>) ?? {}, sequence: r.sequence, status: r.status, updatedAt: r.updatedAt,
       }))
@@ -155,6 +156,7 @@ export class SettingsService {
   async setField(fabric: Fabric, f: {
     id: string; entityId: string; name: string; label: string; dataType: string; controlType: string;
     validationPatternId?: string; category?: string; required?: boolean; readOnly?: boolean; securityLevel?: string;
+    isPrimaryKey?: boolean; isForeignKey?: boolean; isUnique?: boolean; fkEntityId?: string;
     info?: string; options?: string[]; controlOptions?: Record<string, unknown>; sequence?: number;
   }, by: string): Promise<void> {
     const now = Date.now();
@@ -162,7 +164,9 @@ export class SettingsService {
     const v = {
       entityId: f.entityId, name: f.name, label: f.label, dataType: f.dataType, controlType: f.controlType,
       validationPatternId: f.validationPatternId ?? null, category: f.category ?? 'primary', required: f.required ?? false,
-      readOnly: f.readOnly ?? false, securityLevel: f.securityLevel ?? 'personal', info: f.info ?? '',
+      readOnly: f.readOnly ?? false, isPrimaryKey: f.isPrimaryKey ?? false, isForeignKey: f.isForeignKey ?? false,
+      isUnique: f.isUnique ?? false, fkEntityId: f.fkEntityId || null,
+      securityLevel: f.securityLevel ?? 'personal', info: f.info ?? '',
       options: f.options ?? [], controlOptions: f.controlOptions ?? {}, sequence: f.sequence ?? 0,
       status: 'active', updatedBy: by, updatedAt: now,
     };

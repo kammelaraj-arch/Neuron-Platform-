@@ -166,7 +166,7 @@ export class AdminSettingsController {
     @Query('fabric') fabricQ: string | undefined,
     @Param('id') entityId: string,
     @Param('fieldId') fieldId: string,
-    @Body() body: { name?: string; label?: string; dataType?: string; controlType?: string; validationPatternId?: string; category?: string; required?: boolean; readOnly?: boolean; securityLevel?: string; info?: string; options?: string[]; controlOptions?: Record<string, unknown>; sequence?: number },
+    @Body() body: { name?: string; label?: string; dataType?: string; controlType?: string; validationPatternId?: string; category?: string; required?: boolean; readOnly?: boolean; isPrimaryKey?: boolean; isForeignKey?: boolean; isUnique?: boolean; fkEntityId?: string; securityLevel?: string; info?: string; options?: string[]; controlOptions?: Record<string, unknown>; sequence?: number },
   ) {
     await this.assertAdmin(p);
     const fabric = this.fabric(fabricQ);
@@ -178,7 +178,9 @@ export class AdminSettingsController {
       dataType: body.dataType ?? 'string', controlType: body.controlType ?? 'text',
       ...(body.validationPatternId ? { validationPatternId: body.validationPatternId } : {}),
       category: body.category ?? 'primary', required: body.required ?? (body.category === 'primary'),
-      readOnly: body.readOnly ?? false, securityLevel: body.securityLevel ?? 'personal',
+      readOnly: body.readOnly ?? false, isPrimaryKey: body.isPrimaryKey ?? false, isForeignKey: body.isForeignKey ?? false,
+      isUnique: body.isUnique ?? false, ...(body.fkEntityId ? { fkEntityId: body.fkEntityId } : {}),
+      securityLevel: body.securityLevel ?? 'personal',
       info: body.info ?? '', options: body.options ?? [], controlOptions: body.controlOptions ?? {}, sequence: body.sequence ?? 0,
     }, p.userId);
     return { ok: true, id };
