@@ -57,9 +57,17 @@ export default function CellsHealthPage() {
         <div className="admin-card" style={{ padding: 18, color: '#F0606B' }}>{err}</div>
       ) : health ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
+          <div className="admin-card" style={{ padding: 16, borderColor: 'var(--accent)' }}>
+            <h3 style={{ margin: 0, fontSize: 15 }}>Anvaya One Fabric</h3>
+            <p style={{ margin: '4px 0 10px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              {health.role === 'gateway' ? 'gateway · federation + control plane' : health.role === 'mono' ? 'single process (mono)' : 'main fabric'}
+            </p>
+            {/* This readout is served BY the main fabric, so reaching it means it's up. */}
+            <Dot up={true} />
+          </div>
           <div className="admin-card" style={{ padding: 16 }}>
             <h3 style={{ margin: 0, fontSize: 15 }}>Common DB</h3>
-            <p style={{ margin: '4px 0 10px', fontSize: 12.5, color: 'var(--text-secondary)' }}>Anvaya One Fabric · identity + routing</p>
+            <p style={{ margin: '4px 0 10px', fontSize: 12.5, color: 'var(--text-secondary)' }}>control plane · identity + routing</p>
             <Dot up={health.common === 'up'} />
           </div>
           {health.cells.map((c) => {
