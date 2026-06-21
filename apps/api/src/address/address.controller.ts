@@ -13,24 +13,24 @@ import { lookupAddress, providerInfo, type AddressCandidate, type AddressKeys } 
 export class AddressController {
   constructor(private readonly settings: SettingsService) {}
 
-  // Provider API keys come from the admin-managed settings store (env is the bootstrap
-  // fallback inside SettingsService.resolve).
-  private async keys(): Promise<AddressKeys> {
-    const googleMapsKey = await this.settings.resolve('GOOGLE_MAPS_API_KEY');
-    const idealKey = await this.settings.resolve('IDEAL_POSTCODES_KEY');
+  // Provider API keys come from the caller's COUNTRY FABRIC configuration (a google_maps /
+  // ideal_postcodes data source added in Platform Admin). Per-fabric, never env.
+  private async keys(region: Principal['region']): Promise<AddressKeys> {
+    const googleMapsKey = await this.settings.resolveByKind(region, 'google_maps', 'api_key');
+    const idealKey = await this.settings.resolveByKind(region, 'ideal_postcodes', 'api_key');
     return { ...(googleMapsKey ? { googleMapsKey } : {}), ...(idealKey ? { idealKey } : {}) };
   }
 
   /** Which address provider this region's fabric uses, and whether it's configured. */
   @Get('provider')
   async provider(@CurrentUser() p: Principal) {
-    return { region: p.region, ...providerInfo(p.region, await this.keys()) };
+    return { region: p.region, ...providerInfo(p.region, await this.keys(p.region)) };
   }
 
   /** Search addresses for the caller's region. Empty candidates if the provider needs a key. */
   @Get('lookup')
   async lookup(@CurrentUser() p: Principal, @Query('q') q?: string): Promise<{ provider: string; configured: boolean; candidates: AddressCandidate[] }> {
-    const keys = await this.keys();
+    const keys = await this.keys(p.region);
     const info = providerInfo(p.region, keys);
     const candidates = info.configured ? await lookupAddress(p.region, q ?? '', keys) : [];
     return { ...info, candidates };

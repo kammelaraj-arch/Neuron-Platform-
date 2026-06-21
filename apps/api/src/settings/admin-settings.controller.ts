@@ -1,18 +1,19 @@
-// Platform Admin → Integrations: manage the integration API keys & OAuth secrets that the
-// fabrics use (address lookup, contacts import). Values are stored ENCRYPTED in the Common DB
-// by SettingsService; this controller NEVER returns a secret value — only whether each is set
-// and its source. Restricted to the PLATFORM ADMIN (the first registered user) so an ordinary
-// family member can't read or change platform secrets.
+// Platform Admin → Configuration management. Per-fabric DATA SOURCES + their typed connection
+// configuration (DB connection strings, API base URLs/keys, OAuth apps, storage, …). Nothing
+// is read from env: every value is entered here and stored ENCRYPTED in the fabric's own DB.
+// Secret values are NEVER returned to the client. Restricted to the PLATFORM ADMIN (the first
+// registered user). Served by the gateway, which can reach every fabric's database.
 
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Put, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { asc } from 'drizzle-orm';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import type { Principal } from '../auth/auth.service';
-import { SettingsService, isKnownSetting } from './settings.service';
+import { SettingsService, FABRICS, isFabric, type Fabric } from './settings.service';
+import { CONNECTION_TYPES, connectionType, isConnectionKind } from './connection-types';
 import * as s from '../db/schema';
 
-@Controller('admin/settings')
+@Controller('admin')
 @UseGuards(AuthGuard)
 export class AdminSettingsController {
   constructor(private readonly settings: SettingsService, private readonly router: RegionRouter) {}
@@ -22,28 +23,76 @@ export class AdminSettingsController {
     const first = (await this.router.common().select().from(s.users).orderBy(asc(s.users.createdAt)).limit(1))[0];
     if (!first || first.id !== p.userId) throw new ForbiddenException('Platform admin only');
   }
-
-  @Get()
-  async list(@CurrentUser() p: Principal) {
-    await this.assertAdmin(p);
-    return this.settings.status();
+  private fabric(q: string | undefined): Fabric {
+    if (!q || !isFabric(q)) throw new BadRequestException('Unknown fabric');
+    return q;
   }
 
-  @Put(':key')
-  async set(@CurrentUser() p: Principal, @Param('key') key: string, @Body() body: { value?: string }) {
+  /** The fabrics that can be configured + the connection-type catalogue (for the wizard). */
+  @Get('config/meta')
+  async meta(@CurrentUser() p: Principal) {
     await this.assertAdmin(p);
-    if (!isKnownSetting(key)) throw new BadRequestException('Unknown setting');
+    return { fabrics: FABRICS, connectionTypes: CONNECTION_TYPES };
+  }
+
+  /** All data sources for a fabric, each with its config entries (no secret values). */
+  @Get('datasources')
+  async list(@CurrentUser() p: Principal, @Query('fabric') fabricQ?: string) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    const sources = await this.settings.listSources(fabric);
+    const withConfig = await Promise.all(sources.map(async (src) => ({
+      ...src,
+      type: connectionType(src.kind) ?? null,
+      config: await this.settings.listConfig(fabric, src.id),
+    })));
+    return { fabric, sources: withConfig };
+  }
+
+  /** Add a data source (Level 0): pick a connection type + name. */
+  @Post('datasources')
+  async add(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Body() body: { kind?: string; name?: string }) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    if (!body?.kind || !isConnectionKind(body.kind)) throw new BadRequestException('Unknown connection type');
+    const name = (body.name ?? '').trim() || (connectionType(body.kind)?.label ?? body.kind);
+    const id = await this.settings.addSource(fabric, body.kind, name, p.userId);
+    return { ok: true, id };
+  }
+
+  /** Set one config value (Level 1) on a data source. */
+  @Put('datasources/:id/config/:key')
+  async setConfig(
+    @CurrentUser() p: Principal,
+    @Query('fabric') fabricQ: string | undefined,
+    @Param('id') id: string,
+    @Param('key') key: string,
+    @Body() body: { value?: string },
+  ) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    const src = (await this.settings.listSources(fabric)).find((x) => x.id === id);
+    if (!src) throw new BadRequestException('Unknown data source');
     const value = (body?.value ?? '').trim();
-    if (value) await this.settings.set(key, value, p.userId);
-    else await this.settings.clear(key);
+    if (value) await this.settings.setConfig(fabric, id, src.kind, key, value, p.userId);
+    else await this.settings.clearConfig(fabric, id, key);
     return { ok: true };
   }
 
-  @Delete(':key')
-  async clear(@CurrentUser() p: Principal, @Param('key') key: string) {
+  @Patch('datasources/:id/status')
+  async status(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Param('id') id: string, @Body() body: { status?: string }) {
     await this.assertAdmin(p);
-    if (!isKnownSetting(key)) throw new BadRequestException('Unknown setting');
-    await this.settings.clear(key);
+    const fabric = this.fabric(fabricQ);
+    const status = body?.status === 'disabled' ? 'disabled' : 'active';
+    await this.settings.setSourceStatus(fabric, id, status, p.userId);
+    return { ok: true };
+  }
+
+  @Delete('datasources/:id')
+  async remove(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Param('id') id: string) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    await this.settings.removeSource(fabric, id);
     return { ok: true };
   }
 }

@@ -159,10 +159,13 @@ export interface ConnectProvider { id: 'google' | 'microsoft'; label: string; co
 export interface ImportedContact { name?: string; emails: string[]; phones: string[] }
 export interface ImportContactsResult { provider: string; count: number; contacts: ImportedContact[] }
 
-export interface IntegrationSetting {
-  key: string; label: string; group: string; secret: boolean;
-  set: boolean; source: 'admin' | 'env' | 'none'; updatedAt?: number;
-}
+// Per-fabric configuration management (data sources + typed connection config).
+export interface ConfigFieldDef { key: string; label: string; type?: string; secret?: boolean; required?: boolean; placeholder?: string }
+export interface ConnectionTypeDef { kind: string; label: string; group: string; fields: ConfigFieldDef[] }
+export interface ConfigMeta { fabrics: string[]; connectionTypes: ConnectionTypeDef[] }
+export interface DataSourceConfigEntry { key: string; secret: boolean; status: string; set: boolean; updatedAt: number }
+export interface DataSourceItem { id: string; kind: string; name: string; status: string; updatedAt: number; type: ConnectionTypeDef | null; config: DataSourceConfigEntry[] }
+export interface DataSourcesResponse { fabric: string; sources: DataSourceItem[] }
 
 export const api = {
   profile: {
@@ -176,11 +179,19 @@ export const api = {
     start: (provider: string) => call<{ url: string }>(`/connect/${provider}/start`),
     importContacts: (provider: string) => call<ImportContactsResult>(`/connect/${provider}/import-contacts`, { method: 'POST' }),
   },
-  // Platform Admin → Integrations: manage API keys & OAuth secrets (platform admin only).
+  // Platform Admin → Configuration management: per-fabric data sources + typed connection
+  // config (DB/API/address/OAuth/storage). Platform admin only.
   admin: {
-    settings: () => call<IntegrationSetting[]>('/admin/settings'),
-    setSetting: (key: string, value: string) =>
-      call<{ ok: true }>(`/admin/settings/${key}`, { method: 'PUT', body: JSON.stringify({ value }) }),
+    configMeta: () => call<ConfigMeta>('/admin/config/meta'),
+    dataSources: (fabric: string) => call<DataSourcesResponse>(`/admin/datasources?fabric=${fabric}`),
+    addDataSource: (fabric: string, kind: string, name: string) =>
+      call<{ ok: true; id: string }>(`/admin/datasources?fabric=${fabric}`, { method: 'POST', body: JSON.stringify({ kind, name }) }),
+    setConfig: (fabric: string, id: string, key: string, value: string) =>
+      call<{ ok: true }>(`/admin/datasources/${id}/config/${key}?fabric=${fabric}`, { method: 'PUT', body: JSON.stringify({ value }) }),
+    setSourceStatus: (fabric: string, id: string, status: string) =>
+      call<{ ok: true }>(`/admin/datasources/${id}/status?fabric=${fabric}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    removeDataSource: (fabric: string, id: string) =>
+      call<{ ok: true }>(`/admin/datasources/${id}?fabric=${fabric}`, { method: 'DELETE' }),
   },
   address: {
     lookup: (q: string) => call<AddressLookup>(`/address/lookup?q=${encodeURIComponent(q)}`),

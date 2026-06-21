@@ -85,13 +85,29 @@ export const users = pgTable('users', {
   lastLogin: bigint('last_login', { mode: 'number' }),
 });
 
-// Platform settings (control plane / Common DB) — operator-managed configuration, including
-// integration API keys & OAuth secrets entered via the admin UI. Secret values are stored
-// ENCRYPTED (envelope), never plaintext; only the sealed envelope lives here.
+// Per-fabric DATA SOURCES (Level 0) — a database, REST/GraphQL API, address provider, OAuth
+// app, storage, etc. added from platform admin. Lives in EACH fabric's OWN database (IN/UK/US
+// in their cells; the Main/gateway fabric in the Common DB) so a country's connections never
+// leave that country. `kind` selects its connection type (connection-types.ts catalogue).
+export const dataSources = pgTable('data_sources', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  kind: varchar('kind', { length: 64 }).notNull(),
+  name: text('name').notNull(),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
+// Per-fabric CONFIGURATION ENTRIES (Level 1) — the typed key/value settings of a data source
+// (connection string, host, URL, API key, client secret, …). Secret values are stored
+// ENCRYPTED (envelope), never plaintext. id = `${sourceId}.${key}` (unique within the fabric).
 export const settings = pgTable('settings', {
-  key: varchar('key', { length: 64 }).primaryKey(),
+  id: varchar('id', { length: 160 }).primaryKey(),
+  sourceId: varchar('source_id', { length: 64 }).notNull(),
+  key: varchar('key', { length: 64 }).notNull(),
   valueEnvelope: jsonb('value_envelope').notNull(),
   secret: boolean('secret').notNull().default(true),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
   updatedBy: varchar('updated_by', { length: 64 }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });

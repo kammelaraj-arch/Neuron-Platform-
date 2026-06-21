@@ -118,7 +118,7 @@ export const ADMIN_MENU: AdminMenuItem[] = [
   },
   {
     id: 'integrations',
-    label: 'Integrations & Keys',
+    label: 'Configuration',
     href: '/admin/integrations',
     section: 'backoffice',
     status: 'live',

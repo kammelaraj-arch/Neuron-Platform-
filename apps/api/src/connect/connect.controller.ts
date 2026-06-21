@@ -7,11 +7,11 @@
 import { BadRequestException, Controller, Get, Inject, Param, Post, Query, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { and, eq } from 'drizzle-orm';
-import type { EnvelopeEnvelope } from '@anvaya/contracts';
+import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { EncryptionService } from '../crypto/encryption.service';
-import { APP_CONFIG } from '../core.module';
+import { APP_CONFIG } from '../core.tokens';
 import type { AppConfig } from '../config';
 import type { Principal } from '../auth/auth.service';
 import { verifySession } from '../auth/session';
@@ -33,19 +33,20 @@ export class ConnectController {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
-  // OAuth credentials + bases come from the admin-managed settings store (env is the bootstrap
-  // fallback inside SettingsService.resolve), never read directly here.
-  private async credsFor(id: ProviderId): Promise<Creds | null> {
-    const prefix = id === 'google' ? 'GOOGLE' : 'MICROSOFT';
-    const clientId = await this.settings.resolve(`${prefix}_OAUTH_CLIENT_ID`);
-    const clientSecret = await this.settings.resolve(`${prefix}_OAUTH_CLIENT_SECRET`);
+  // OAuth credentials + bases come from the caller's COUNTRY FABRIC configuration (a
+  // google_oauth / microsoft_oauth data source added in Platform Admin). Per-fabric, never env.
+  private kindFor(id: ProviderId): string { return id === 'google' ? 'google_oauth' : 'microsoft_oauth'; }
+  private async credsFor(id: ProviderId, region: RegionCode): Promise<Creds | null> {
+    const kind = this.kindFor(id);
+    const clientId = await this.settings.resolveByKind(region, kind, 'client_id');
+    const clientSecret = await this.settings.resolveByKind(region, kind, 'client_secret');
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
-  private async redirectBase(): Promise<string> {
-    return (await this.settings.resolve('OAUTH_REDIRECT_BASE')) ?? 'https://api.anvaya.one';
+  private async redirectBase(id: ProviderId, region: RegionCode): Promise<string> {
+    return (await this.settings.resolveByKind(region, this.kindFor(id), 'redirect_base')) ?? 'https://api.anvaya.one';
   }
-  private async appBase(): Promise<string> {
-    return ((await this.settings.resolve('APP_BASE')) ?? 'https://anvaya.one').replace(/\/$/, '');
+  private async appBase(id: ProviderId, region: RegionCode): Promise<string> {
+    return ((await this.settings.resolveByKind(region, this.kindFor(id), 'app_base')) ?? 'https://anvaya.one').replace(/\/$/, '');
   }
   private aad(provider: ProviderId, circleId: string): string {
     return `connect:${provider}:${circleId}`;
@@ -66,7 +67,7 @@ export class ConnectController {
     return Promise.all(PROVIDER_IDS.map(async (id) => ({
       id,
       label: providerDef(id).label,
-      configured: (await this.credsFor(id)) !== null,
+      configured: (await this.credsFor(id, p.region)) !== null,
       connected: rows.some((r) => r.providerId === id && r.status === 'active'),
     })));
   }
@@ -76,11 +77,11 @@ export class ConnectController {
   @UseGuards(AuthGuard)
   async start(@CurrentUser() p: Principal, @Param('provider') provider: string) {
     if (!isProviderId(provider)) throw new BadRequestException('Unknown provider');
-    const creds = await this.credsFor(provider);
+    const creds = await this.credsFor(provider, p.region);
     if (!creds) {
-      throw new BadRequestException(`${providerDef(provider).label} is not configured. Add its OAuth credentials in Platform Admin → Integrations.`);
+      throw new BadRequestException(`${providerDef(provider).label} is not configured for ${p.region}. Add it as a data source in Platform Admin → Configuration.`);
     }
-    const url = buildAuthUrl(provider, signState(provider, p.userId, this.cfg.sessionSecret), creds, await this.redirectBase());
+    const url = buildAuthUrl(provider, signState(provider, p.userId, this.cfg.sessionSecret), creds, await this.redirectBase(provider, p.region));
     return { url };
   }
 
@@ -94,28 +95,30 @@ export class ConnectController {
     @Query('code') code?: string,
     @Query('state') state?: string,
   ) {
-    const appBase = await this.appBase();
-    const back = (status: string) => res.redirect(`${appBase}/app/profile?connect=${status}`);
-    if (!isProviderId(provider)) return back('error');
+    const fallback = (status: string) => res.redirect(`https://anvaya.one/app/profile?connect=${status}`);
+    if (!isProviderId(provider)) return fallback('error');
     const userId = verifySession(req.cookies?.[COOKIE], this.cfg.sessionSecret);
     if (!userId) throw new UnauthorizedException();
-    if (!code || !verifyState(state, provider, userId, this.cfg.sessionSecret)) return back('error');
-
-    const creds = await this.credsFor(provider);
-    if (!creds) return back('error');
-    const tokens = await exchangeCode(provider, code, creds, await this.redirectBase());
-    if (!tokens) return back('error');
+    if (!code || !verifyState(state, provider, userId, this.cfg.sessionSecret)) return fallback('error');
 
     // Resolve the user's active account (region + circle) from the Common identity store.
     const user = (await this.router.common().select().from(s.users).where(eq(s.users.id, userId)))[0];
     const acct = (await this.router.common().select().from(s.userAccounts).where(and(eq(s.userAccounts.userId, userId), eq(s.userAccounts.isDefault, true))))[0]
       ?? (await this.router.common().select().from(s.userAccounts).where(eq(s.userAccounts.userId, userId)))[0];
-    if (!user || !acct) return back('error');
-    const region = acct.region as Principal['region'];
+    if (!user || !acct) return fallback('error');
+    const region = acct.region as RegionCode;
     const circleId = acct.circleId;
 
+    const appBase = await this.appBase(provider, region);
+    const go = (status: string) => res.redirect(`${appBase}/app/profile?connect=${status}`);
+
+    const creds = await this.credsFor(provider, region);
+    if (!creds) return go('error');
+    const tokens = await exchangeCode(provider, code, creds, await this.redirectBase(provider, region));
+    if (!tokens) return go('error');
+
     await this.persistToken(provider, region, circleId, userId, tokens);
-    return back(`ok:${provider}`);
+    return go(`ok:${provider}`);
   }
 
   // Import contacts from a connected account (returns normalized contacts; the client adds
@@ -135,7 +138,7 @@ export class ConnectController {
     let tokens = this.crypto.openJson<TokenSet>(stored, aad);
 
     if (tokens.expiresAt < Date.now() + 30_000 && tokens.refreshToken) {
-      const creds = await this.credsFor(provider);
+      const creds = await this.credsFor(provider, p.region);
       const refreshed = creds ? await refreshAccess(provider, tokens.refreshToken, creds) : null;
       if (refreshed) {
         tokens = { ...refreshed, refreshToken: refreshed.refreshToken ?? tokens.refreshToken };

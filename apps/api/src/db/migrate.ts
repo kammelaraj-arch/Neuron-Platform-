@@ -24,10 +24,6 @@ CREATE TABLE IF NOT EXISTS user_accounts (
   PRIMARY KEY (user_id, circle_id)
 );
 CREATE INDEX IF NOT EXISTS user_accounts_user_idx ON user_accounts (user_id);
-CREATE TABLE IF NOT EXISTS settings (
-  key varchar(64) PRIMARY KEY, value_envelope jsonb NOT NULL, secret boolean NOT NULL DEFAULT true,
-  updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
-);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL DEFAULT 'active';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by varchar(64);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_by varchar(64);
@@ -170,6 +166,21 @@ ALTER TABLE record_files ALTER COLUMN updated_by SET NOT NULL;
 ALTER TABLE record_files ALTER COLUMN updated_at SET NOT NULL;
 `;
 
+// --- PER-FABRIC configuration management (data sources + their typed config entries).
+// Applied to EVERY fabric DB: the Common DB (Main/gateway fabric) and each country cell.
+const CONFIG_DDL = `
+CREATE TABLE IF NOT EXISTS data_sources (
+  id varchar(64) PRIMARY KEY, kind varchar(64) NOT NULL, name text NOT NULL,
+  status varchar(24) NOT NULL DEFAULT 'active', updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+  id varchar(160) PRIMARY KEY, source_id varchar(64) NOT NULL, key varchar(64) NOT NULL,
+  value_envelope jsonb NOT NULL, secret boolean NOT NULL DEFAULT true,
+  status varchar(24) NOT NULL DEFAULT 'active', updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS settings_source_idx ON settings (source_id);
+`;
+
 async function run(connectionString: string, ddl: string): Promise<void> {
   const client = new pgPkg.Client({ connectionString });
   await client.connect();
@@ -180,19 +191,20 @@ async function run(connectionString: string, ddl: string): Promise<void> {
   }
 }
 
-/** Control-plane schema (Common DB): global identity + account routing. */
+/** Control-plane schema (Common DB): global identity + account routing + the Main fabric's
+ *  own data-source configuration. */
 export async function migrateCommon(connectionString: string): Promise<void> {
-  await run(connectionString, COMMON_DDL);
+  await run(connectionString, COMMON_DDL + CONFIG_DDL);
 }
 
-/** Per-country schema (a region cell DB): all personal data. */
+/** Per-country schema (a region cell DB): all personal data + that cell's data-source config. */
 export async function migrateRegion(connectionString: string): Promise<void> {
-  await run(connectionString, REGION_DDL);
+  await run(connectionString, REGION_DDL + CONFIG_DDL);
 }
 
-/** Apply BOTH schemas to one DB — used by single-DB deployments. */
+/** Apply ALL schemas to one DB — used by single-DB deployments. */
 export async function migrate(connectionString: string): Promise<void> {
-  await run(connectionString, COMMON_DDL + REGION_DDL);
+  await run(connectionString, COMMON_DDL + REGION_DDL + CONFIG_DDL);
 }
 
 // Direct invocation: migrate the Common DB + every configured region cell. With only

@@ -1,29 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
-import type { EnvelopeEnvelope } from '@anvaya/contracts';
+import { and, eq } from 'drizzle-orm';
+import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { EncryptionService } from '../crypto/encryption.service';
 import { APP_CONFIG } from '../core.tokens';
 import type { AppConfig } from '../config';
+import { isSecretField } from './connection-types';
 import * as s from '../db/schema';
 
-// The integration settings an operator manages from the admin UI. Secret values are stored
-// ENCRYPTED in the Common DB (control plane) and read by the fabrics at request time — env is
-// only a bootstrap fallback. `secret: false` items (URLs) are not sensitive but live here too
-// so all integration config is in one admin-managed place.
-export interface SettingDef { key: string; label: string; group: string; secret: boolean }
-export const INTEGRATION_SETTINGS: SettingDef[] = [
-  { key: 'IDEAL_POSTCODES_KEY', label: 'Ideal Postcodes key — UK house-level address', group: 'Address lookup', secret: true },
-  { key: 'GOOGLE_MAPS_API_KEY', label: 'Google Maps API key — India / US address', group: 'Address lookup', secret: true },
-  { key: 'GOOGLE_OAUTH_CLIENT_ID', label: 'Google OAuth client ID', group: 'Contacts import', secret: false },
-  { key: 'GOOGLE_OAUTH_CLIENT_SECRET', label: 'Google OAuth client secret', group: 'Contacts import', secret: true },
-  { key: 'MICROSOFT_OAUTH_CLIENT_ID', label: 'Microsoft OAuth client ID', group: 'Contacts import', secret: false },
-  { key: 'MICROSOFT_OAUTH_CLIENT_SECRET', label: 'Microsoft OAuth client secret', group: 'Contacts import', secret: true },
-  { key: 'OAUTH_REDIRECT_BASE', label: 'OAuth redirect base (API URL, e.g. https://api.anvaya.one)', group: 'Contacts import', secret: false },
-  { key: 'APP_BASE', label: 'App base (web URL, e.g. https://anvaya.one)', group: 'Contacts import', secret: false },
-];
-const KNOWN = new Set(INTEGRATION_SETTINGS.map((d) => d.key));
-export const isKnownSetting = (key: string): boolean => KNOWN.has(key);
+// A FABRIC is a deployment cell the admin configures separately: the three country cells plus
+// the Main/gateway fabric. Each fabric's data sources + config live in that fabric's OWN DB.
+export type Fabric = RegionCode | 'MAIN';
+export const FABRICS: Fabric[] = ['MAIN', 'IN', 'UK', 'US'];
+export const isFabric = (f: string): f is Fabric => (FABRICS as string[]).includes(f);
+
+export interface DataSourceRow { id: string; kind: string; name: string; status: string; updatedAt: number }
+export interface ConfigEntry { key: string; secret: boolean; status: string; set: boolean; updatedAt: number }
 
 @Injectable()
 export class SettingsService {
@@ -33,46 +25,82 @@ export class SettingsService {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
-  private aad(key: string): string { return `setting:${key}`; }
+  // The DB that holds a fabric's config: the Common DB for Main, else the country cell.
+  private db(fabric: Fabric) {
+    return fabric === 'MAIN' ? this.router.common() : this.router.db(fabric);
+  }
+  private aad(fabric: Fabric, id: string): string { return `cfg:${fabric}:${id}`; }
+  // Main config is sealed with the shared platform key (gateway holds it); a cell's config is
+  // sealed with that country's KEK so it never opens outside the cell.
+  private sealValue(fabric: Fabric, text: string, aad: string): EnvelopeEnvelope {
+    return fabric === 'MAIN' ? this.crypto.sealPlatform(text, aad) : this.crypto.sealText(text, fabric, aad);
+  }
+  private openValue(fabric: Fabric, env: EnvelopeEnvelope, aad: string): string {
+    return fabric === 'MAIN' ? this.crypto.openPlatform(env, aad) : this.crypto.openText(env, aad);
+  }
 
-  /** Resolve a setting: admin-stored (decrypted) wins; else the env var (bootstrap fallback). */
-  async resolve(key: string): Promise<string | undefined> {
+  // --- Data sources (Level 0) ---
+  async listSources(fabric: Fabric): Promise<DataSourceRow[]> {
+    const rows = await this.db(fabric).select().from(s.dataSources);
+    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, status: r.status, updatedAt: r.updatedAt }));
+  }
+  async addSource(fabric: Fabric, kind: string, name: string, by: string): Promise<string> {
+    const id = `ds_${Math.random().toString(36).slice(2, 12)}`;
+    const now = Date.now();
+    await this.db(fabric).insert(s.dataSources).values({ id, kind, name, status: 'active', updatedBy: by, updatedAt: now });
+    return id;
+  }
+  async setSourceStatus(fabric: Fabric, id: string, status: string, by: string): Promise<void> {
+    await this.db(fabric).update(s.dataSources).set({ status, updatedBy: by, updatedAt: Date.now() }).where(eq(s.dataSources.id, id));
+  }
+  async removeSource(fabric: Fabric, id: string): Promise<void> {
+    await this.db(fabric).delete(s.settings).where(eq(s.settings.sourceId, id));
+    await this.db(fabric).delete(s.dataSources).where(eq(s.dataSources.id, id));
+  }
+
+  // --- Config entries (Level 1) ---
+  async listConfig(fabric: Fabric, sourceId: string): Promise<ConfigEntry[]> {
+    const rows = await this.db(fabric).select().from(s.settings).where(eq(s.settings.sourceId, sourceId));
+    return rows.map((r) => ({ key: r.key, secret: r.secret, status: r.status, set: true, updatedAt: r.updatedAt }));
+  }
+  async setConfig(fabric: Fabric, sourceId: string, kind: string, key: string, value: string, by: string): Promise<void> {
+    const id = `${sourceId}.${key}`;
+    const secret = isSecretField(kind, key);
+    const sealed = this.sealValue(fabric, value, this.aad(fabric, id));
+    const now = Date.now();
+    const existing = (await this.db(fabric).select().from(s.settings).where(eq(s.settings.id, id)))[0];
+    if (existing) {
+      await this.db(fabric).update(s.settings).set({ valueEnvelope: sealed, secret, updatedBy: by, updatedAt: now }).where(eq(s.settings.id, id));
+    } else {
+      await this.db(fabric).insert(s.settings).values({ id, sourceId, key, valueEnvelope: sealed, secret, status: 'active', updatedBy: by, updatedAt: now });
+    }
+  }
+  async clearConfig(fabric: Fabric, sourceId: string, key: string): Promise<void> {
+    await this.db(fabric).delete(s.settings).where(eq(s.settings.id, `${sourceId}.${key}`));
+  }
+
+  // --- Resolution for the platform (address lookup, OAuth, …) ---
+  // Find the first ACTIVE data source of `kind` in the fabric and read one of its config
+  // values (decrypted). NOTHING comes from env — config is per fabric, admin-managed only.
+  async resolveByKind(fabric: Fabric, kind: string, key: string): Promise<string | undefined> {
     try {
-      const row = (await this.router.common().select().from(s.settings).where(eq(s.settings.key, key)))[0];
-      if (row?.valueEnvelope) {
-        const v = this.crypto.openPlatform(row.valueEnvelope as EnvelopeEnvelope, this.aad(key));
-        if (v) return v;
+      const src = (await this.db(fabric).select().from(s.dataSources).where(and(eq(s.dataSources.kind, kind), eq(s.dataSources.status, 'active'))))[0];
+      if (!src) return undefined;
+      const id = `${src.id}.${key}`;
+      const row = (await this.db(fabric).select().from(s.settings).where(eq(s.settings.id, id)))[0];
+      if (row?.valueEnvelope && row.status === 'active') {
+        const v = this.openValue(fabric, row.valueEnvelope as EnvelopeEnvelope, this.aad(fabric, id));
+        return v || undefined;
       }
     } catch {
-      /* fall back to env */
+      /* not configured */
     }
-    return process.env[key] || undefined;
+    return undefined;
   }
 
-  async set(key: string, value: string, by: string): Promise<void> {
-    const env = this.crypto.sealPlatform(value, this.aad(key));
-    const now = Date.now();
-    const existing = (await this.router.common().select().from(s.settings).where(eq(s.settings.key, key)))[0];
-    if (existing) {
-      await this.router.common().update(s.settings).set({ valueEnvelope: env, updatedBy: by, updatedAt: now }).where(eq(s.settings.key, key));
-    } else {
-      await this.router.common().insert(s.settings).values({ key, valueEnvelope: env, secret: true, updatedBy: by, updatedAt: now });
-    }
-  }
-
-  async clear(key: string): Promise<void> {
-    await this.router.common().delete(s.settings).where(eq(s.settings.key, key));
-  }
-
-  /** Admin status — NEVER returns secret values, only whether each is set and from where. */
-  async status(): Promise<Array<SettingDef & { set: boolean; source: 'admin' | 'env' | 'none'; updatedAt?: number }>> {
-    const rows = await this.router.common().select().from(s.settings);
-    const byKey = new Map(rows.map((r) => [r.key, r]));
-    return INTEGRATION_SETTINGS.map((d) => {
-      const stored = byKey.get(d.key);
-      const set = Boolean(stored) || Boolean(process.env[d.key]);
-      const source: 'admin' | 'env' | 'none' = stored ? 'admin' : (process.env[d.key] ? 'env' : 'none');
-      return { ...d, set, source, ...(stored ? { updatedAt: stored.updatedAt } : {}) };
-    });
+  /** True when an active data source of `kind` exists in the fabric (has any config). */
+  async hasKind(fabric: Fabric, kind: string): Promise<boolean> {
+    const src = (await this.db(fabric).select().from(s.dataSources).where(and(eq(s.dataSources.kind, kind), eq(s.dataSources.status, 'active'))))[0];
+    return Boolean(src);
   }
 }
