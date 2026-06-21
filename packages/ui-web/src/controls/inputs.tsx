@@ -34,6 +34,7 @@ export function TextControl({ contract, value, onChange }: ControlBodyProps) {
       aria-label={contract.label}
       disabled={contract.readOnly}
       className="anv-input"
+      {...(contract.placeholder ? { placeholder: contract.placeholder } : {})}
       {...(controlled ? { value: str(value ?? contract.value), onChange: (e) => onChange(e.target.value) } : { defaultValue: str(contract.value) })}
     />
   );
@@ -52,6 +53,7 @@ export function PhoneControl({ contract, value, onChange }: ControlBodyProps) {
         disabled={contract.readOnly}
         className="anv-input"
         style={{ paddingLeft: 38 }}
+        {...(contract.placeholder ? { placeholder: contract.placeholder } : {})}
         {...(controlled ? { value: str(value ?? contract.value), onChange: (e) => onChange(e.target.value) } : { defaultValue: str(contract.value) })}
       />
       <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}>
@@ -74,6 +76,7 @@ export function EmailControl({ contract, value, onChange }: ControlBodyProps) {
         disabled={contract.readOnly}
         className="anv-input"
         style={{ paddingLeft: 38 }}
+        {...(contract.placeholder ? { placeholder: contract.placeholder } : {})}
         {...(controlled ? { value: str(value ?? contract.value), onChange: (e) => onChange(e.target.value) } : { defaultValue: str(contract.value) })}
       />
       <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}>

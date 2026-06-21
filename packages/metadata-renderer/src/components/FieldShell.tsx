@@ -32,16 +32,6 @@ const TIER = {
   restricted: { fg: '#B11F1F', label: 'Restricted' },
 } as const;
 
-function metaChips(contract: ControlContract): string[] {
-  const parts: string[] = [contract.controlType];
-  if (contract.formatting.dateFormat) parts.push(contract.formatting.dateFormat);
-  if (contract.formatting.decimalPlaces !== undefined) parts.push(`${contract.formatting.decimalPlaces} dp`);
-  if (contract.reference) parts.push(`→ ${contract.reference.entityId}`);
-  const pattern = contract.validation.find((r) => r.regex);
-  if (pattern) parts.push(pattern.message);
-  return parts;
-}
-
 export function FieldShell({ contract, children, whoCanSee, auditHref, editing, onToggleEdit, error }: FieldShellProps) {
   const required = contract.validation.some((r) => r.required);
   const tier = securityLevelToTier[contract.classification.securityLevel];
@@ -94,12 +84,6 @@ export function FieldShell({ contract, children, whoCanSee, auditHref, editing, 
           <Icon name="shield-alert" size={13} color="#B42318" /> {error}
         </div>
       ) : null}
-
-      <div className="anv-meta">
-        {metaChips(contract).map((c, i) => (
-          <span key={i} className="chip">{c}</span>
-        ))}
-      </div>
     </div>
   );
 }

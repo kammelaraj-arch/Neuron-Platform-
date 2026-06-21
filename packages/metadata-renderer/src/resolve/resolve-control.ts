@@ -170,11 +170,17 @@ export function resolveControl(
   const label = pickLocalized(field.displayNameI18n, locale, countryRule?.label ?? field.displayName);
   // Help/info text resolved for the locale (translated by preferred language when provided).
   const helpText = pickLocalized(field.infoTextI18n, locale, field.infoText ?? '');
+  // Format hint shown inside the control: prefer the jurisdiction example (e.g. AAAAA9999A),
+  // else the validation pattern's title — but never the generic "text/long text" fallbacks.
+  const pat = field.validationPatternId ? ctx?.validationPatterns?.find((p) => p.id === field.validationPatternId) : undefined;
+  const patTitle = pat?.title && !/^(text|long text)/i.test(pat.title) ? pat.title : undefined;
+  const placeholder = countryRule?.example ?? patTitle;
 
   return {
     fieldName: field.name,
     label,
     ...(helpText ? { helpText } : {}),
+    ...(placeholder ? { placeholder } : {}),
     controlType,
     // Stable field address — entity + field (+ record) for field-level keys/updates.
     binding: { entityId: field.entityId, fieldId: field.id, ...(input.recordId ? { recordId: input.recordId } : {}) },

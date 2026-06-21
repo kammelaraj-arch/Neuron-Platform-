@@ -48,6 +48,9 @@ export interface ControlContract {
   /** Help / info text for the field, resolved for the locale (from CatalogField.infoText).
    *  Shown on hover of the info icon. Absent when the field has no help text. */
   helpText?: string;
+  /** Placeholder shown INSIDE the control hinting the expected format (e.g. AAAAA9999A).
+   *  Derived from the field's format/validation; absent for free text. */
+  placeholder?: string;
   controlType: ControlType;
 
   /**
