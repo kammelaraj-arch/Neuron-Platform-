@@ -7,7 +7,6 @@
 // contacts in attributes).
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { Icon } from '@anvaya/ui-web';
 import type { AudienceScope } from '@anvaya/contracts';
 import { LibraryField } from '@/components/family/LibraryField';
@@ -91,6 +90,45 @@ export default function ProfilePage() {
   const setPhotoRow = (id: string, patch: Partial<AudiencePhoto>) => setPhotos((p) => p.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const removePhotoRow = (id: string) => setPhotos((p) => p.filter((x) => x.id !== id));
 
+  // Merge imported contacts (from phone or a connected email account) into contact points.
+  const mergeImported = useCallback((items: { emails: string[]; phones: string[] }[]) => {
+    const add: ContactPoint[] = [];
+    for (const c of items) {
+      for (const t of c.phones ?? []) add.push({ id: cid(), kind: 'Mobile', value: t });
+      for (const e of c.emails ?? []) add.push({ id: cid(), kind: 'Personal email', value: e });
+    }
+    if (add.length) { setContacts((cur) => [...cur, ...add]); setMsg(`Imported ${add.length} contact point(s) — review and save.`); }
+  }, []);
+
+  // Import contacts from a connected email account (production OAuth). Connects first if needed.
+  const importFromEmail = async () => {
+    if (!apiEnabled()) return;
+    try {
+      const providers = await api.connect.providers();
+      const configured = providers.filter((p) => p.configured);
+      if (configured.length === 0) { setMsg('Email import isn’t configured yet — add Google/Microsoft OAuth credentials to enable it.'); return; }
+      const connected = configured.find((p) => p.connected);
+      if (connected) {
+        const r = await api.connect.importContacts(connected.id);
+        mergeImported(r.contacts);
+        return;
+      }
+      // Not connected yet → start the OAuth consent flow (top-level redirect).
+      const { url } = await api.connect.start(configured[0].id);
+      window.location.href = url;
+    } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not import from email.'); }
+  };
+
+  // On return from the OAuth consent redirect (…?connect=ok:google), import that account.
+  useEffect(() => {
+    if (!apiEnabled() || typeof window === 'undefined') return;
+    const m = /[?&]connect=ok:(google|microsoft)/.exec(window.location.search);
+    if (!m) return;
+    const provider = m[1];
+    window.history.replaceState({}, '', window.location.pathname);
+    void api.connect.importContacts(provider).then((r) => mergeImported(r.contacts)).catch(() => undefined);
+  }, [mergeImported]);
+
   // Import contacts from the phone (Web Contact Picker API — Android Chrome etc.).
   const phonePicker = typeof navigator !== 'undefined' && 'contacts' in navigator;
   const importFromPhone = async () => {
@@ -169,7 +207,7 @@ export default function ProfilePage() {
               <button type="button" className="anv-btn" onClick={() => addContact('Mobile')}><Icon name="add" size={14} /> Phone</button>
               <button type="button" className="anv-btn" onClick={() => addContact('Personal email')}><Icon name="add" size={14} /> Email</button>
               {phonePicker && <button type="button" className="anv-btn" onClick={importFromPhone}><Icon name="phone" size={14} /> Import from phone</button>}
-              <Link href="/app/connections" className="anv-btn"><Icon name="mail" size={14} /> Import from email account</Link>
+              <button type="button" className="anv-btn" onClick={importFromEmail}><Icon name="mail" size={14} /> Import from email account</button>
             </div>
             {contacts.length === 0 ? (
               <p style={{ fontSize: 12.5, color: '#8A94A6', margin: 0 }}>No contact points yet — add a phone or email, or import from your phone.</p>

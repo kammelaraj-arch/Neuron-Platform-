@@ -16,7 +16,7 @@ const COOKIE = 'anv_session';
 
 // Data-plane route prefixes proxied to the country fabric (by the caller's region). Everything
 // else (/, /auth/*, /health) is served locally by the gateway.
-const PROXY_PREFIXES = ['/records', '/persons', '/circles', '/me', '/address'];
+const PROXY_PREFIXES = ['/records', '/persons', '/circles', '/me', '/address', '/connect'];
 const isProxied = (path: string) =>
   PROXY_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
 

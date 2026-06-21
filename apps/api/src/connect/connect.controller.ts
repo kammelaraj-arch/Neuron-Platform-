@@ -1,0 +1,153 @@
+// Connect external accounts and import CONTACTS — production OAuth (Google People, Microsoft
+// Graph). The authorization-code exchange happens server-side; the refresh token is sealed
+// with the region KEK and stored in the connection row (never in plaintext, never sent to the
+// browser). Gated on operator-supplied OAuth app credentials: unconfigured providers report
+// configured:false and the UI shows a connect-your-keys state — no fake imports.
+
+import { BadRequestException, Controller, Get, Inject, Param, Post, Query, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import { and, eq } from 'drizzle-orm';
+import type { EnvelopeEnvelope } from '@anvaya/contracts';
+import { RegionRouter } from '../db/region-router';
+import { AuthGuard, CurrentUser } from '../auth/auth.guard';
+import { EncryptionService } from '../crypto/encryption.service';
+import { APP_CONFIG } from '../core.module';
+import type { AppConfig } from '../config';
+import type { Principal } from '../auth/auth.service';
+import { verifySession } from '../auth/session';
+import * as s from '../db/schema';
+import {
+  PROVIDER_IDS, isProviderId, providerDef, providerConfigured, buildAuthUrl, signState, verifyState,
+  exchangeCode, refreshAccess, fetchContacts, type ProviderId, type TokenSet,
+} from './oauth.providers';
+
+const COOKIE = 'anv_session';
+
+@Controller('connect')
+export class ConnectController {
+  constructor(
+    private readonly router: RegionRouter,
+    private readonly crypto: EncryptionService,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+  ) {}
+
+  private appBase(): string {
+    return (process.env.APP_BASE ?? 'https://anvaya.one').replace(/\/$/, '');
+  }
+  private aad(provider: ProviderId, circleId: string): string {
+    return `connect:${provider}:${circleId}`;
+  }
+  private circleOf(p: Principal): string {
+    if (!p.circleId) throw new BadRequestException('No active account selected');
+    return p.circleId;
+  }
+
+  // Supported providers, whether each is configured (operator creds present) and connected.
+  @Get('providers')
+  @UseGuards(AuthGuard)
+  async providers(@CurrentUser() p: Principal) {
+    const circleId = p.circleId;
+    const rows = circleId
+      ? await this.router.db(p.region).select().from(s.connections).where(eq(s.connections.circleId, circleId))
+      : [];
+    return PROVIDER_IDS.map((id) => ({
+      id,
+      label: providerDef(id).label,
+      configured: providerConfigured(id),
+      connected: rows.some((r) => r.providerId === id && r.status === 'active'),
+    }));
+  }
+
+  // Begin the OAuth flow: returns the provider's consent URL (browser navigates to it).
+  @Get(':provider/start')
+  @UseGuards(AuthGuard)
+  start(@CurrentUser() p: Principal, @Param('provider') provider: string) {
+    if (!isProviderId(provider)) throw new BadRequestException('Unknown provider');
+    if (!providerConfigured(provider)) {
+      throw new BadRequestException(`${providerDef(provider).label} is not configured. Add its OAuth credentials to enable import.`);
+    }
+    const url = buildAuthUrl(provider, signState(provider, p.userId, this.cfg.sessionSecret));
+    if (!url) throw new BadRequestException('Provider not configured');
+    return { url };
+  }
+
+  // OAuth redirect target: verify state, exchange the code, seal + store the token, then send
+  // the user back to the app. Uses the session cookie directly (third-party redirect).
+  @Get(':provider/callback')
+  async callback(
+    @Req() req: { cookies?: Record<string, string> },
+    @Res() res: Response,
+    @Param('provider') provider: string,
+    @Query('code') code?: string,
+    @Query('state') state?: string,
+  ) {
+    const back = (status: string) => res.redirect(`${this.appBase()}/app/profile?connect=${status}`);
+    if (!isProviderId(provider)) return back('error');
+    const userId = verifySession(req.cookies?.[COOKIE], this.cfg.sessionSecret);
+    if (!userId) throw new UnauthorizedException();
+    if (!code || !verifyState(state, provider, userId, this.cfg.sessionSecret)) return back('error');
+
+    const tokens = await exchangeCode(provider, code);
+    if (!tokens) return back('error');
+
+    // Resolve the user's active account (region + circle) from the Common identity store.
+    const user = (await this.router.common().select().from(s.users).where(eq(s.users.id, userId)))[0];
+    const acct = (await this.router.common().select().from(s.userAccounts).where(and(eq(s.userAccounts.userId, userId), eq(s.userAccounts.isDefault, true))))[0]
+      ?? (await this.router.common().select().from(s.userAccounts).where(eq(s.userAccounts.userId, userId)))[0];
+    if (!user || !acct) return back('error');
+    const region = acct.region as Principal['region'];
+    const circleId = acct.circleId;
+
+    await this.persistToken(provider, region, circleId, userId, tokens);
+    return back(`ok:${provider}`);
+  }
+
+  // Import contacts from a connected account (returns normalized contacts; the client adds
+  // them as contact points and saves). Refreshes the access token when needed.
+  @Post(':provider/import-contacts')
+  @UseGuards(AuthGuard)
+  async importContacts(@CurrentUser() p: Principal, @Param('provider') provider: string) {
+    if (!isProviderId(provider)) throw new BadRequestException('Unknown provider');
+    const circleId = this.circleOf(p);
+    const db = this.router.db(p.region);
+    const row = (await db.select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.providerId, provider))))[0];
+    if (!row || !row.config) throw new BadRequestException('Account not connected');
+
+    const aad = this.aad(provider, circleId);
+    const stored = (row.config as { token?: EnvelopeEnvelope }).token;
+    if (!stored) throw new BadRequestException('Account not connected');
+    let tokens = this.crypto.openJson<TokenSet>(stored, aad);
+
+    if (tokens.expiresAt < Date.now() + 30_000 && tokens.refreshToken) {
+      const refreshed = await refreshAccess(provider, tokens.refreshToken);
+      if (refreshed) {
+        tokens = { ...refreshed, refreshToken: refreshed.refreshToken ?? tokens.refreshToken };
+        await this.persistToken(provider, p.region, circleId, p.userId, tokens);
+      }
+    }
+    const contacts = await fetchContacts(provider, tokens.accessToken);
+    return { provider, count: contacts.length, contacts };
+  }
+
+  private async persistToken(provider: ProviderId, region: Principal['region'], circleId: string, userId: string, tokens: TokenSet) {
+    const db = this.router.db(region);
+    const aad = this.aad(provider, circleId);
+    const sealed = this.crypto.sealJson(tokens, region, aad);
+    const now = Date.now();
+    const existing = (await db.select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.providerId, provider))))[0];
+    if (existing) {
+      await db.update(s.connections).set({
+        credentialsRef: `secret://${region}/${circleId}/${provider}`,
+        config: { token: sealed }, status: 'active', updatedBy: userId, updatedAt: now,
+      }).where(eq(s.connections.id, existing.id));
+    } else {
+      await db.insert(s.connections).values({
+        id: `conn_${Math.random().toString(36).slice(2, 12)}`,
+        circleId, region, providerId: provider, kind: provider === 'google' ? 'gmail' : 'outlook_mail', authKind: 'oauth2',
+        credentialsRef: `secret://${region}/${circleId}/${provider}`,
+        config: { token: sealed }, syncMode: 'on_demand', status: 'active',
+        createdBy: userId, updatedBy: userId, createdAt: now, updatedAt: now,
+      });
+    }
+  }
+}

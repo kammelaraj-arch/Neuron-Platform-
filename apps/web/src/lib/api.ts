@@ -155,11 +155,21 @@ export interface PersonPatch {
   attributes?: Record<string, unknown>;
 }
 
+export interface ConnectProvider { id: 'google' | 'microsoft'; label: string; configured: boolean; connected: boolean }
+export interface ImportedContact { name?: string; emails: string[]; phones: string[] }
+export interface ImportContactsResult { provider: string; count: number; contacts: ImportedContact[] }
+
 export const api = {
   profile: {
     me: () => call<ProfileMe>('/me'),
     update: (personId: string, patch: PersonPatch) =>
       call<{ ok: true }>(`/persons/${personId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  },
+  // Connect external accounts (production OAuth) and import their contacts.
+  connect: {
+    providers: () => call<ConnectProvider[]>('/connect/providers'),
+    start: (provider: string) => call<{ url: string }>(`/connect/${provider}/start`),
+    importContacts: (provider: string) => call<ImportContactsResult>(`/connect/${provider}/import-contacts`, { method: 'POST' }),
   },
   address: {
     lookup: (q: string) => call<AddressLookup>(`/address/lookup?q=${encodeURIComponent(q)}`),
