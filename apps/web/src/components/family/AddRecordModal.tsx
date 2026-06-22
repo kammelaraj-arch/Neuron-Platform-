@@ -52,8 +52,34 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
   const [addrHits, setAddrHits] = useState<AddressCandidate[]>([]);
   const [addrMsg, setAddrMsg] = useState('');
   const [addrBusy, setAddrBusy] = useState(false);
+  // Auto-fill from a photo of the document (OCR/vision) + a verify gate.
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrMsg, setOcrMsg] = useState('');
+  const [autofilled, setAutofilled] = useState(false);
+  const [verified, setVerified] = useState(false);
 
   const set = (k: string, v: string) => setValues((s) => ({ ...s, [k]: v }));
+
+  const imageFile = files.find((f) => /^image\//i.test(f.mime));
+  // Send the uploaded/captured document image to the per-fabric OCR provider, pre-fill the
+  // fields it reads, and ask the user to verify before saving. No provider → a clear message.
+  const autofillFromPhoto = async () => {
+    if (!imageFile || !apiEnabled()) { setOcrMsg('Add a photo or scan of the document first.'); return; }
+    setOcrBusy(true); setOcrMsg('');
+    try {
+      const res = await api.records.extract({
+        type, country, imageBase64: imageFile.dataBase64, mime: imageFile.mime,
+        fields: fields.map((f) => ({ key: f.key, label: f.label })),
+      });
+      if (!res.configured) { setOcrMsg('Auto-fill from photo isn’t set up yet — ask the admin to add a Document OCR provider in Configuration management.'); return; }
+      const got = Object.entries(res.fields).filter(([, v]) => String(v).trim() !== '');
+      if (got.length === 0) { setOcrMsg(res.error ? `Couldn’t read the document (${res.error}).` : 'Couldn’t read any fields — enter them manually.'); return; }
+      setValues((s) => { const n = { ...s }; for (const [k, v] of got) n[k] = String(v); return n; });
+      setAutofilled(true); setVerified(false);
+      setOcrMsg(`Auto-filled ${got.length} field${got.length === 1 ? '' : 's'} from your photo — please review and verify each one.`);
+    } catch (e) { setOcrMsg(e instanceof ApiError ? e.message : 'Auto-fill failed — enter the details manually.'); }
+    finally { setOcrBusy(false); }
+  };
 
   const findAddress = async () => {
     if (!addrQ.trim() || !apiEnabled()) { setAddrMsg('Enter a postcode/PIN or street to search.'); return; }
@@ -176,22 +202,37 @@ export function AddRecordModal({ category, type, label, supersedesId, onClose, o
           <div>
             <span style={{ fontSize: 12, fontWeight: 600, color: '#344054' }}>Document scan or photo</span>
             <div style={{ marginTop: 6 }}>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
                 <DocumentUploadControl value={files} onChange={setFiles} label="scan or PDF" />
                 <button type="button" className="anv-btn" onClick={() => setCamera(true)}>
                   <Icon name="camera" size={15} /> Take photo
                 </button>
+                {imageFile && (
+                  <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={autofillFromPhoto} disabled={ocrBusy}>
+                    <Icon name="fact_check" size={15} color="#fff" /> {ocrBusy ? 'Reading…' : 'Auto-fill from photo'}
+                  </button>
+                )}
               </div>
             </div>
-            <p style={{ margin: '6px 0 0', fontSize: 11, color: '#98A2B3' }}>Images or PDF, up to 8 MB each. Executables and archives are blocked.</p>
+            <p style={{ margin: '6px 0 0', fontSize: 11, color: '#98A2B3' }}>Images or PDF, up to 8 MB each. Executables and archives are blocked. Add a photo, then “Auto-fill from photo” to read the details automatically.</p>
+            {ocrMsg && <p style={{ margin: '6px 0 0', fontSize: 11.5, color: ocrMsg.startsWith('Auto-filled') ? '#067647' : '#9A6700' }}>{ocrMsg}</p>}
           </div>
+
+          {autofilled && (
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: 10, background: verified ? '#ECFDF3' : '#FFF7E6', border: `1px solid ${verified ? '#A6F4C5' : '#FFE6B0'}`, borderRadius: 10, fontSize: 12.5, color: verified ? '#067647' : '#7A4D00' }}>
+              <span style={{ flex: 1 }}>These details were auto-filled from your photo. Please review them against the document, then confirm.</span>
+              <button type="button" className="anv-btn" onClick={() => setVerified((v) => !v)} style={verified ? { borderColor: '#067647', color: '#067647' } : undefined}>
+                <Icon name={verified ? 'check' : 'fact_check'} size={14} color={verified ? '#067647' : undefined} /> {verified ? 'Verified' : 'I’ve verified these'}
+              </button>
+            </div>
+          )}
 
           {!apiEnabled() && <p style={{ margin: 0, fontSize: 11.5, color: '#8A94A6' }}>Saved in this session (sign-in storage connects automatically when the backend is configured).</p>}
           {error && <p style={{ margin: 0, fontSize: 12.5, color: '#B42318', fontWeight: 600 }}>{error}</p>}
         </div>
         <div className="anv-modal-foot">
           <button type="button" className="anv-btn" onClick={onClose}>Cancel</button>
-          <button type="button" className="anv-btn anv-btn-primary" onClick={save} disabled={!title.trim() || busy} style={{ border: 'none' }}>
+          <button type="button" className="anv-btn anv-btn-primary" onClick={save} disabled={!title.trim() || busy || (autofilled && !verified)} style={{ border: 'none' }} title={autofilled && !verified ? 'Tick the verify box to save auto-filled details' : undefined}>
             {busy ? 'Saving…' : 'Save to library'}
           </button>
         </div>

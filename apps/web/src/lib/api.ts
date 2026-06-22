@@ -296,6 +296,8 @@ export const api = {
     create: (input: CreateRecordInput) => call<RecordItem>('/records', { method: 'POST', body: JSON.stringify(input) }),
     update: (id: string, body: { title?: string; data?: Record<string, unknown> }) =>
       call<RecordItem>(`/records/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    extract: (body: { type: string; country: string; imageBase64: string; mime: string; fields: { key: string; label: string }[] }) =>
+      call<{ configured: boolean; provider?: string; fields: Record<string, string>; error?: string }>('/records/extract', { method: 'POST', body: JSON.stringify(body) }),
     remove: (id: string) => call<{ ok: true }>(`/records/${id}`, { method: 'DELETE' }),
     addFile: (recordId: string, file: { name: string; mime: string; size: number; dataBase64: string }) =>
       call<RecordFileMeta>(`/records/${recordId}/files`, { method: 'POST', body: JSON.stringify(file) }),

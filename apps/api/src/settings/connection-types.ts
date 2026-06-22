@@ -18,7 +18,7 @@ export interface ConfigFieldDef {
 export interface ConnectionTypeDef {
   kind: string;
   label: string;
-  group: 'Database' | 'API' | 'Address' | 'Contacts' | 'Storage' | 'Messaging';
+  group: 'Database' | 'API' | 'Address' | 'Contacts' | 'Storage' | 'Messaging' | 'AI & OCR';
   /** What the platform uses this kind for internally (resolution), if any. */
   fields: ConfigFieldDef[];
 }
@@ -63,6 +63,13 @@ export const CONNECTION_TYPES: ConnectionTypeDef[] = [
   ] },
   { kind: 'ideal_postcodes', label: 'Ideal Postcodes (address — UK house-level)', group: 'Address', fields: [
     { key: 'api_key', label: 'API key', type: 'password', secret: true, required: true },
+  ] },
+  // --- Document OCR / AI vision (auto-fill a record from a photo of the document) ---
+  { kind: 'document_ai', label: 'Document OCR / AI vision (auto-fill from a photo)', group: 'AI & OCR', fields: [
+    { key: 'provider', label: 'Provider (openai | anthropic)', required: true, placeholder: 'openai' },
+    { key: 'api_key', label: 'API key', type: 'password', secret: true, required: true },
+    { key: 'model', label: 'Model', placeholder: 'gpt-4o-mini / claude-3-5-sonnet-latest' },
+    { key: 'endpoint', label: 'API endpoint (optional override)', type: 'url' },
   ] },
   // --- Contacts import (OAuth, per fabric) ---
   { kind: 'google_oauth', label: 'Google OAuth (Gmail contacts)', group: 'Contacts', fields: [
