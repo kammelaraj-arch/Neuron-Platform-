@@ -7,6 +7,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { asc, eq } from 'drizzle-orm';
+import { generateTotpSecret, totpAuthUri, verifyTotp } from '@anvaya/domain';
 import { isLocked, recordFailure, clearAttempts } from '../security/lockout';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
@@ -91,6 +92,63 @@ export class AdminSettingsController {
     const ok = await bcrypt.compare((body?.pin ?? '').trim(), hash);
     if (ok) clearAttempts(key); else recordFailure(key);
     return { ok };
+  }
+
+  // --- Per-user authenticator (TOTP) second factor — PIN + OTP ---
+  // Any signed-in user can enrol their OWN authenticator app. The PIN is something you know; the
+  // OTP is something you have (a time-based code from your phone) — together a strong step-up for
+  // unlocking the Digital Locker / destructive actions. SMS/email OTP is deliberately NOT used:
+  // an authenticator code never traverses an interceptable channel after the one-time enrolment.
+
+  /** Whether the caller has an authenticator enrolled and activated. */
+  @Get('security/otp')
+  async otpStatus(@CurrentUser() p: Principal) {
+    return this.settings.totpStatus(p.userId);
+  }
+
+  /** Begin enrolment: mint a fresh secret (stored inactive) and return the otpauth URI + secret
+   *  so the UI can render a QR code / manual key. Activated only after a code is verified. */
+  @Post('security/otp/enroll')
+  async otpEnroll(@CurrentUser() p: Principal) {
+    const secret = generateTotpSecret();
+    await this.settings.setTotp(p.userId, secret, false, p.userId);
+    const u = (await this.router.common().select().from(s.users).where(eq(s.users.id, p.userId)))[0];
+    const account = u?.email ?? p.userId;
+    return { secret, otpauthUri: totpAuthUri(secret, account, 'Anvaya') };
+  }
+
+  /** Confirm enrolment: verify a code against the pending secret, then activate it. */
+  @Post('security/otp/activate')
+  async otpActivate(@CurrentUser() p: Principal, @Body() body: { code?: string }) {
+    const rec = await this.settings.readTotp(p.userId);
+    if (!rec) throw new BadRequestException('No enrolment in progress — start enrolment first.');
+    if (!verifyTotp(rec.secret, (body?.code ?? '').trim())) throw new BadRequestException('That code is not valid — check your authenticator and try again.');
+    await this.settings.setTotp(p.userId, rec.secret, true, p.userId);
+    return { ok: true };
+  }
+
+  /** Verify an OTP step-up (rate-limited, like the PIN). Returns ok:true when no OTP is enrolled
+   *  so callers can treat OTP as optional-but-enforced-when-present. */
+  @Post('security/otp/verify')
+  async otpVerify(@CurrentUser() p: Principal, @Body() body: { code?: string }) {
+    const key = `otp:${p.userId}`;
+    if (isLocked(key)) throw new ForbiddenException('Too many incorrect codes — try again later.');
+    const rec = await this.settings.readTotp(p.userId);
+    if (!rec || !rec.active) return { ok: true, enrolled: false };
+    const ok = verifyTotp(rec.secret, (body?.code ?? '').trim());
+    if (ok) clearAttempts(key); else recordFailure(key);
+    return { ok, enrolled: true };
+  }
+
+  /** Disable the authenticator. Requires a current valid code (proves it's really you). */
+  @Delete('security/otp')
+  async otpDisable(@CurrentUser() p: Principal, @Body() body: { code?: string }) {
+    const rec = await this.settings.readTotp(p.userId);
+    if (rec?.active && !verifyTotp(rec.secret, (body?.code ?? '').trim())) {
+      throw new BadRequestException('Enter a current authenticator code to turn off OTP.');
+    }
+    await this.settings.clearTotp(p.userId);
+    return { ok: true };
   }
 
   /** The fabrics that can be configured + the connection-type catalogue (for the wizard). */

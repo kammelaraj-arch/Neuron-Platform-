@@ -9,6 +9,7 @@ export * from './family/temporal';
 export * from './family/versioned-attribute';
 export * from './secrets/api-key';
 export * from './secrets/envelope';
+export * from './secrets/totp';
 export * from './uploads/file-policy';
 export * from './audit/hash-chain';
 export * from './rbac/resolve';

@@ -199,6 +199,39 @@ export class SettingsService implements OnModuleInit {
     await this.db('MAIN').delete(s.settings).where(eq(s.settings.id, this.SECURITY_PIN_ID));
   }
 
+  // --- Per-user authenticator (TOTP) second factor ---
+  // The authenticator secret is SEALED in the Main fabric's settings store, keyed per user, and
+  // never returned in plaintext after enrolment. `active` flips true once the user proves they
+  // scanned it by entering a valid code. A pending (inactive) secret is overwritten on re-enrol.
+  private totpId(userId: string): string { return `sys_security.totp.${userId}`; }
+  async totpStatus(userId: string): Promise<{ enrolled: boolean; active: boolean }> {
+    const row = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, this.totpId(userId))))[0];
+    if (!row?.valueEnvelope) return { enrolled: false, active: false };
+    try {
+      const v = JSON.parse(this.openValue('MAIN', row.valueEnvelope as EnvelopeEnvelope, this.aad('MAIN', this.totpId(userId))) ?? '{}');
+      return { enrolled: true, active: Boolean(v.active) };
+    } catch { return { enrolled: false, active: false }; }
+  }
+  async setTotp(userId: string, secret: string, active: boolean, by: string): Promise<void> {
+    const id = this.totpId(userId);
+    const sealed = this.sealValue('MAIN', JSON.stringify({ secret, active }), this.aad('MAIN', id));
+    const now = Date.now();
+    const existing = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, id)))[0];
+    if (existing) await this.db('MAIN').update(s.settings).set({ valueEnvelope: sealed, secret: true, updatedBy: by, updatedAt: now }).where(eq(s.settings.id, id));
+    else await this.db('MAIN').insert(s.settings).values({ id, sourceId: 'sys_security', key: `totp.${userId}`, valueEnvelope: sealed, secret: true, status: 'active', updatedBy: by, updatedAt: now });
+  }
+  async readTotp(userId: string): Promise<{ secret: string; active: boolean } | undefined> {
+    const row = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, this.totpId(userId))))[0];
+    if (!row?.valueEnvelope) return undefined;
+    try {
+      const v = JSON.parse(this.openValue('MAIN', row.valueEnvelope as EnvelopeEnvelope, this.aad('MAIN', this.totpId(userId))) ?? '{}');
+      return typeof v.secret === 'string' ? { secret: v.secret, active: Boolean(v.active) } : undefined;
+    } catch { return undefined; }
+  }
+  async clearTotp(userId: string): Promise<void> {
+    await this.db('MAIN').delete(s.settings).where(eq(s.settings.id, this.totpId(userId)));
+  }
+
   /** True when an active data source of `kind` exists in the fabric (has any config). */
   async hasKind(fabric: Fabric, kind: string): Promise<boolean> {
     const src = (await this.db(fabric).select().from(s.dataSources).where(and(eq(s.dataSources.kind, kind), eq(s.dataSources.status, 'active'))))[0];

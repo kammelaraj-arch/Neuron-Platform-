@@ -5,6 +5,7 @@
 // pattern). The PIN is stored hashed server-side; it's never shown back.
 
 import { useCallback, useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { api, apiEnabled, ApiError } from '@/lib/api';
 
 export default function AdminSettingsPage() {
@@ -15,14 +16,45 @@ export default function AdminSettingsPage() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Authenticator (TOTP) second factor.
+  const [otp, setOtp] = useState<{ enrolled: boolean; active: boolean }>({ enrolled: false, active: false });
+  const [otpSecret, setOtpSecret] = useState('');
+  const [otpQr, setOtpQr] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpMsg, setOtpMsg] = useState('');
+
   const load = useCallback(async () => {
     if (!apiEnabled()) return;
     try {
-      const [w, s] = await Promise.all([api.admin.whoami(), api.admin.securityPinStatus()]);
-      setWho(w); setPinConfigured(s.configured);
+      const [w, s, o] = await Promise.all([api.admin.whoami(), api.admin.securityPinStatus(), api.admin.otpStatus()]);
+      setWho(w); setPinConfigured(s.configured); setOtp(o);
     } catch { /* not signed in */ }
   }, []);
   useEffect(() => { void load(); }, [load]);
+
+  const startOtp = async () => {
+    setOtpMsg(''); setBusy(true);
+    try {
+      const { secret, otpauthUri } = await api.admin.otpEnroll();
+      setOtpSecret(secret);
+      // Render the QR entirely in the browser — the secret never leaves the device.
+      setOtpQr(await QRCode.toDataURL(otpauthUri, { margin: 1, width: 196 }));
+    } catch (e) { setOtpMsg(e instanceof ApiError ? e.message : 'Could not start enrolment.'); } finally { setBusy(false); }
+  };
+  const activateOtp = async () => {
+    setOtpMsg('');
+    if (!/^\d{6}$/.test(otpCode)) { setOtpMsg('Enter the 6-digit code from your authenticator.'); return; }
+    setBusy(true);
+    try { await api.admin.otpActivate(otpCode); setOtpSecret(''); setOtpQr(''); setOtpCode(''); setOtpMsg('Authenticator turned on.'); await load(); }
+    catch (e) { setOtpMsg(e instanceof ApiError ? e.message : 'Could not verify the code.'); } finally { setBusy(false); }
+  };
+  const disableOtp = async () => {
+    setOtpMsg('');
+    if (otp.active && !/^\d{6}$/.test(otpCode)) { setOtpMsg('Enter a current 6-digit code to turn off OTP.'); return; }
+    setBusy(true);
+    try { await api.admin.otpDisable(otpCode); setOtpCode(''); setOtpMsg('Authenticator turned off.'); await load(); }
+    catch (e) { setOtpMsg(e instanceof ApiError ? e.message : 'Could not turn off OTP.'); } finally { setBusy(false); }
+  };
 
   const isAdmin = who?.isPlatformAdmin ?? false;
 
@@ -96,6 +128,53 @@ export default function AdminSettingsPage() {
               <p style={{ fontSize: 12.5, color: '#9A6700' }}>Only the platform admin can change the security PIN.</p>
             )}
             {msg && <div style={{ marginTop: 12, fontSize: 13, color: msg.includes('Could not') || msg.includes('must') || msg.includes('match') ? '#F97066' : '#067647' }}>{msg}</div>}
+          </section>
+
+          {/* Authenticator (TOTP) — PIN + OTP */}
+          <section className="admin-card" style={card}>
+            <h2 style={{ margin: '0 0 6px', fontSize: 15 }}>Authenticator app (one-time codes)</h2>
+            <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-secondary)' }}>
+              Add a second factor for unlocking the Digital Locker and confirming sensitive actions: a
+              6-digit code from an authenticator app (Google Authenticator, Authy, 1Password). The PIN is
+              something you <em>know</em>; this code is something you <em>have</em>. We don&apos;t use SMS or
+              email codes — an authenticator code is never sent over a network that could be intercepted.
+            </p>
+            <div style={{ fontSize: 13, marginBottom: 12 }}>
+              Status: <strong style={{ color: otp.active ? '#067647' : '#98A2B3' }}>{otp.active ? 'Authenticator is on' : 'Not set up'}</strong>
+            </div>
+
+            {!otp.active && !otpQr && (
+              <button type="button" style={btnP} disabled={busy} onClick={startOtp}>Set up authenticator</button>
+            )}
+
+            {otpQr && !otp.active && (
+              <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={otpQr} alt="Authenticator QR code" width={196} height={196} style={{ borderRadius: 10, border: '1px solid var(--glass-border)', background: '#fff' }} />
+                <div style={{ flex: 1, minWidth: 220 }}>
+                  <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--text-secondary)' }}>
+                    Scan the QR with your authenticator app, or enter this key manually:
+                  </p>
+                  <code style={{ display: 'block', padding: '8px 10px', background: 'var(--glass)', borderRadius: 8, fontSize: 13, letterSpacing: '1px', wordBreak: 'break-all', marginBottom: 12 }}>{otpSecret}</code>
+                  <p style={{ margin: '0 0 6px', fontSize: 12, fontWeight: 600 }}>Then enter the 6-digit code to confirm:</p>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <input style={{ ...inp, maxWidth: 130 }} inputMode="numeric" value={otpCode} placeholder="000000" onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+                    <button type="button" style={btnP} disabled={busy} onClick={activateOtp}>Turn on</button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {otp.active && (
+              <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 12, fontWeight: 600 }}>Current code (to turn off)</span>
+                  <input style={{ ...inp, maxWidth: 130 }} inputMode="numeric" value={otpCode} placeholder="000000" onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+                </label>
+                <button type="button" style={btnS} disabled={busy} onClick={disableOtp}>Turn off authenticator</button>
+              </div>
+            )}
+            {otpMsg && <div style={{ marginTop: 12, fontSize: 13, color: /Could not|Enter|not valid/.test(otpMsg) ? '#F97066' : '#067647' }}>{otpMsg}</div>}
           </section>
         </>
       )}

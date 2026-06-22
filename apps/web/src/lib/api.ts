@@ -225,6 +225,11 @@ export const api = {
     setSecurityPin: (pin: string) => call<{ ok: true }>('/admin/security/pin', { method: 'PUT', body: JSON.stringify({ pin }) }),
     clearSecurityPin: () => call<{ ok: true }>('/admin/security/pin', { method: 'DELETE' }),
     verifySecurityPin: (pin: string) => call<{ ok: boolean }>('/admin/security/pin/verify', { method: 'POST', body: JSON.stringify({ pin }) }),
+    otpStatus: () => call<{ enrolled: boolean; active: boolean }>('/admin/security/otp'),
+    otpEnroll: () => call<{ secret: string; otpauthUri: string }>('/admin/security/otp/enroll', { method: 'POST' }),
+    otpActivate: (code: string) => call<{ ok: true }>('/admin/security/otp/activate', { method: 'POST', body: JSON.stringify({ code }) }),
+    otpVerify: (code: string) => call<{ ok: boolean; enrolled: boolean }>('/admin/security/otp/verify', { method: 'POST', body: JSON.stringify({ code }) }),
+    otpDisable: (code: string) => call<{ ok: true }>('/admin/security/otp', { method: 'DELETE', body: JSON.stringify({ code }) }),
     configMeta: () => call<ConfigMeta>('/admin/config/meta'),
     dataSources: (fabric: string) => call<DataSourcesResponse>(`/admin/datasources?fabric=${fabric}`),
     addDataSource: (fabric: string, kind: string, name: string) =>
