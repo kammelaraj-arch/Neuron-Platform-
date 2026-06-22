@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { scryptSync, createHmac } from 'node:crypto';
 import { seal, open, wrapKey, unwrapKey, generateDataKey } from '@anvaya/domain';
 import type { EnvelopeEnvelope, KeyRef, RegionCode, WrappedKey } from '@anvaya/contracts';
+import { makeKekProvider, type KekProvider } from './kek-provider';
 
 // Encryption at rest for personal record data + document scans. Real envelope encryption
 // (AES-256-GCM) using the @anvaya/domain primitives:
@@ -14,22 +15,41 @@ import type { EnvelopeEnvelope, KeyRef, RegionCode, WrappedKey } from '@anvaya/c
 @Injectable()
 export class EncryptionService {
   private readonly kekCache = new Map<string, Buffer>();
+  private readonly provider: KekProvider = makeKekProvider();
 
-  /** Resolve the master KEK for a country cell. Order: DATA_KEK_<REGION> → DATA_KEK →
-   *  a deterministic fallback from SESSION_SECRET. The fallback is REGION-INDEPENDENT (same
-   *  salt as before) so data sealed before per-country keys existed still opens; per-country
-   *  isolation kicks in once DATA_KEK_<REGION> is provisioned. */
+  /**
+   * Populate the KEK cache from the custody provider (e.g. our Vault) at startup, so the hot
+   * crypto path stays synchronous. A provider miss (Vault sealed/unreachable, or a region not
+   * yet seeded) leaves the cache empty for that region → kekFor falls back to the env/derived
+   * KEK. This makes enabling Vault non-destructive: existing data always still opens.
+   */
+  async loadKeys(regions: RegionCode[]): Promise<void> {
+    if (this.provider.name === 'env') return;
+    for (const region of regions) {
+      const k = await this.provider.fetchKek(region);
+      if (k) this.kekCache.set(region, k);
+    }
+    const platform = await this.provider.fetchKek('__platform__');
+    if (platform) this.kekCache.set('__platform__', platform);
+    // eslint-disable-next-line no-console
+    console.log(`KEK custody: ${this.provider.name} (${this.kekCache.size} key(s) loaded; env fallback active for the rest)`);
+  }
+
+  /** The env/derived KEK for a region — the fallback used when no custody provider supplied one.
+   *  Order: DATA_KEK_<REGION> → DATA_KEK → deterministic SESSION_SECRET derivation. */
+  private envKek(region: RegionCode): Buffer {
+    const fromEnv = process.env[`DATA_KEK_${region}`] ?? process.env.DATA_KEK;
+    if (fromEnv && Buffer.from(fromEnv, 'base64').length === 32) return Buffer.from(fromEnv, 'base64');
+    const base = process.env.SESSION_SECRET ?? 'anvaya-dev-kek';
+    return scryptSync(base, 'anvaya-data-kek-v1', 32);
+  }
+
+  /** Resolve the master KEK for a country cell: a provider-loaded key (cached) if present,
+   *  otherwise the env/derived KEK. Per-country isolation kicks in once a per-region KEK exists. */
   private kekFor(region: RegionCode): Buffer {
     const cached = this.kekCache.get(region);
     if (cached) return cached;
-    const fromEnv = process.env[`DATA_KEK_${region}`] ?? process.env.DATA_KEK;
-    let kek: Buffer;
-    if (fromEnv && Buffer.from(fromEnv, 'base64').length === 32) {
-      kek = Buffer.from(fromEnv, 'base64');
-    } else {
-      const base = process.env.SESSION_SECRET ?? 'anvaya-dev-kek';
-      kek = scryptSync(base, 'anvaya-data-kek-v1', 32);
-    }
+    const kek = this.envKek(region);
     this.kekCache.set(region, kek);
     return kek;
   }
