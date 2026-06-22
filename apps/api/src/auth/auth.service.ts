@@ -1,7 +1,7 @@
 import { Injectable, ConflictException, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { and, eq } from 'drizzle-orm';
-import { createAccount } from '@anvaya/domain';
+import { createAccount, accountReference, profileReference } from '@anvaya/domain';
 import type { RegionCode, EnvelopeEnvelope } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { GraphRepo } from '../graph/graph-repo';
@@ -57,10 +57,10 @@ export class AuthService {
     const by = acct.user.id;
     await db.insert(s.organisations).values({ id: acct.organisation.id, name: acct.organisation.name, homeRegion: region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await db.insert(s.circles).values({ circleId: acct.circle.circleId, organisationId: acct.organisation.id, circleType: 'family', region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
-    await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, displayName: input.displayName, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, profileRef: profileReference(region), displayName: input.displayName, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await db.insert(s.memberships).values({ id: `m_${rid()}`, personId: acct.ownerPersonId, circleId: acct.circle.circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     // Identity + routing → the Common DB (global control plane).
-    await common.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, username: input.email, email: input.email, passwordHash, displayName: input.displayName, region, mustChangePassword: input.password === undefined, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await common.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, accountRef: accountReference(), username: input.email, email: input.email, passwordHash, displayName: input.displayName, region, mustChangePassword: input.password === undefined, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await common.insert(s.userAccounts).values({ userId: acct.user.id, circleId: acct.circle.circleId, organisationId: acct.organisation.id, personId: acct.ownerPersonId, region, label: orgName, isDefault: true, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
 
     // Mirror to the knowledge graph — best-effort. Postgres is the source of truth, so a
@@ -140,7 +140,7 @@ export class AuthService {
     const by = p.userId;
     await cell.insert(s.organisations).values({ id: orgId, name: label, homeRegion: region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await cell.insert(s.circles).values({ circleId, organisationId: orgId, circleType: 'family', region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
-    await cell.insert(s.persons).values({ id: personId, circleId, region, displayName: user.displayName, attributes: { email: user.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await cell.insert(s.persons).values({ id: personId, circleId, region, profileRef: profileReference(region), displayName: user.displayName, attributes: { email: user.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await cell.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await common.insert(s.userAccounts).values({ userId: p.userId, circleId, organisationId: orgId, personId, region, label, isDefault: false, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     // Mirror the new account's owner into the country's knowledge graph (best-effort).

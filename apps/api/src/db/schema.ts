@@ -41,6 +41,8 @@ export const persons = pgTable('persons', {
   id: varchar('id', { length: 64 }).primaryKey(),
   circleId: varchar('circle_id', { length: 64 }).notNull(),
   region: varchar('region', { length: 4 }).notNull(),
+  /** Country-specific profile id (e.g. UK-1A2B3C4D) — unique within this country cell. */
+  profileRef: varchar('profile_ref', { length: 24 }),
   displayName: text('display_name'),
   legalFirstName: text('legal_first_name'),
   surname: text('surname'),
@@ -54,6 +56,20 @@ export const persons = pgTable('persons', {
   ...audit,
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
+// Blind-index of a person's strong identifiers (national IDs / passport / licence) — the
+// de-duplication store. `idKey` is the region-scoped HMAC of the normalized identifier (no
+// plaintext), PRIMARY KEY so two profiles in the same country cannot claim the same ID.
+export const identityClaims = pgTable('identity_claims', {
+  idKey: varchar('id_key', { length: 80 }).primaryKey(),
+  personId: varchar('person_id', { length: 64 }).notNull(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  kind: varchar('kind', { length: 32 }).notNull(),
+  label: text('label').notNull(),
+  createdBy: varchar('created_by', { length: 64 }).notNull(),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
 });
 
 export const memberships = pgTable('memberships', {
@@ -73,6 +89,8 @@ export const users = pgTable('users', {
   id: varchar('id', { length: 64 }).primaryKey(),
   organisationId: varchar('organisation_id', { length: 64 }).notNull(),
   personId: varchar('person_id', { length: 64 }),
+  /** Internal account reference (e.g. ANV-1A2B3C4D5E) — stable, shown to the user/support. */
+  accountRef: varchar('account_ref', { length: 24 }),
   username: varchar('username', { length: 160 }).notNull().unique(),
   email: varchar('email', { length: 200 }).notNull(),
   passwordHash: text('password_hash').notNull(),

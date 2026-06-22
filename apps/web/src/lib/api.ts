@@ -139,6 +139,8 @@ export interface AddressLookup { provider: string; configured: boolean; candidat
 
 export interface PersonRecord {
   id: string;
+  /** Country-specific profile id (e.g. UK-1A2B3C4D). */
+  profileRef?: string | null;
   displayName: string | null;
   legalFirstName: string | null;
   surname: string | null;
@@ -146,7 +148,7 @@ export interface PersonRecord {
   attributes: Record<string, unknown>;
 }
 export interface ProfileMe {
-  user: { id: string; email: string; displayName: string | null; region: RegionCode };
+  user: { id: string; email: string; displayName: string | null; region: RegionCode; accountRef?: string | null };
   person: PersonRecord | null;
   circleId: string | null;
 }
@@ -185,7 +187,7 @@ export const api = {
   profile: {
     me: () => call<ProfileMe>('/me'),
     update: (personId: string, patch: PersonPatch) =>
-      call<{ ok: true }>(`/persons/${personId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+      call<{ ok: true; duplicateWarning?: string }>(`/persons/${personId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   },
   // Connect external accounts (production OAuth) and import their contacts.
   connect: {

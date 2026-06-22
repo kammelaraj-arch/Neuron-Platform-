@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Param, Query, Res, UseGuards, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Body, Controller, Get, Post, Param, Query, Res, UseGuards, BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
 import type { Response } from 'express';
 import { and, eq } from 'drizzle-orm';
 import { RegionRouter } from '../db/region-router';
@@ -8,7 +8,8 @@ import { EncryptionService } from '../crypto/encryption.service';
 import { GraphRepo } from '../graph/graph-repo';
 import { regimesFor } from '../db/regime';
 import type { Principal } from '../auth/auth.service';
-import type { EnvelopeEnvelope } from '@anvaya/contracts';
+import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
+import { extractIdentities } from '@anvaya/domain';
 import * as s from '../db/schema';
 
 // A record's `data` column holds either plaintext (legacy) or a sealed envelope:
@@ -116,8 +117,24 @@ export class RecordsController {
       version = (old.version ?? 1) + 1;
       await db.update(s.records).set({ status: 'historic', validTo: now, updatedAt: now }).where(eq(s.records.id, old.id));
     }
-    const id = `rec_${rid()}`;
     const country = body.country ?? p.region;
+    // De-duplicate on STRONG identifiers (national IDs / passport / licence): within a country,
+    // a given identifier can belong to only one profile. We match on a region-scoped BLIND
+    // INDEX (HMAC) — never the plaintext — so two profiles in the same country can't claim the
+    // same national ID. Same person/circle re-saving (e.g. renewing a document) is allowed.
+    const subject = body.personId || `circle:${circleId}`;
+    const identities = extractIdentities(body.type, body.data);
+    const claims = identities.map((idn) => ({ ...idn, idKey: this.crypto.blindIndex(country as RegionCode, `${idn.kind}:${idn.value}`) }));
+    for (const c of claims) {
+      const existing = (await db.select().from(s.identityClaims).where(eq(s.identityClaims.idKey, c.idKey)))[0];
+      if (existing) {
+        const existingSubject = existing.personId || `circle:${existing.circleId}`;
+        if (existingSubject !== subject) {
+          throw new ConflictException(`This ${c.label} is already registered to another profile in ${country}.`);
+        }
+      }
+    }
+    const id = `rec_${rid()}`;
     const zone = body.zone ?? 'standard';
     // The catalogued entity this record instantiates (separate per country where the
     // document differs); fall back to a plain per-type id if the client didn't supply one.
@@ -131,6 +148,12 @@ export class RecordsController {
       data: sealed, status: 'current', version, supersedesId: body.supersedesId ?? null,
       validFrom: now, validTo: null, createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
     });
+    // Claim this profile's strong identifiers so a future duplicate is blocked (idempotent).
+    for (const c of claims) {
+      await db.insert(s.identityClaims)
+        .values({ idKey: c.idKey, personId: body.personId ?? '', circleId, region: country, kind: c.kind, label: c.label, createdBy: p.userId, createdAt: now })
+        .onConflictDoNothing();
+    }
     // Mirror into the country knowledge graph (best-effort): a Document node + HOLDS edge.
     // Non-sensitive metadata only — the sealed field data never leaves Postgres.
     try {

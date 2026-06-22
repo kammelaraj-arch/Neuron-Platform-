@@ -19,4 +19,5 @@ export * from './graph/entity-link';
 export * from './fabric/connector';
 export * from './fabric/account';
 export * from './fabric/catalog';
+export * from './fabric/identity';
 export * from './mrz/td3';

@@ -5,6 +5,7 @@ import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { CircleAccess } from '../access/circle-access';
 import type { Principal } from '../auth/auth.service';
 import { GraphRepo } from '../graph/graph-repo';
+import { nameDobKey } from '@anvaya/domain';
 import * as s from '../db/schema';
 
 interface ProfilePatch {
@@ -27,7 +28,7 @@ export class ProfileController {
     const person = user.personId ? (await db.select().from(s.persons).where(eq(s.persons.id, user.personId)))[0] : undefined;
     const circleId = person?.circleId ?? null;
     return {
-      user: { id: user.id, email: user.email, displayName: user.displayName, region: p.region },
+      user: { id: user.id, email: user.email, displayName: user.displayName, region: p.region, accountRef: user.accountRef ?? null },
       person: person ?? null,
       circleId,
     };
@@ -58,6 +59,21 @@ export class ProfileController {
     }).where(eq(s.persons.id, id));
     const name = body.displayName ?? person.displayName ?? `${person.legalFirstName ?? ''} ${person.surname ?? ''}`.trim();
     if (name) await new GraphRepo(this.router.graph(p.region)).upsertPerson({ id, circleId: person.circleId, name });
-    return { ok: true };
+
+    // Soft (non-blocking) duplicate signal: warn if ANOTHER profile in the same circle shares
+    // this name + date of birth (a likely duplicate of the same person). National-ID matches are
+    // hard-blocked elsewhere; this is advisory only.
+    const merged = { ...(person.attributes as Record<string, unknown>), ...(body.attributes ?? {}) };
+    const key = nameDobKey(name, typeof merged.dob === 'string' ? merged.dob : undefined);
+    let duplicateWarning: string | undefined;
+    if (key) {
+      const peers = await db.select().from(s.persons).where(eq(s.persons.circleId, person.circleId));
+      const match = peers.find((q) => q.id !== id && nameDobKey(
+        q.displayName ?? `${q.legalFirstName ?? ''} ${q.surname ?? ''}`.trim(),
+        typeof (q.attributes as Record<string, unknown>)?.dob === 'string' ? (q.attributes as Record<string, string>).dob : undefined,
+      ) === key);
+      if (match) duplicateWarning = 'Another profile with the same name and date of birth already exists in this family — this may be a duplicate.';
+    }
+    return { ok: true, ...(duplicateWarning ? { duplicateWarning } : {}) };
   }
 }

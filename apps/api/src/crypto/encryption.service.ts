@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { scryptSync } from 'node:crypto';
+import { scryptSync, createHmac } from 'node:crypto';
 import { seal, open } from '@anvaya/domain';
 import type { EnvelopeEnvelope, KeyRef, RegionCode } from '@anvaya/contracts';
 
@@ -70,6 +70,17 @@ export class EncryptionService {
       : scryptSync(process.env.SESSION_SECRET ?? 'anvaya-dev-kek', 'anvaya-data-kek-v1', 32);
     this.kekCache.set('__platform__', kek);
     return kek;
+  }
+
+  /**
+   * Deterministic, region-scoped BLIND INDEX of a value (HMAC-SHA256 under the region KEK).
+   * Used to de-duplicate strong identifiers (national IDs) WITHOUT storing their plaintext:
+   * the same value always maps to the same opaque key, so a unique constraint on the key
+   * prevents two profiles in a country claiming the same ID — yet the index can't be reversed
+   * to the original value. Region-scoped so the same ID in two countries never collides.
+   */
+  blindIndex(region: RegionCode, value: string): string {
+    return createHmac('sha256', this.kekFor(region)).update(`bidx:${value}`).digest('hex');
   }
 
   sealPlatform(text: string, aad: string): EnvelopeEnvelope {

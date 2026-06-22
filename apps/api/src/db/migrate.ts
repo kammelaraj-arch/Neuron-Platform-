@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS user_accounts (
   PRIMARY KEY (user_id, circle_id)
 );
 CREATE INDEX IF NOT EXISTS user_accounts_user_idx ON user_accounts (user_id);
+-- Internal account reference (stable, human-readable) — backfilled then made unique.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS account_ref varchar(24);
+UPDATE users SET account_ref = 'ANV-'||upper(substr(md5(id||'ref'),1,10)) WHERE account_ref IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS users_account_ref_uidx ON users (account_ref);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS status varchar(24) NOT NULL DEFAULT 'active';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by varchar(64);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_by varchar(64);
@@ -66,6 +70,17 @@ CREATE TABLE IF NOT EXISTS persons (
 );
 ALTER TABLE persons ADD COLUMN IF NOT EXISTS mobile varchar(32);
 ALTER TABLE persons ADD COLUMN IF NOT EXISTS preferred_language varchar(12);
+-- Country-specific profile id (region-prefixed) — backfilled then made unique per cell.
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS profile_ref varchar(24);
+UPDATE persons SET profile_ref = region||'-'||upper(substr(md5(id),1,8)) WHERE profile_ref IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS persons_profile_ref_uidx ON persons (profile_ref);
+-- De-duplication blind index of strong identifiers (national IDs / passport / licence).
+CREATE TABLE IF NOT EXISTS identity_claims (
+  id_key varchar(80) PRIMARY KEY, person_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL,
+  region varchar(4) NOT NULL, kind varchar(32) NOT NULL, label text NOT NULL,
+  created_by varchar(64) NOT NULL, created_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS identity_claims_person_idx ON identity_claims (person_id);
 CREATE TABLE IF NOT EXISTS memberships (
   id varchar(80) PRIMARY KEY, person_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL,
   role varchar(24) NOT NULL, scope text[] NOT NULL, relationship varchar(32), since bigint NOT NULL

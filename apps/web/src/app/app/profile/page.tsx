@@ -71,6 +71,8 @@ export default function ProfilePage() {
   const [photos, setPhotos] = useState<AudiencePhoto[]>([]);
   const [motherTongue, setMotherTongue] = useState('');
   const [languages, setLanguages] = useState<KnownLanguage[]>([]);
+  const [accountRef, setAccountRef] = useState('');
+  const [profileRef, setProfileRef] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
@@ -81,6 +83,8 @@ export default function ProfilePage() {
     try {
       const m = await api.profile.me();
       setMe(m);
+      setAccountRef(m.user.accountRef ?? '');
+      setProfileRef(m.person?.profileRef ?? '');
       const p = m.person; const a = (p?.attributes ?? {}) as Record<string, unknown>;
       setValues({
         displayName: p?.displayName ?? '', legalFirstName: p?.legalFirstName ?? '', surname: p?.surname ?? '',
@@ -167,7 +171,7 @@ export default function ProfilePage() {
     if (!me?.person || saving) return;
     setSaving(true); setMsg('');
     try {
-      await api.profile.update(me.person.id, {
+      const res = await api.profile.update(me.person.id, {
         displayName: values.displayName, legalFirstName: values.legalFirstName, surname: values.surname, maritalName: values.maritalName,
         attributes: {
           dob: values.dob, gender: values.gender, preferredLanguage: values.preferredLanguage, photo,
@@ -178,7 +182,7 @@ export default function ProfilePage() {
           languages: languages.filter((l) => l.language.trim()),
         },
       });
-      setMsg('Saved.');
+      setMsg(res?.duplicateWarning ? `Saved. ${res.duplicateWarning}` : 'Saved.');
     } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not save.'); } finally { setSaving(false); }
   };
 
@@ -190,6 +194,23 @@ export default function ProfilePage() {
     <div>
       <h1 className="fam-h1">My profile</h1>
       <p className="fam-lead">Your name, photo and contact details. Add as many phones and emails as you need, and import contacts from your phone or a connected account.</p>
+
+      {(accountRef || profileRef) && (
+        <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', margin: '0 0 16px' }}>
+          {accountRef && (
+            <div style={{ fontSize: 12.5 }}>
+              <span style={{ color: '#8A94A6' }}>Account reference</span>{' '}
+              <code style={{ fontWeight: 700, color: '#1F2A3D' }}>{accountRef}</code>
+            </div>
+          )}
+          {profileRef && (
+            <div style={{ fontSize: 12.5 }}>
+              <span style={{ color: '#8A94A6' }}>Profile ID ({region})</span>{' '}
+              <code style={{ fontWeight: 700, color: '#1F2A3D' }}>{profileRef}</code>
+            </div>
+          )}
+        </div>
+      )}
 
       {!apiEnabled() ? (
         <div className="anv-card" style={{ padding: 18 }}>Sign in with the live app to edit your profile.</div>
