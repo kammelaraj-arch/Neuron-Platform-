@@ -40,13 +40,16 @@ export class AdminSettingsController {
   async list(@CurrentUser() p: Principal, @Query('fabric') fabricQ?: string) {
     await this.assertAdmin(p);
     const fabric = this.fabric(fabricQ);
+    // Built-in provisioned sources (the fabric's own DB + graph) shown read-only, then the
+    // admin-added sources with their stored config.
+    const system = this.settings.systemSources(fabric).map((src) => ({ ...src, updatedAt: 0, type: connectionType(src.kind) ?? null }));
     const sources = await this.settings.listSources(fabric);
     const withConfig = await Promise.all(sources.map(async (src) => ({
       ...src,
       type: connectionType(src.kind) ?? null,
       config: await this.settings.listConfig(fabric, src.id),
     })));
-    return { fabric, sources: withConfig };
+    return { fabric, sources: [...system, ...withConfig] };
   }
 
   /** Add a data source (Level 0): pick a connection type + name. */
@@ -70,6 +73,7 @@ export class AdminSettingsController {
     @Body() body: { value?: string },
   ) {
     await this.assertAdmin(p);
+    if (id.startsWith('sys_')) throw new BadRequestException('Provisioned data source is read-only');
     const fabric = this.fabric(fabricQ);
     const src = (await this.settings.listSources(fabric)).find((x) => x.id === id);
     if (!src) throw new BadRequestException('Unknown data source');
@@ -82,6 +86,7 @@ export class AdminSettingsController {
   @Patch('datasources/:id/status')
   async status(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Param('id') id: string, @Body() body: { status?: string }) {
     await this.assertAdmin(p);
+    if (id.startsWith('sys_')) throw new BadRequestException('Provisioned data source is read-only');
     const fabric = this.fabric(fabricQ);
     const status = body?.status === 'disabled' ? 'disabled' : 'active';
     await this.settings.setSourceStatus(fabric, id, status, p.userId);
@@ -91,6 +96,7 @@ export class AdminSettingsController {
   @Delete('datasources/:id')
   async remove(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Param('id') id: string) {
     await this.assertAdmin(p);
+    if (id.startsWith('sys_')) throw new BadRequestException('Provisioned data source is read-only');
     const fabric = this.fabric(fabricQ);
     await this.settings.removeSource(fabric, id);
     return { ok: true };

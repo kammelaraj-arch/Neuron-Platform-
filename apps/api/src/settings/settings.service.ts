@@ -15,8 +15,10 @@ export type Fabric = RegionCode | 'MAIN';
 export const FABRICS: Fabric[] = ['MAIN', 'IN', 'UK', 'US'];
 export const isFabric = (f: string): f is Fabric => (FABRICS as string[]).includes(f);
 
-export interface DataSourceRow { id: string; kind: string; name: string; status: string; updatedAt: number }
-export interface ConfigEntry { key: string; secret: boolean; status: string; set: boolean; updatedAt: number }
+export interface DataSourceRow { id: string; kind: string; name: string; status: string; updatedAt: number; system?: boolean }
+export interface ConfigEntry { key: string; secret: boolean; status: string; set: boolean; updatedAt: number; value?: string; readOnly?: boolean }
+/** A built-in (provisioned-at-deploy) data source with its connection info shown read-only. */
+export interface SystemSource { id: string; kind: string; name: string; status: string; system: true; config: ConfigEntry[] }
 
 @Injectable()
 export class SettingsService implements OnModuleInit {
@@ -70,10 +72,54 @@ export class SettingsService implements OnModuleInit {
     return fabric === 'MAIN' ? this.crypto.openPlatform(env, aad) : this.crypto.openText(env, aad);
   }
 
+  // The fabric's PRIMARY datastore + graph, provisioned at deploy (env/secret), surfaced
+  // read-only so the admin can SEE the existing connection. These bootstrap the fabric itself,
+  // so they can't be stored inside the fabric's own DB; additional sources added in the console
+  // ARE stored encrypted here. Passwords are masked — never returned.
+  private static MASK = '••••••';
+  private cfgEntry(key: string, value: string, secret = false): ConfigEntry {
+    return { key, secret, status: 'active', set: value !== '', updatedAt: 0, readOnly: true, value: secret ? SettingsService.MASK : value };
+  }
+  private pgSource(id: string, name: string, url: string | null | undefined): SystemSource | null {
+    if (!url) return null;
+    let host = '', port = '5432', database = '', user = '', ssl = '';
+    try {
+      const u = new URL(url);
+      host = u.hostname; port = u.port || '5432'; database = decodeURIComponent(u.pathname.replace(/^\//, ''));
+      user = decodeURIComponent(u.username); ssl = u.searchParams.get('sslmode') ?? '';
+    } catch { /* unparseable URL — show nothing rather than leak the raw string */ return null; }
+    const config: ConfigEntry[] = [
+      this.cfgEntry('host', host), this.cfgEntry('port', port), this.cfgEntry('database', database),
+      this.cfgEntry('username', user), this.cfgEntry('password', 'set', true),
+    ];
+    if (ssl) config.push(this.cfgEntry('sslmode', ssl));
+    return { id, kind: 'postgres', name, status: 'active', system: true, config };
+  }
+
+  /** Built-in (provisioned) sources for a fabric: its primary Postgres + Neo4j graph. */
+  systemSources(fabric: Fabric): SystemSource[] {
+    const out: SystemSource[] = [];
+    if (fabric === 'MAIN') {
+      const pg = this.pgSource('sys_pg', 'Common database (provisioned)', this.cfg.commonUrl);
+      if (pg) out.push(pg);
+    } else {
+      const cell = this.cfg.regions.find((r) => r.region === fabric);
+      const pg = this.pgSource('sys_pg', `${fabric} database (provisioned)`, cell?.postgresUrl);
+      if (pg) out.push(pg);
+      if (cell?.neo4j) {
+        out.push({
+          id: 'sys_graph', kind: 'neo4j', name: `${fabric} knowledge graph (provisioned)`, status: 'active', system: true,
+          config: [this.cfgEntry('uri', cell.neo4j.uri), this.cfgEntry('username', cell.neo4j.user), this.cfgEntry('password', 'set', true)],
+        });
+      }
+    }
+    return out;
+  }
+
   // --- Data sources (Level 0) ---
   async listSources(fabric: Fabric): Promise<DataSourceRow[]> {
     const rows = await this.db(fabric).select().from(s.dataSources);
-    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, status: r.status, updatedAt: r.updatedAt }));
+    return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, status: r.status, updatedAt: r.updatedAt, system: false }));
   }
   async addSource(fabric: Fabric, kind: string, name: string, by: string): Promise<string> {
     const id = `ds_${Math.random().toString(36).slice(2, 12)}`;

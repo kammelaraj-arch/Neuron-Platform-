@@ -163,8 +163,8 @@ export interface ImportContactsResult { provider: string; count: number; contact
 export interface ConfigFieldDef { key: string; label: string; type?: string; secret?: boolean; required?: boolean; placeholder?: string }
 export interface ConnectionTypeDef { kind: string; label: string; group: string; fields: ConfigFieldDef[] }
 export interface ConfigMeta { fabrics: string[]; connectionTypes: ConnectionTypeDef[] }
-export interface DataSourceConfigEntry { key: string; secret: boolean; status: string; set: boolean; updatedAt: number }
-export interface DataSourceItem { id: string; kind: string; name: string; status: string; updatedAt: number; type: ConnectionTypeDef | null; config: DataSourceConfigEntry[] }
+export interface DataSourceConfigEntry { key: string; secret: boolean; status: string; set: boolean; updatedAt: number; value?: string; readOnly?: boolean }
+export interface DataSourceItem { id: string; kind: string; name: string; status: string; updatedAt: number; type: ConnectionTypeDef | null; config: DataSourceConfigEntry[]; system?: boolean }
 export interface DataSourcesResponse { fabric: string; sources: DataSourceItem[] }
 export interface ValidationPatternItem { id: string; name: string; pattern: string; example: string; message: string; status: string; updatedAt: number }
 export interface PatternsResponse { fabric: string; patterns: ValidationPatternItem[] }

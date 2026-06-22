@@ -103,9 +103,10 @@ export default function ConfigPage() {
       <h1 className="admin-h1">Configuration management</h1>
       <p className="admin-lead">
         Add and configure <strong>data sources</strong> for each fabric — databases, REST/GraphQL
-        APIs, address providers, OAuth apps, storage. Connection details are stored
-        <strong> encrypted in that fabric&apos;s own database</strong>; nothing lives in env. Choose a
-        fabric, then add a source with the step-by-step wizard.
+        APIs, address providers, OAuth apps, storage. The fabric&apos;s <strong>own database</strong>
+        (provisioned at deploy) is shown read-only at the top so you can see the live connection;
+        any sources you add are stored <strong>encrypted in that fabric&apos;s own database</strong>.
+        Choose a fabric, then add a source with the step-by-step wizard.
       </p>
 
       {!apiEnabled() ? (
@@ -205,27 +206,43 @@ export default function ConfigPage() {
                     <h2 style={{ margin: 0, fontSize: 15 }}>{src.name}</h2>
                     <code style={{ fontSize: 11.5 }}>{src.kind}</code>
                     <span style={{ fontSize: 11.5, fontWeight: 700, color: src.status === 'active' ? '#067647' : '#B42318' }}>{src.status}</span>
+                    {src.system && <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: 'rgba(99,102,241,.12)', color: '#6366F1' }}>provisioned · read-only</span>}
                     <span style={{ flex: 1 }} />
-                    <button type="button" style={btnS} onClick={() => toggleStatus(src)}>{src.status === 'active' ? 'Disable' : 'Enable'}</button>
-                    <button type="button" style={btnS} onClick={() => remove(src)}>Remove</button>
+                    {!src.system && <button type="button" style={btnS} onClick={() => toggleStatus(src)}>{src.status === 'active' ? 'Disable' : 'Enable'}</button>}
+                    {!src.system && <button type="button" style={btnS} onClick={() => remove(src)}>Remove</button>}
                   </div>
+                  {src.system && (
+                    <p style={{ margin: '0 0 10px', fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                      The fabric&apos;s own database, provisioned at deploy. Shown here so you can see the live connection; credentials are masked and can&apos;t be edited from the console.
+                    </p>
+                  )}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {(src.type?.fields ?? src.config.map((c) => ({ key: c.key, label: c.key, secret: c.secret, type: 'text' as const, placeholder: '' }))).map((f) => {
-                      const entry = src.config.find((c) => c.key === f.key);
-                      const dk = `${src.id}.${f.key}`;
-                      return (
-                        <div key={f.key} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                          <div style={{ flex: '1 1 220px', minWidth: 200 }}>
-                            <div style={{ fontSize: 12.5, fontWeight: 600 }}>{f.label}{f.secret ? ' ·secret' : ''}</div>
-                            <div style={{ fontSize: 11, color: entry?.set ? '#067647' : '#98A2B3' }}>{entry?.set ? 'Configured' : 'Not set'}</div>
-                          </div>
-                          <input style={{ ...inputStyle, flex: '1 1 240px', minWidth: 200 }} type={f.secret ? 'password' : (f.type === 'number' ? 'number' : 'text')} autoComplete="off"
-                            placeholder={entry?.set ? '•••••• (enter new value to replace)' : (f.placeholder ?? 'Enter value')}
-                            value={drafts[dk] ?? ''} onChange={(e) => setDrafts((d) => ({ ...d, [dk]: e.target.value }))} />
-                          <button type="button" style={btnS} disabled={busy} onClick={() => saveField(src, f.key)}>Save</button>
+                    {src.system ? (
+                      // Provisioned source: show its connection info read-only (values from config).
+                      src.config.map((c) => (
+                        <div key={c.key} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <div style={{ flex: '1 1 160px', minWidth: 140, fontSize: 12.5, fontWeight: 600, textTransform: 'capitalize' }}>{c.key}{c.secret ? ' ·secret' : ''}</div>
+                          <code style={{ flex: '1 1 240px', minWidth: 200, fontSize: 12.5, color: '#1f2937', background: '#F2F4F7', padding: '7px 10px', borderRadius: 8 }}>{c.value || '—'}</code>
                         </div>
-                      );
-                    })}
+                      ))
+                    ) : (
+                      (src.type?.fields ?? src.config.map((c) => ({ key: c.key, label: c.key, secret: c.secret, type: 'text' as const, placeholder: '' }))).map((f) => {
+                        const entry = src.config.find((c) => c.key === f.key);
+                        const dk = `${src.id}.${f.key}`;
+                        return (
+                          <div key={f.key} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <div style={{ flex: '1 1 220px', minWidth: 200 }}>
+                              <div style={{ fontSize: 12.5, fontWeight: 600 }}>{f.label}{f.secret ? ' ·secret' : ''}</div>
+                              <div style={{ fontSize: 11, color: entry?.set ? '#067647' : '#98A2B3' }}>{entry?.set ? 'Configured' : 'Not set'}</div>
+                            </div>
+                            <input style={{ ...inputStyle, flex: '1 1 240px', minWidth: 200 }} type={f.secret ? 'password' : (f.type === 'number' ? 'number' : 'text')} autoComplete="off"
+                              placeholder={entry?.set ? '•••••• (enter new value to replace)' : (f.placeholder ?? 'Enter value')}
+                              value={drafts[dk] ?? ''} onChange={(e) => setDrafts((d) => ({ ...d, [dk]: e.target.value }))} />
+                            <button type="button" style={btnS} disabled={busy} onClick={() => saveField(src, f.key)}>Save</button>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </section>
               ))}
