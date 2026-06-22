@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS persons (
   mobile varchar(32), preferred_language varchar(12),
   attributes jsonb NOT NULL DEFAULT '{}', created_at bigint NOT NULL, updated_at bigint NOT NULL
 );
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS names_enc jsonb;
 ALTER TABLE persons ADD COLUMN IF NOT EXISTS mobile varchar(32);
 ALTER TABLE persons ADD COLUMN IF NOT EXISTS preferred_language varchar(12);
 -- Country-specific profile id (region-prefixed) — backfilled then made unique per cell.

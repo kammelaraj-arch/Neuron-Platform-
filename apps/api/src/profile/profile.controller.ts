@@ -8,6 +8,7 @@ import type { Principal } from '../auth/auth.service';
 import { KeyService } from '../crypto/key.service';
 import { EncryptionService } from '../crypto/encryption.service';
 import { revealIdentity } from '../auth/identity';
+import { revealPersonNames, sealedPersonNameColumns, nameString } from './person-names';
 import { GraphRepo } from '../graph/graph-repo';
 import { nameDobKey } from '@anvaya/domain';
 import * as s from '../db/schema';
@@ -50,7 +51,7 @@ export class ProfileController {
     const circleId = person?.circleId ?? null;
     // Decrypt the person's sealed profile attributes before returning (the wire shape stays
     // plaintext jsonb; only the at-rest column is ciphertext).
-    const revealed = person ? { ...person, attributes: await this.revealAttrs(person) } : null;
+    const revealed = person ? { ...person, ...(await revealPersonNames(this.keys, person)), attributes: await this.revealAttrs(person) } : null;
     const ident = revealIdentity(this.crypto, user);
     return {
       user: { id: user.id, email: ident.email, displayName: ident.displayName, region: p.region, accountRef: user.accountRef ?? null },
@@ -64,7 +65,7 @@ export class ProfileController {
     const person = (await this.router.db(p.region).select().from(s.persons).where(eq(s.persons.id, id)))[0];
     if (!person) throw new NotFoundException();
     await this.access.assertMember(p, person.circleId);
-    return { ...person, attributes: await this.revealAttrs(person) };
+    return { ...person, ...(await revealPersonNames(this.keys, person)), attributes: await this.revealAttrs(person) };
   }
 
   @Patch('persons/:id')
@@ -78,15 +79,21 @@ export class ProfileController {
     // column stays ciphertext at rest (a DB leak yields nothing readable).
     const existingAttrs = await this.revealAttrs(person);
     const mergedAttrs = body.attributes !== undefined ? { ...existingAttrs, ...body.attributes } : existingAttrs;
+    // Merge onto the DECRYPTED existing names and re-seal under the person's key (plaintext
+    // columns scrubbed). Re-sealing on every save also migrates any legacy plaintext row.
+    const existingNames = await revealPersonNames(this.keys, person);
+    const mergedNames = {
+      displayName: body.displayName !== undefined ? body.displayName : existingNames.displayName,
+      legalFirstName: body.legalFirstName !== undefined ? body.legalFirstName : existingNames.legalFirstName,
+      surname: body.surname !== undefined ? body.surname : existingNames.surname,
+      maritalName: body.maritalName !== undefined ? body.maritalName : existingNames.maritalName,
+    };
     await db.update(s.persons).set({
-      ...(body.displayName !== undefined ? { displayName: body.displayName } : {}),
-      ...(body.legalFirstName !== undefined ? { legalFirstName: body.legalFirstName } : {}),
-      ...(body.surname !== undefined ? { surname: body.surname } : {}),
-      ...(body.maritalName !== undefined ? { maritalName: body.maritalName } : {}),
+      ...(await sealedPersonNameColumns(this.keys, p.region, id, mergedNames)),
       ...(body.attributes !== undefined ? { attributes: await this.sealAttrs(mergedAttrs, p.region, id) } : {}),
       updatedBy: p.userId, updatedAt: now,
     }).where(eq(s.persons.id, id));
-    const name = body.displayName ?? person.displayName ?? `${person.legalFirstName ?? ''} ${person.surname ?? ''}`.trim();
+    const name = nameString(mergedNames);
     if (name) await new GraphRepo(this.router.graph(p.region)).upsertPerson({ id, circleId: person.circleId, name });
 
     // Soft (non-blocking) duplicate signal: warn if ANOTHER profile in the same circle shares
@@ -99,8 +106,9 @@ export class ProfileController {
       for (const q of peers) {
         if (q.id === id) continue;
         const qAttrs = await this.revealAttrs(q);
+        const qNames = await revealPersonNames(this.keys, q);
         const qKey = nameDobKey(
-          q.displayName ?? `${q.legalFirstName ?? ''} ${q.surname ?? ''}`.trim(),
+          nameString(qNames),
           typeof qAttrs.dob === 'string' ? qAttrs.dob : undefined,
         );
         if (qKey === key) { duplicateWarning = 'Another profile with the same name and date of birth already exists in this family — this may be a duplicate.'; break; }

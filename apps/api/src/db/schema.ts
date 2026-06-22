@@ -43,10 +43,13 @@ export const persons = pgTable('persons', {
   region: varchar('region', { length: 4 }).notNull(),
   /** Country-specific profile id (e.g. UK-1A2B3C4D) — unique within this country cell. */
   profileRef: varchar('profile_ref', { length: 24 }),
+  // Plaintext kept only for un-migrated legacy rows; scrubbed (set null) once names_enc is set.
   displayName: text('display_name'),
   legalFirstName: text('legal_first_name'),
   surname: text('surname'),
   maritalName: text('marital_name'),
+  /** All four names SEALED at rest under the person's key; read via revealPersonNames. */
+  namesEnc: jsonb('names_enc'),
   mobile: varchar('mobile', { length: 32 }),
   preferredLanguage: varchar('preferred_language', { length: 12 }),
   /** Extended metadata-driven fields (encrypted at rest for sensitive ones). */

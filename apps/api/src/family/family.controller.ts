@@ -5,6 +5,8 @@ import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { CircleAccess } from '../access/circle-access';
 import type { Principal } from '../auth/auth.service';
+import { KeyService } from '../crypto/key.service';
+import { revealPersonNames, sealedPersonNameColumns, nameString } from '../profile/person-names';
 import { GraphRepo } from '../graph/graph-repo';
 import { profileReference } from '@anvaya/domain';
 import { regimesFor } from '../db/regime';
@@ -16,7 +18,7 @@ const rid = () => Math.random().toString(36).slice(2, 10);
 @Controller('circles/:circleId/members')
 @UseGuards(AuthGuard)
 export class FamilyController {
-  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess) {}
+  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess, private readonly keys: KeyService) {}
 
   @Get()
   async list(@CurrentUser() p: Principal, @Param('circleId') circleId: string) {
@@ -25,9 +27,10 @@ export class FamilyController {
     const members = await db.select().from(s.memberships).where(eq(s.memberships.circleId, circleId));
     const persons = await db.select().from(s.persons).where(eq(s.persons.circleId, circleId));
     const byId = new Map(persons.map((x) => [x.id, x]));
-    return members.map((m) => ({
-      personId: m.personId, role: m.role, relationship: m.relationship, scope: m.scope, since: m.since,
-      name: byId.get(m.personId)?.displayName ?? `${byId.get(m.personId)?.legalFirstName ?? ''} ${byId.get(m.personId)?.surname ?? ''}`.trim(),
+    return Promise.all(members.map(async (m) => {
+      const person = byId.get(m.personId);
+      const name = person ? nameString(await revealPersonNames(this.keys, person)) : '';
+      return { personId: m.personId, role: m.role, relationship: m.relationship, scope: m.scope, since: m.since, name };
     }));
   }
 
@@ -37,7 +40,8 @@ export class FamilyController {
     const db = this.router.db(p.region);
     const now = Date.now();
     const personId = `p_${rid()}`;
-    await db.insert(s.persons).values({ id: personId, circleId, region: p.region, profileRef: profileReference(p.region), displayName: b.name, compliance: regimesFor(p.region), status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now });
+    const names = await sealedPersonNameColumns(this.keys, p.region, personId, { displayName: b.name, legalFirstName: null, surname: null, maritalName: null });
+    await db.insert(s.persons).values({ id: personId, circleId, region: p.region, profileRef: profileReference(p.region), ...names, compliance: regimesFor(p.region), status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now });
     await db.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: b.role, scope: ['identity'], relationship: b.relationship, since: now, status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now });
     await new GraphRepo(this.router.graph(p.region)).upsertPerson({ id: personId, circleId, name: b.name });
     return { personId, name: b.name, role: b.role, relationship: b.relationship };

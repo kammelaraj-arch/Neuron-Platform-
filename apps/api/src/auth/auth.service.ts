@@ -6,6 +6,8 @@ import type { RegionCode, EnvelopeEnvelope } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { GraphRepo } from '../graph/graph-repo';
 import { EncryptionService } from '../crypto/encryption.service';
+import { KeyService } from '../crypto/key.service';
+import { sealedPersonNameColumns } from '../profile/person-names';
 import { regimesFor } from '../db/regime';
 import { isLocked as loginLocked, recordFailure, clearAttempts } from '../security/lockout';
 import { normalizeEmail, usernameKey, sealedIdentityColumns, revealIdentity } from './identity';
@@ -34,7 +36,7 @@ const REGIONS: RegionCode[] = ['IN', 'UK', 'US'];
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly router: RegionRouter, private readonly crypto: EncryptionService) {}
+  constructor(private readonly router: RegionRouter, private readonly crypto: EncryptionService, private readonly keys: KeyService) {}
 
   async signup(input: SignupInput): Promise<Principal> {
     const region = input.region;
@@ -62,7 +64,8 @@ export class AuthService {
     const by = acct.user.id;
     await db.insert(s.organisations).values({ id: acct.organisation.id, name: acct.organisation.name, homeRegion: region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await db.insert(s.circles).values({ circleId: acct.circle.circleId, organisationId: acct.organisation.id, circleType: 'family', region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
-    await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, profileRef: profileReference(region), displayName: input.displayName, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    const ownerNames = await sealedPersonNameColumns(this.keys, region, acct.ownerPersonId, { displayName: input.displayName, legalFirstName: null, surname: null, maritalName: null });
+    await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, profileRef: profileReference(region), ...ownerNames, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await db.insert(s.memberships).values({ id: `m_${rid()}`, personId: acct.ownerPersonId, circleId: acct.circle.circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     // Identity + routing → the Common DB (global control plane).
     await common.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, accountRef: accountReference(), ...sealedIdentityColumns(this.crypto, acct.user.id, input.email, input.displayName), passwordHash, region, mustChangePassword: input.password === undefined, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
@@ -158,7 +161,8 @@ export class AuthService {
     const by = p.userId;
     await cell.insert(s.organisations).values({ id: orgId, name: label, homeRegion: region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await cell.insert(s.circles).values({ circleId, organisationId: orgId, circleType: 'family', region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
-    await cell.insert(s.persons).values({ id: personId, circleId, region, profileRef: profileReference(region), displayName: ident.displayName, attributes: { email: ident.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    const accNames = await sealedPersonNameColumns(this.keys, region, personId, { displayName: ident.displayName, legalFirstName: null, surname: null, maritalName: null });
+    await cell.insert(s.persons).values({ id: personId, circleId, region, profileRef: profileReference(region), ...accNames, attributes: { email: ident.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await cell.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await common.insert(s.userAccounts).values({ userId: p.userId, circleId, organisationId: orgId, personId, region, label, isDefault: false, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     // Mirror the new account's owner into the country's knowledge graph (best-effort).
@@ -215,9 +219,26 @@ export class AuthService {
       await dst.insert(s.circles).values({ ...c, region }).onConflictDoNothing();
       await src.delete(s.circles).where(eq(s.circles.circleId, c.circleId));
     }
-    // persons
+    // persons — re-seal owner-keyed profile data (names + attributes) under the NEW cell's key
+    // and AAD (both bind the region), opening the old values with the still-present old-cell key.
     for (const pr of await src.select().from(s.persons).where(eq(s.persons.circleId, circleId))) {
-      await dst.insert(s.persons).values({ ...pr, region }).onConflictDoNothing();
+      const owner = { scope: 'person' as const, id: pr.id };
+      let namesEnc = pr.namesEnc;
+      if (pr.namesEnc) {
+        try {
+          const plain = await this.keys.openJson<Record<string, unknown>>(pr.namesEnc as EnvelopeEnvelope, from, `person-names:${pr.id}:${from}`);
+          namesEnc = await this.keys.sealJson(plain, region, owner, `person-names:${pr.id}:${region}`);
+        } catch { /* keep as-is if it can't be opened */ }
+      }
+      let attributes = pr.attributes;
+      const a = pr.attributes as { __sealed?: EnvelopeEnvelope } | null;
+      if (a && a.__sealed) {
+        try {
+          const plain = await this.keys.openJson<Record<string, unknown>>(a.__sealed, from, `person:${pr.id}:${from}`);
+          attributes = { __sealed: await this.keys.sealJson(plain, region, owner, `person:${pr.id}:${region}`) };
+        } catch { /* keep as-is */ }
+      }
+      await dst.insert(s.persons).values({ ...pr, namesEnc, attributes, region }).onConflictDoNothing();
       await src.delete(s.persons).where(eq(s.persons.id, pr.id));
     }
     // memberships
@@ -230,14 +251,17 @@ export class AuthService {
       await dst.insert(s.connections).values({ ...c, region }).onConflictDoNothing();
       await src.delete(s.connections).where(eq(s.connections.id, c.id));
     }
-    // records — re-seal data under the new region's KEK/AAD
+    // records — re-seal data under the NEW cell's owner key + region AAD. KeyService.openJson
+    // routes by envelope scope, so this opens both owner-keyed (circle/person) and legacy
+    // region-keyed records; it re-seals under the record's owner in the new cell.
     for (const r of await src.select().from(s.records).where(eq(s.records.circleId, circleId))) {
       let data = r.data;
       const d = r.data as { __sealed?: EnvelopeEnvelope } | null;
       if (d && d.__sealed) {
         try {
-          const plain = this.crypto.openJson<Record<string, unknown>>(d.__sealed, `record:${r.id}:${r.region}`);
-          data = { __sealed: this.crypto.sealJson(plain, region, `record:${r.id}:${region}`) };
+          const owner = r.ownerScope === 'person' && r.ownerPersonId ? { scope: 'person' as const, id: r.ownerPersonId } : { scope: 'circle' as const, id: r.circleId };
+          const plain = await this.keys.openJson<Record<string, unknown>>(d.__sealed, from, `record:${r.id}:${r.region}`);
+          data = { __sealed: await this.keys.sealJson(plain, region, owner, `record:${r.id}:${region}`) };
         } catch { /* keep as-is if it can't be opened */ }
       }
       await dst.insert(s.records).values({ ...r, data, region }).onConflictDoNothing();
