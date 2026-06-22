@@ -14,8 +14,8 @@ import type { RegionCode } from '@anvaya/contracts';
 import { recordFileUrl, type RecordItem } from '@/lib/api';
 import { recordFields } from '@/lib/record-fields';
 import { useOnboarding } from '@/context/onboarding';
+import { RecordQuickCard } from './RecordQuickCard';
 
-const FLAG: Record<string, string> = { IN: '🇮🇳', UK: '🇬🇧', US: '🇺🇸' };
 const humanize = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUpperCase()).trim();
 
 export function RecordDetail({ item, label, onClose, onRenew, onDelete }: {
@@ -45,11 +45,6 @@ export function RecordDetail({ item, label, onClose, onRenew, onDelete }: {
   const notes = item.data?.notes ? String(item.data.notes) : '';
   const images = (item.files ?? []).filter((f) => /^image\//i.test(f.mime));
   const docs = (item.files ?? []).filter((f) => !/^image\//i.test(f.mime));
-  // The document image to feature on the card: an uploaded image, else a data-URL photo field.
-  const photoData = typeof item.data?.photo === 'string' && item.data.photo.startsWith('data:') ? item.data.photo as string : '';
-  const heroImg = images[0] ? recordFileUrl(images[0].id) : photoData;
-  const flag = FLAG[(item.country as string) || region] ?? '';
-  const keyEntries = allEntries.slice(0, 8);
 
   return (
     <div className="anv-modal-backdrop" onClick={onClose}>
@@ -80,30 +75,7 @@ export function RecordDetail({ item, label, onClose, onRenew, onDelete }: {
 
         <div className="anv-modal-body" style={{ paddingTop: 14 }}>
           {view === 'card' ? (
-            // Document-styled card.
-            <div style={{ borderRadius: 16, overflow: 'hidden', border: '1px solid #E4E7EC', boxShadow: '0 8px 28px rgba(16,24,40,.10)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', background: 'linear-gradient(120deg,#EEF2FF,#F8F5FF)', borderBottom: '1px solid #E9EAFE' }}>
-                <span style={{ fontSize: 20 }}>{flag}</span>
-                <span style={{ fontSize: 14.5, fontWeight: 800, letterSpacing: '.04em', color: '#312E81', textTransform: 'uppercase' }}>{label}</span>
-              </div>
-              <div style={{ display: 'flex', gap: 16, padding: 16, flexWrap: 'wrap' }}>
-                {heroImg ? (
-                  <img src={heroImg} alt="Document" style={{ width: 130, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid #E4E7EC', flexShrink: 0 }} />
-                ) : (
-                  <div style={{ width: 130, height: 96, borderRadius: 10, background: '#F2F4F7', display: 'grid', placeItems: 'center', color: '#98A2B3', flexShrink: 0 }}>
-                    <Icon name="image" size={22} color="#98A2B3" />
-                  </div>
-                )}
-                <div style={{ flex: 1, minWidth: 200, display: 'grid', gridTemplateColumns: '1fr', gap: 7 }}>
-                  {keyEntries.map(([k, v]) => (
-                    <div key={k} style={{ display: 'flex', gap: 8, fontSize: 12.5, lineHeight: 1.35 }}>
-                      <span style={{ color: '#667085', minWidth: 96, flexShrink: 0 }}>{labelFor(k)}</span>
-                      <span style={{ color: '#101828', fontWeight: 600, wordBreak: 'break-word' }}>{v}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <RecordQuickCard item={item} region={(item.country as RegionCode) || region} label={label} />
           ) : (
             // Full details — every field, proper labels, nothing truncated.
             <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
