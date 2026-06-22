@@ -36,6 +36,15 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     icon: 'M4 6h16M4 12h16M4 18h10',
   },
   {
+    id: 'settings',
+    label: 'Admin Settings',
+    href: '/admin/settings',
+    section: 'platform',
+    status: 'live',
+    sequence: 1.5,
+    icon: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 13a7.8 7.8 0 000-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 00-1.7-1L14 3h-4l-.3 2.5a7.6 7.6 0 00-1.7 1l-2.4-1-2 3.4L3.6 11a7.8 7.8 0 000 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 001.7 1L10 21h4l.3-2.5a7.6 7.6 0 001.7-1l2.4 1 2-3.4-2-1.6z',
+  },
+  {
     id: 'catalogue',
     label: 'OneFabric Catalogue',
     href: '/admin/catalogue',

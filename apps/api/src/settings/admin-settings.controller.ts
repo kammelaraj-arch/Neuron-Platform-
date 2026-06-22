@@ -5,6 +5,7 @@
 // registered user). Served by the gateway, which can reach every fabric's database.
 
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import bcrypt from 'bcryptjs';
 import { asc, eq } from 'drizzle-orm';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
@@ -54,6 +55,37 @@ export class AdminSettingsController {
   private fabric(q: string | undefined): Fabric {
     if (!q || !isFabric(q)) throw new BadRequestException('Unknown fabric');
     return q;
+  }
+
+  // --- Platform security PIN (gates destructive actions) ---
+  /** Whether a security PIN is set (no value). Auth-gated only, so the delete dialog can check. */
+  @Get('security/pin')
+  async pinStatus() {
+    return { configured: await this.settings.securityPinConfigured() };
+  }
+  /** Set/replace the security PIN (4–8 digits). Platform admin only. */
+  @Put('security/pin')
+  async setPin(@CurrentUser() p: Principal, @Body() body: { pin?: string }) {
+    await this.assertAdmin(p);
+    const pin = (body?.pin ?? '').trim();
+    if (!/^\d{4,8}$/.test(pin)) throw new BadRequestException('PIN must be 4–8 digits');
+    await this.settings.setSecurityPinHash(await bcrypt.hash(pin, 10), p.userId);
+    return { ok: true };
+  }
+  /** Remove the security PIN. Platform admin only. */
+  @Delete('security/pin')
+  async clearPin(@CurrentUser() p: Principal) {
+    await this.assertAdmin(p);
+    await this.settings.clearSecurityPin();
+    return { ok: true };
+  }
+  /** Verify an entered PIN (any signed-in user, so the delete dialog can gate on it). */
+  @Post('security/pin/verify')
+  async verifyPin(@Body() body: { pin?: string }) {
+    const hash = await this.settings.readSecurityPinHash();
+    if (!hash) return { ok: true }; // no PIN configured → nothing to verify against
+    const ok = await bcrypt.compare((body?.pin ?? '').trim(), hash);
+    return { ok };
   }
 
   /** The fabrics that can be configured + the connection-type catalogue (for the wizard). */

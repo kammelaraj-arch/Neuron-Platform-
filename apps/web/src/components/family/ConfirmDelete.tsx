@@ -1,19 +1,44 @@
 'use client';
 
 // Accident-proof delete confirmation. Deleting is permanent, so we don't rely on a single
-// click or a native confirm() — the user must re-type a short SAFETY CODE (PIN-style) shown in
-// the dialog before the Delete button activates. Reused by every destructive action.
+// click. Two modes:
+//   • If the platform admin has set a SECURITY PIN, the user must enter THAT PIN (verified
+//     server-side) — a real, managed gate.
+//   • Otherwise we fall back to a one-time random SAFETY CODE shown in the dialog (an
+//     accident guard) that must be re-typed.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
+import { api, apiEnabled } from '@/lib/api';
 
 export function ConfirmDelete({ title, detail, confirmLabel = 'Delete', onCancel, onConfirm }: {
   title: string; detail?: string; confirmLabel?: string; onCancel: () => void; onConfirm: () => void | Promise<void>;
 }) {
   const code = useMemo(() => String(Math.floor(1000 + Math.random() * 9000)), []);
+  const [usePin, setUsePin] = useState(false);
   const [entered, setEntered] = useState('');
   const [busy, setBusy] = useState(false);
-  const ok = entered.trim() === code;
+  const [err, setErr] = useState('');
+
+  // Does the platform admin have a managed security PIN? If so, require it.
+  useEffect(() => {
+    if (!apiEnabled()) return;
+    api.admin.securityPinStatus().then((s) => setUsePin(s.configured)).catch(() => undefined);
+  }, []);
+
+  // Without a managed PIN, the random code is checked locally; with one, the server verifies.
+  const ready = usePin ? entered.trim().length >= 4 : entered.trim() === code;
+
+  const confirm = async () => {
+    setBusy(true); setErr('');
+    try {
+      if (usePin) {
+        const r = await api.admin.verifySecurityPin(entered.trim());
+        if (!r.ok) { setErr('Incorrect security PIN.'); setBusy(false); return; }
+      }
+      await onConfirm();
+    } catch { setErr('Could not delete. Please try again.'); } finally { setBusy(false); }
+  };
 
   return (
     <div className="anv-modal-backdrop" onClick={onCancel}>
@@ -27,17 +52,23 @@ export function ConfirmDelete({ title, detail, confirmLabel = 'Delete', onCancel
         </div>
         <div className="anv-modal-body">
           {detail && <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>{detail}</p>}
-          <p style={{ margin: 0, fontSize: 13, color: '#344054' }}>
-            This can&apos;t be undone. To confirm, enter the safety code <b style={{ letterSpacing: '3px', fontSize: 15 }}>{code}</b>.
-          </p>
-          <input data-util className="anv-input" inputMode="numeric" autoFocus placeholder="Enter code" value={entered}
-            onChange={(e) => setEntered(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+          {usePin ? (
+            <p style={{ margin: 0, fontSize: 13, color: '#344054' }}>This can&apos;t be undone. Enter your <b>security PIN</b> to confirm.</p>
+          ) : (
+            <p style={{ margin: 0, fontSize: 13, color: '#344054' }}>
+              This can&apos;t be undone. To confirm, enter the safety code <b style={{ letterSpacing: '3px', fontSize: 15 }}>{code}</b>.
+            </p>
+          )}
+          <input data-util className="anv-input" inputMode="numeric" type={usePin ? 'password' : 'text'} autoFocus
+            placeholder={usePin ? 'Security PIN' : 'Enter code'} value={entered}
+            onChange={(e) => { setErr(''); setEntered(e.target.value.replace(/\D/g, '').slice(0, 8)); }} />
+          {err && <p style={{ margin: 0, fontSize: 12.5, color: '#B42318', fontWeight: 600 }}>{err}</p>}
         </div>
         <div className="anv-modal-foot">
           <button type="button" className="anv-btn" onClick={onCancel}>Cancel</button>
-          <button type="button" className="anv-btn" disabled={!ok || busy}
-            style={{ border: 'none', background: ok ? '#D92D20' : '#E7B7B2', color: '#fff', cursor: ok ? 'pointer' : 'not-allowed' }}
-            onClick={async () => { setBusy(true); try { await onConfirm(); } finally { setBusy(false); } }}>
+          <button type="button" className="anv-btn" disabled={!ready || busy}
+            style={{ border: 'none', background: ready ? '#D92D20' : '#E7B7B2', color: '#fff', cursor: ready ? 'pointer' : 'not-allowed' }}
+            onClick={confirm}>
             {busy ? 'Deleting…' : confirmLabel}
           </button>
         </div>

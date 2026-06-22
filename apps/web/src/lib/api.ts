@@ -199,6 +199,10 @@ export const api = {
   // config (DB/API/address/OAuth/storage). Platform admin only.
   admin: {
     whoami: () => call<{ isPlatformAdmin: boolean; adminEmail: string | null }>('/admin/whoami'),
+    securityPinStatus: () => call<{ configured: boolean }>('/admin/security/pin'),
+    setSecurityPin: (pin: string) => call<{ ok: true }>('/admin/security/pin', { method: 'PUT', body: JSON.stringify({ pin }) }),
+    clearSecurityPin: () => call<{ ok: true }>('/admin/security/pin', { method: 'DELETE' }),
+    verifySecurityPin: (pin: string) => call<{ ok: boolean }>('/admin/security/pin/verify', { method: 'POST', body: JSON.stringify({ pin }) }),
     configMeta: () => call<ConfigMeta>('/admin/config/meta'),
     dataSources: (fabric: string) => call<DataSourcesResponse>(`/admin/datasources?fabric=${fabric}`),
     addDataSource: (fabric: string, kind: string, name: string) =>

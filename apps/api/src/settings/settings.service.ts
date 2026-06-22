@@ -175,6 +175,30 @@ export class SettingsService implements OnModuleInit {
     return undefined;
   }
 
+  // --- Platform security PIN (a managed code that gates destructive actions) ---
+  // Stored as a bcrypt hash, SEALED in the Main fabric's settings store (never returned in
+  // plaintext). The hash is read only to verify an entered PIN server-side.
+  private readonly SECURITY_PIN_ID = 'sys_security.delete_pin';
+  async securityPinConfigured(): Promise<boolean> {
+    const row = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, this.SECURITY_PIN_ID)))[0];
+    return Boolean(row?.valueEnvelope);
+  }
+  async setSecurityPinHash(hash: string, by: string): Promise<void> {
+    const sealed = this.sealValue('MAIN', hash, this.aad('MAIN', this.SECURITY_PIN_ID));
+    const now = Date.now();
+    const existing = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, this.SECURITY_PIN_ID)))[0];
+    if (existing) await this.db('MAIN').update(s.settings).set({ valueEnvelope: sealed, secret: true, updatedBy: by, updatedAt: now }).where(eq(s.settings.id, this.SECURITY_PIN_ID));
+    else await this.db('MAIN').insert(s.settings).values({ id: this.SECURITY_PIN_ID, sourceId: 'sys_security', key: 'delete_pin', valueEnvelope: sealed, secret: true, status: 'active', updatedBy: by, updatedAt: now });
+  }
+  async readSecurityPinHash(): Promise<string | undefined> {
+    const row = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, this.SECURITY_PIN_ID)))[0];
+    if (!row?.valueEnvelope) return undefined;
+    try { return this.openValue('MAIN', row.valueEnvelope as EnvelopeEnvelope, this.aad('MAIN', this.SECURITY_PIN_ID)); } catch { return undefined; }
+  }
+  async clearSecurityPin(): Promise<void> {
+    await this.db('MAIN').delete(s.settings).where(eq(s.settings.id, this.SECURITY_PIN_ID));
+  }
+
   /** True when an active data source of `kind` exists in the fabric (has any config). */
   async hasKind(fabric: Fabric, kind: string): Promise<boolean> {
     const src = (await this.db(fabric).select().from(s.dataSources).where(and(eq(s.dataSources.kind, kind), eq(s.dataSources.status, 'active'))))[0];
