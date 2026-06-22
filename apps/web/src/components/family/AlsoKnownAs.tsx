@@ -34,41 +34,58 @@ const AUDIENCE_FIELD: RecordField = { key: 'nameAudience', label: 'Used by', typ
 const kindFromLabel = (l: string): NameKind => (Object.values(Kinds).find((k) => KIND_LABEL[k] === l) ?? 'nickname');
 
 export function AlsoKnownAs() {
-  const { region, names, addName, removeName, setNames } = useOnboarding();
+  const { region, names, setNames } = useOnboarding();
   const [value, setValue] = useState('');
   const [kind, setKind] = useState<NameKind>('nickname');
   const [audienceScope, setAudienceScope] = useState<AudienceScope>('family');
   const [saved, setSaved] = useState(false);
-  // The person these names belong to + a guard so we don't persist the initial load back.
   const personId = useRef('');
-  const loaded = useRef(false);
 
   // Load the persisted "also known as" names for the signed-in person.
   useEffect(() => {
-    if (!apiEnabled()) { loaded.current = true; return; }
+    if (!apiEnabled()) return;
     void api.profile.me().then((m) => {
-      if (m.person) {
-        personId.current = m.person.id;
-        const aka = (m.person.attributes as Record<string, unknown>).akaNames;
-        if (Array.isArray(aka)) setNames(aka as PersonName[]);
-      }
-      loaded.current = true;
-    }).catch(() => { loaded.current = true; });
+      if (!m.person) return;
+      personId.current = m.person.id;
+      const aka = (m.person.attributes as Record<string, unknown>).akaNames;
+      if (Array.isArray(aka)) setNames(aka as PersonName[]);
+    }).catch(() => undefined);
   }, [setNames]);
 
-  // Persist whenever the names list changes (after the initial load), to the person's
-  // attributes — so the names actually save and survive a reload.
-  useEffect(() => {
-    if (!loaded.current || !personId.current || !apiEnabled()) return;
-    void api.profile.update(personId.current, { attributes: { akaNames: names } })
-      .then(() => { setSaved(true); setTimeout(() => setSaved(false), 1500); })
-      .catch(() => undefined);
-  }, [names]);
+  // Persist the EXACT next list to the person's attributes (resolving the person id on demand
+  // so a save never silently no-ops while the initial load is still in flight).
+  const persist = async (next: PersonName[]) => {
+    if (!apiEnabled()) return;
+    let pid = personId.current;
+    if (!pid) {
+      try { const m = await api.profile.me(); if (m.person) { pid = m.person.id; personId.current = pid; } } catch { /* */ }
+    }
+    if (!pid) return;
+    try {
+      await api.profile.update(pid, { attributes: { akaNames: next } });
+      setSaved(true); setTimeout(() => setSaved(false), 1500);
+    } catch { /* leave the name in the UI; a later change will retry */ }
+  };
 
   const add = () => {
     if (!value.trim()) return;
-    addName({ kind, value, audienceScope });
+    const now = Date.now();
+    const n: PersonName = {
+      id: `nm_${Math.random().toString(36).slice(2, 10)}`, personId: personId.current || 'p_self',
+      kind, value: value.trim(), audienceScope, temporal: 'current',
+      securityLevel: kind === 'legal' ? 'sensitive' : 'personal', isPrimary: false,
+      isActive: true, status: 'active', createdAt: now, updatedAt: now,
+    };
+    const next = [...names, n];
+    setNames(next);
+    void persist(next);
     setValue(''); setKind('nickname'); setAudienceScope('family');
+  };
+
+  const remove = (id: string) => {
+    const next = names.filter((n) => n.id !== id || n.isPrimary);
+    setNames(next);
+    void persist(next);
   };
 
   return (
@@ -93,7 +110,7 @@ export function AlsoKnownAs() {
             {n.isPrimary && <span style={{ fontSize: 10.5, color: '#98A2B3', fontWeight: 600 }}>DEFAULT</span>}
             <span style={{ flex: 1 }} />
             {!n.isPrimary && (
-              <button type="button" className="anv-btn" onClick={() => removeName(n.id)} aria-label="Remove name" title="Remove">
+              <button type="button" className="anv-btn" onClick={() => remove(n.id)} aria-label="Remove name" title="Remove">
                 <Icon name="delete" size={14} color="#B11F1F" />
               </button>
             )}
