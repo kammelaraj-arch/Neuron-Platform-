@@ -21,12 +21,37 @@ export function HtmlWysiwyg({ value, onChange, fields }: {
 
   const sync = () => { if (ref.current) onChange(ref.current.innerHTML); };
   const exec = (cmd: string, arg?: string) => { ref.current?.focus(); document.execCommand(cmd, false, arg); sync(); };
-  const insertField = (k: string) => {
-    ref.current?.focus();
-    document.execCommand('insertHTML', false, `<span style="background:#EEF2FF;color:#3538CD;border-radius:4px;padding:0 5px;font-weight:600">{{${k}}}</span>&nbsp;`);
-    sync();
+  const insertHtml = (snippet: string) => { ref.current?.focus(); document.execCommand('insertHTML', false, snippet); sync(); };
+  const fieldHtml = (k: string) => `<span style="background:#EEF2FF;color:#3538CD;border-radius:4px;padding:0 5px;font-weight:600">{{${k}}}</span>&nbsp;`;
+  const insertField = (k: string) => { ref.current?.focus(); document.execCommand('insertHTML', false, fieldHtml(k)); sync(); };
+  // Drop a dragged field at the cursor under the pointer.
+  const onDrop = (e: React.DragEvent) => {
+    const k = e.dataTransfer.getData('text/anvaya-field');
+    if (!k) return;
+    e.preventDefault();
+    const doc = document as Document & {
+      caretRangeFromPoint?: (x: number, y: number) => Range | null;
+      caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+    };
+    let range: Range | null = null;
+    if (doc.caretRangeFromPoint) range = doc.caretRangeFromPoint(e.clientX, e.clientY);
+    else if (doc.caretPositionFromPoint) {
+      const p = doc.caretPositionFromPoint(e.clientX, e.clientY);
+      if (p) { range = document.createRange(); range.setStart(p.offsetNode, p.offset); range.collapse(true); }
+    }
+    if (range) { const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(range); }
+    insertField(k);
   };
   const link = () => { const url = window.prompt('Link URL'); if (url) exec('createLink', url); };
+
+  // Layout blocks — insert a grid ROW with N editable COLUMN cells (or a divider/spacer).
+  const cols = (n: number) => {
+    const cell = '<div style="min-width:0">Cell</div>';
+    insertHtml(`<div style="display:grid;grid-template-columns:${Array(n).fill('1fr').join(' ')};gap:16px;margin:8px 0">${cell.repeat(n)}</div><p><br></p>`);
+  };
+  const row = () => insertHtml('<div style="margin:8px 0">Row</div><p><br></p>');
+  const divider = () => insertHtml('<hr style="border:none;border-top:1px solid #E4E7EC;margin:10px 0">');
+  const spacer = () => insertHtml('<div style="height:16px"></div>');
 
   const btn: React.CSSProperties = { fontSize: 12.5, fontWeight: 700, minWidth: 28, padding: '5px 8px', borderRadius: 7, cursor: 'pointer', border: '1px solid var(--glass-border)', background: 'var(--glass)', color: 'var(--text-secondary)' };
   const Btn = ({ cmd, arg, label, title, style }: { cmd: string; arg?: string; label: string; title: string; style?: React.CSSProperties }) => (
@@ -57,12 +82,27 @@ export function HtmlWysiwyg({ value, onChange, fields }: {
         <button type="button" style={{ ...btn, fontWeight: 600 }} onClick={() => { if (source) sync(); setSource((s) => !s); }}>{source ? 'Visual' : '</> Source'}</button>
       </div>
 
-      {/* Insert a record field at the cursor */}
+      {/* Layout blocks: rows & columns */}
+      {!source && (
+        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 8, alignItems: 'center' }}>
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)', alignSelf: 'center' }}>Layout:</span>
+          <button type="button" style={{ ...btn, fontWeight: 600 }} onMouseDown={(e) => { e.preventDefault(); row(); }}>+ Row</button>
+          <button type="button" style={{ ...btn, fontWeight: 600 }} onMouseDown={(e) => { e.preventDefault(); cols(2); }}>+ 2 Columns</button>
+          <button type="button" style={{ ...btn, fontWeight: 600 }} onMouseDown={(e) => { e.preventDefault(); cols(3); }}>+ 3 Columns</button>
+          <button type="button" style={{ ...btn, fontWeight: 600 }} onMouseDown={(e) => { e.preventDefault(); cols(4); }}>+ 4 Columns</button>
+          <button type="button" style={btn} onMouseDown={(e) => { e.preventDefault(); divider(); }} title="Divider">— Divider</button>
+          <button type="button" style={btn} onMouseDown={(e) => { e.preventDefault(); spacer(); }} title="Spacer">␣ Spacer</button>
+        </div>
+      )}
+
+      {/* Field palette — click to insert at the cursor, or DRAG onto the canvas to drop in place */}
       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 8 }}>
-        <span style={{ fontSize: 11, color: 'var(--text-secondary)', alignSelf: 'center' }}>Insert field:</span>
+        <span style={{ fontSize: 11, color: 'var(--text-secondary)', alignSelf: 'center' }}>Fields (click or drag):</span>
         {fields.map((f) => (
-          <button key={f.key} type="button" title={`Insert {{${f.key}}}`} style={{ ...btn, padding: '3px 8px', fontSize: 11, fontWeight: 600 }}
-            onMouseDown={(e) => { e.preventDefault(); insertField(f.key); }}>{f.label}</button>
+          <button key={f.key} type="button" title={`Insert {{${f.key}}} — or drag onto the card`}
+            draggable onDragStart={(e) => { e.dataTransfer.setData('text/anvaya-field', f.key); e.dataTransfer.effectAllowed = 'copy'; }}
+            style={{ ...btn, padding: '3px 8px', fontSize: 11, fontWeight: 600, cursor: 'grab' }}
+            onMouseDown={(e) => { e.preventDefault(); insertField(f.key); }}>⠿ {f.label}</button>
         ))}
       </div>
 
@@ -71,6 +111,7 @@ export function HtmlWysiwyg({ value, onChange, fields }: {
           style={{ width: '100%', minHeight: 240, fontFamily: 'monospace', fontSize: 12.5, padding: 10, borderRadius: 8, border: '1px solid var(--glass-border)', background: '#fff', color: '#1f2937', resize: 'vertical' }} />
       ) : (
         <div ref={ref} contentEditable suppressContentEditableWarning onInput={sync}
+          onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={onDrop}
           style={{ minHeight: 240, padding: 14, borderRadius: 8, border: '1px solid var(--glass-border)', background: '#fff', color: '#101828', fontSize: 14, lineHeight: 1.4, outline: 'none' }} />
       )}
     </div>
