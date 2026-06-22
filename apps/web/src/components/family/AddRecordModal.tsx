@@ -220,6 +220,15 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
                   </button>
                 )}
               </div>
+              {/* Show the photo(s) you took/added, so you can see the document before/after auto-fill. */}
+              {files.filter((f) => /^image\//i.test(f.mime)).length > 0 && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                  {files.filter((f) => /^image\//i.test(f.mime)).map((f, i) => (
+                    <img key={i} src={`data:${f.mime};base64,${f.dataBase64}`} alt={f.name}
+                      style={{ width: 140, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--fam-line,#E4E7EC)' }} />
+                  ))}
+                </div>
+              )}
             </div>
             <p style={{ margin: '6px 0 0', fontSize: 11, color: '#98A2B3' }}>Images or PDF, up to 8 MB each. Executables and archives are blocked. Add a photo, then “Auto-fill from photo” to read the details automatically.</p>
             {ocrMsg && <p style={{ margin: '6px 0 0', fontSize: 11.5, color: ocrMsg.startsWith('Auto-filled') ? '#067647' : '#9A6700' }}>{ocrMsg}</p>}

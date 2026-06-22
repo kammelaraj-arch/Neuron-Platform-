@@ -16,6 +16,7 @@ import { recordFields } from '@/lib/record-fields';
 import { useOnboarding } from '@/context/onboarding';
 import { RecordQuickCard } from './RecordQuickCard';
 import { LibraryField } from './LibraryField';
+import { useShareBasket } from '@/context/share-basket';
 
 const humanize = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUpperCase()).trim();
 
@@ -23,6 +24,7 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
   item: RecordItem; label: string; template?: TemplateLayout | null; onClose: () => void; onRenew?: () => void; onDelete?: () => void; onSaved?: () => void;
 }) {
   const { region } = useOnboarding();
+  const basket = useShareBasket();
   const editable = item.status !== 'historic';
   // Which view modes the template enables (default all on). 'edit' also requires an editable record.
   const v = template?.views ?? { quick: true, details: true, edit: true };
@@ -161,13 +163,20 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
           )}
         </div>
 
-        {(onRenew || onDelete) && (
-          <div className="anv-modal-foot">
-            {onDelete && <button type="button" className="anv-btn" onClick={onDelete}><Icon name="delete" size={13} color="#B11F1F" /> Delete</button>}
-            <span style={{ flex: 1 }} />
-            {onRenew && <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={onRenew}><Icon name="refresh" size={13} color="#fff" /> Renew</button>}
-          </div>
-        )}
+        <div className="anv-modal-foot">
+          {(images[0] || docs[0]) && (
+            <a className="anv-btn" href={recordFileUrl((images[0] ?? docs[0])!.id)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+              <Icon name="image" size={13} /> View scan
+            </a>
+          )}
+          <button type="button" className="anv-btn"
+            onClick={() => basket.add({ fieldName: `doc:${item.id}`, label: `${label} — ${item.title}`, value: allEntries.map(([k, v]) => `${labelFor(k)}: ${v}`).join('\n') || item.title })}>
+            <Icon name="cart" size={13} /> Add to share basket
+          </button>
+          <span style={{ flex: 1 }} />
+          {onDelete && <button type="button" className="anv-btn" onClick={onDelete}><Icon name="delete" size={13} color="#B11F1F" /> Delete</button>}
+          {onRenew && <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={onRenew}><Icon name="refresh" size={13} color="#fff" /> Renew</button>}
+        </div>
       </div>
     </div>
   );
