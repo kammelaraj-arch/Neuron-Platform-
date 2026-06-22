@@ -101,11 +101,12 @@ export function RecordTypePanel({ category, type, label, onChanged }: {
       )}
       {confirming && (
         <ConfirmDelete title={confirming.title} detail="Use this only when the information was entered wrongly. Any national-ID lock it held is released."
+          requireOtp={confirming.ownerScope === 'person'}
           onCancel={() => setConfirming(null)} onConfirm={() => doDelete(confirming)} />
       )}
       {unlocking && (
-        <ConfirmDelete title={`Open “${unlocking.title}”`} confirmLabel="Open"
-          detail="This item is in your Digital Locker — private to you. Enter your Security PIN to open it."
+        <ConfirmDelete title={`Open “${unlocking.title}”`} confirmLabel="Open" requireOtp
+          detail="This item is in your Digital Locker — private to you. Enter your Security PIN (and authenticator code, if set up) to open it."
           onCancel={() => setUnlocking(null)} onConfirm={() => { const it = unlocking; setUnlocking(null); setViewing(it); }} />
       )}
       {viewing && (

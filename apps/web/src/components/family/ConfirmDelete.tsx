@@ -1,18 +1,20 @@
 'use client';
 
-// Accident-proof delete confirmation. Deleting is permanent, so we don't rely on a single
-// click. Two modes:
-//   • If the platform admin has set a SECURITY PIN, the user must enter THAT PIN (verified
-//     server-side) — a real, managed gate.
-//   • Otherwise we fall back to a one-time random SAFETY CODE shown in the dialog (an
-//     accident guard) that must be re-typed.
+// Accident-proof confirmation + sensitivity-tiered step-up. Deleting (or unlocking) is
+// significant, so we don't rely on a single click. The factors are chosen by the action's
+// sensitivity, NOT one blanket rule:
+//   • Ordinary actions (standard tier): the managed SECURITY PIN if one is set, else a one-time
+//     random SAFETY CODE shown in the dialog. No authenticator code.
+//   • High-sensitivity actions — Digital Locker unlock, deleting a locker/private item — opt in
+//     with `requireOtp`: those ALSO require the authenticator one-time code when the user has one
+//     enrolled (true PIN + OTP). Without an enrolled authenticator they fall back to PIN only.
 
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
 import { api, apiEnabled } from '@/lib/api';
 
-export function ConfirmDelete({ title, detail, confirmLabel = 'Delete', onCancel, onConfirm }: {
-  title: string; detail?: string; confirmLabel?: string; onCancel: () => void; onConfirm: () => void | Promise<void>;
+export function ConfirmDelete({ title, detail, confirmLabel = 'Delete', requireOtp = false, onCancel, onConfirm }: {
+  title: string; detail?: string; confirmLabel?: string; requireOtp?: boolean; onCancel: () => void; onConfirm: () => void | Promise<void>;
 }) {
   const code = useMemo(() => String(Math.floor(1000 + Math.random() * 9000)), []);
   const [usePin, setUsePin] = useState(false);
@@ -22,13 +24,13 @@ export function ConfirmDelete({ title, detail, confirmLabel = 'Delete', onCancel
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  // Two factors, both server-verified: the managed security PIN (something you know) and, when
-  // the user has an authenticator enrolled, a one-time code (something you have).
+  // The managed security PIN (something you know). For high-sensitivity actions only, also the
+  // authenticator one-time code (something you have) — but never for ordinary actions.
   useEffect(() => {
     if (!apiEnabled()) return;
     api.admin.securityPinStatus().then((s) => setUsePin(s.configured)).catch(() => undefined);
-    api.admin.otpStatus().then((o) => setUseOtp(o.active)).catch(() => undefined);
-  }, []);
+    if (requireOtp) api.admin.otpStatus().then((o) => setUseOtp(o.active)).catch(() => undefined);
+  }, [requireOtp]);
 
   // Without a managed PIN, the random code is checked locally; with one, the server verifies.
   const pinReady = usePin ? entered.trim().length >= 4 : entered.trim() === code;
