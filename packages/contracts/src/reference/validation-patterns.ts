@@ -32,6 +32,7 @@ const d = (id: string, name: string, pattern: string, example: string, message: 
 export const SHARED_PATTERNS: ValidationPatternDef[] = [
   d('vp_text', 'Text (max 256)', '^[\\s\\S]{0,256}$', '', 'Up to 256 characters'),
   d('vp_textarea', 'Long text (max 2000)', '^[\\s\\S]{0,2000}$', '', 'Up to 2000 characters'),
+  d('vp_media', 'Uploaded file / image', '^[\\s\\S]*$', '', 'Upload a file or image'),
   d('vp_name', 'Name', '^[^\\n]{1,100}$', 'Jane Smith', 'Enter a name (up to 100 characters)'),
   d('vp_date', 'Date (YYYY-MM-DD)', '^\\d{4}-\\d{2}-\\d{2}$', 'YYYY-MM-DD', 'Enter a valid date'),
   d('vp_year', 'Year', '^(19|20)\\d{2}$', '2011', 'Enter a 4-digit year'),
@@ -147,8 +148,8 @@ export function patternIdForField(key: string, type?: string): string {
   if (type === 'date') return 'vp_date';
   if (type === 'email') return 'vp_email';
   if (type === 'phone') return 'vp_phone';
-  if (type === 'image') return 'vp_text';
-  if (type === 'address') return 'vp_textarea';
+  if (type === 'image') return 'vp_media';
+  if (type === 'address') return 'vp_media';
 
   // Key-driven (recognised document/finance/identity kinds).
   if (k.includes('email')) return 'vp_email';

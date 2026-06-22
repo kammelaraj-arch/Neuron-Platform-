@@ -6,7 +6,7 @@
 // and fall back to uncontrolled `defaultValue` otherwise (the read-only gallery).
 // Everything reads from the ControlContract — nothing hard-coded per field.
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ControlContract } from '@anvaya/contracts';
 import { colors } from '@anvaya/design-tokens';
 import { Icon } from '../primitives/Icon';
@@ -111,17 +111,26 @@ function formatByCountry(iso: string, code: string): string {
 
 export function DateFieldControl({ contract, value, onChange }: ControlBodyProps) {
   const controlled = onChange !== undefined;
-  const seed = str(controlled ? (value ?? contract.value) : contract.value);
-  const [internal, setInternal] = useState(seed);
-  const iso = controlled ? str(value ?? contract.value) : internal;
-  const { y, m, d } = isoParts(iso);
+  const incoming = str(controlled ? (value ?? contract.value) : contract.value);
+  // Keep the day/month/year as INTERNAL parts so a partial pick (e.g. day only, or
+  // day+month) is preserved in the UI. A partial date can't be a valid ISO string, so we'd
+  // otherwise emit '' and lose the selection on the next render — making it impossible to
+  // build a full date. We only emit a complete ISO date (or '' when incomplete) to onChange.
+  const [parts, setParts] = useState(() => isoParts(incoming));
+  const compose = (p: { y: string; m: string; d: string }) => (p.y && p.m && p.d ? `${p.y}-${p.m}-${p.d}` : '');
+  // Resync from an external value (form load/reset/seeded default) when it differs from ours.
+  useEffect(() => {
+    if (incoming !== compose(parts)) setParts(isoParts(incoming));
+  }, [incoming]);
+  const { y, m, d } = parts;
   // Per-field option: also offer a clickable calendar picker (configurable in the fabric).
   const showCalendar = contract.controlOptions?.['calendar'] === true;
   const pickerRef = useRef<HTMLInputElement>(null);
 
   // Read-only → a country-formatted display (never an empty native control).
   if (contract.readOnly) {
-    return <span style={{ color: colors.neutral900 }}>{iso ? formatByCountry(iso, contract.jurisdiction.code) : '—'}</span>;
+    const isoR = compose(parts) || incoming;
+    return <span style={{ color: colors.neutral900 }}>{isoR ? formatByCountry(isoR, contract.jurisdiction.code) : '—'}</span>;
   }
 
   // Year range: a generous window that covers dates of birth and future expiry dates.
@@ -139,8 +148,8 @@ export function DateFieldControl({ contract, value, onChange }: ControlBodyProps
       const max = daysInMonth(ny, nm);
       if (Number(day) > max) day = String(max).padStart(2, '0');
     }
-    const next = ny && nm && day ? `${ny}-${nm}-${day}` : '';
-    if (controlled) onChange(next); else setInternal(next);
+    setParts({ y: ny, m: nm, d: day });
+    if (controlled) onChange(compose({ y: ny, m: nm, d: day }));
   };
 
   const sel: React.CSSProperties = { appearance: 'auto' };
@@ -181,7 +190,7 @@ export function DateFieldControl({ contract, value, onChange }: ControlBodyProps
             type="date"
             aria-hidden
             tabIndex={-1}
-            value={iso}
+            value={compose(parts)}
             onChange={(e) => { const p = isoParts(e.target.value); emit(p.y, p.m, p.d); }}
             style={{ width: 0, height: 0, padding: 0, margin: 0, border: 0, opacity: 0, pointerEvents: 'none' }}
           />
