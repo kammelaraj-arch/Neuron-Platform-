@@ -12,6 +12,7 @@ import { api, apiEnabled, ApiError, type ViewTemplate, type TemplateLayout, type
 import { infoLibrarySnapshot } from '@/lib/info-catalog';
 import { recordFields, type RecordField } from '@/lib/record-fields';
 import { RecordQuickCard } from '@/components/family/RecordQuickCard';
+import { HtmlWysiwyg } from '@/components/admin/HtmlWysiwyg';
 import { DOCUMENT_TEMPLATES } from '@/components/family/doc-templates';
 
 const FABRICS = ['MAIN', 'IN', 'UK', 'US'];
@@ -228,17 +229,10 @@ export default function TemplatesPage() {
                 </>
               ) : (
                 <>
-                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 6 }}>
-                    Write the card&apos;s HTML. Insert a field value with <code>{'{{fieldKey}}'}</code>. Field values are escaped; scripts are stripped.
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 8 }}>
+                    Design the card visually. Use the field buttons to drop a <code>{'{{fieldKey}}'}</code> token at the cursor — values fill in on display (escaped; scripts stripped). Toggle <strong>Source</strong> to edit raw HTML.
                   </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-                    {fields.map((f) => (
-                      <button key={f.key} type="button" title={`Insert {{${f.key}}}`} style={{ ...btnS, padding: '3px 8px', fontSize: 11 }}
-                        onClick={() => setHtml((h) => `${h}{{${f.key}}}`)}>{f.label}</button>
-                    ))}
-                  </div>
-                  <textarea style={{ ...inp, fontFamily: 'monospace', minHeight: 220, resize: 'vertical' }} value={html}
-                    placeholder={'<div style="font-weight:700">{{surname}}</div>\n<div>{{firstNames}}</div>'} onChange={(e) => setHtml(e.target.value)} />
+                  <HtmlWysiwyg value={html} onChange={setHtml} fields={fields.map((f) => ({ key: f.key, label: f.label }))} />
                 </>
               )}
               {msg && <div style={{ marginTop: 10, fontSize: 12.5, color: msg.includes('Could not') ? '#F97066' : '#10B981' }}>{msg}</div>}
