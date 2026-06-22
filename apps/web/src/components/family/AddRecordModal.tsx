@@ -32,16 +32,23 @@ const COUNTRY_FIELD: RecordField = { key: 'country', label: 'Country this docume
 const MRZ_FIELD: RecordField = { key: 'mrzPaste', label: 'MRZ — paste the two lines', type: 'textarea', info: 'The two machine-readable lines from the bottom of the passport.' };
 const ADDR_SEARCH_FIELD: RecordField = { key: 'addrSearch', label: 'Search address', type: 'text', info: 'Postcode/PIN or street; pick a match to auto-fill.' };
 
-export function AddRecordModal({ category, type, label, supersedesId, onClose, onSaved }: {
+export function AddRecordModal({ category, type, label, supersedesId, initialData, initialTitle, onClose, onSaved }: {
   category: string; type: string; label: string; supersedesId?: string;
+  initialData?: Record<string, unknown>; initialTitle?: string;
   onClose: () => void; onSaved: (category: string, type: string) => void;
 }) {
   const { region } = useOnboarding();
   const [country, setCountry] = useState<RegionCode>(region);
   const fields = recordFields(type, country);
-  const [title, setTitle] = useState(label);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [notes, setNotes] = useState('');
+  const [title, setTitle] = useState(initialTitle || label);
+  // Seed from the version being renewed so the new edition isn't blank (edit what changed).
+  const seed = () => {
+    const o: Record<string, string> = {};
+    for (const [k, v] of Object.entries(initialData ?? {})) if (k !== 'notes' && v != null) o[k] = String(v);
+    return o;
+  };
+  const [values, setValues] = useState<Record<string, string>>(seed);
+  const [notes, setNotes] = useState(typeof initialData?.notes === 'string' ? initialData.notes : '');
   const [files, setFiles] = useState<PickedDoc[]>([]);
   const [camera, setCamera] = useState(false);
   const [busy, setBusy] = useState(false);

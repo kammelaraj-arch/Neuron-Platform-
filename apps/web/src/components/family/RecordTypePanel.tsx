@@ -23,7 +23,7 @@ export function RecordTypePanel({ category, type, label, onChanged }: {
   const { region } = useOnboarding();
   const [items, setItems] = useState<RecordItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [adding, setAdding] = useState<{ supersedesId?: string } | null>(null);
+  const [adding, setAdding] = useState<{ supersedesId?: string; data?: Record<string, unknown>; title?: string } | null>(null);
   const [confirming, setConfirming] = useState<RecordItem | null>(null);
   const [viewing, setViewing] = useState<RecordItem | null>(null);
   const [template, setTemplate] = useState<TemplateLayout | null>(null);
@@ -78,7 +78,7 @@ export function RecordTypePanel({ category, type, label, onChanged }: {
       ) : (
         current.map((it) => (
           <RecordCard key={it.id} item={it} region={region} label={label} template={template}
-            onView={() => setViewing(it)} onRenew={() => setAdding({ supersedesId: it.id })} onDelete={() => setConfirming(it)} />
+            onView={() => setViewing(it)} onRenew={() => setAdding({ supersedesId: it.id, data: it.data, title: it.title })} onDelete={() => setConfirming(it)} />
         ))
       )}
 
@@ -92,6 +92,7 @@ export function RecordTypePanel({ category, type, label, onChanged }: {
 
       {adding && (
         <AddRecordModal category={category} type={type} label={label} supersedesId={adding.supersedesId}
+          {...(adding.data ? { initialData: adding.data } : {})} {...(adding.title ? { initialTitle: adding.title } : {})}
           onClose={() => setAdding(null)} onSaved={afterSave} />
       )}
       {confirming && (
@@ -102,7 +103,7 @@ export function RecordTypePanel({ category, type, label, onChanged }: {
         <RecordDetail item={viewing} label={label} template={template}
           onClose={() => setViewing(null)} onSaved={() => { load(); onChanged?.(); }}
           {...(viewing.status !== 'historic' ? {
-            onRenew: () => { setAdding({ supersedesId: viewing.id }); setViewing(null); },
+            onRenew: () => { setAdding({ supersedesId: viewing.id, data: viewing.data, title: viewing.title }); setViewing(null); },
             onDelete: () => { setConfirming(viewing); setViewing(null); },
           } : {})} />
       )}

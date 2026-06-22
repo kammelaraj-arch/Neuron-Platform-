@@ -70,6 +70,7 @@ export function RecordQuickCard({ item, region, label, compact, template }: {
 
   // 1) An admin-built template (from the UI Templates manager) wins — render per its layout.
   if (template && template.fields?.length) {
+    // Photo: the chosen hero field's image, else the attached document image/scan.
     const hero = (template.heroField ? asImage(data[template.heroField]) : '') || heroImg;
     const showFlag = template.style !== 'card';
     return (
@@ -79,10 +80,7 @@ export function RecordQuickCard({ item, region, label, compact, template }: {
           <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: '.04em', color: '#312E81', textTransform: 'uppercase' }}>{label}</span>
         </div>
         <div style={{ padding: 16, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-          {template.heroField && (
-            hero ? <img src={hero} alt="" style={{ width: 130, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid #E4E7EC', flexShrink: 0 }} />
-                 : <div style={{ width: 130, height: 96, borderRadius: 10, background: '#F2F4F7', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name="image" size={22} color="#98A2B3" /></div>
-          )}
+          {hero && <img src={hero} alt="Document" style={{ width: 130, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid #E4E7EC', flexShrink: 0 }} />}
           <div style={{ flex: 1, minWidth: 220, display: 'grid', gridTemplateColumns: `repeat(${template.columns ?? 2}, minmax(0,1fr))`, gap: '8px 18px', alignContent: 'start' }}>
             {template.fields.map((f, i) => {
               if (f.heading) {
