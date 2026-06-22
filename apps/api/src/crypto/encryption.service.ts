@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { scryptSync, createHmac } from 'node:crypto';
-import { seal, open } from '@anvaya/domain';
-import type { EnvelopeEnvelope, KeyRef, RegionCode } from '@anvaya/contracts';
+import { seal, open, wrapKey, unwrapKey, generateDataKey } from '@anvaya/domain';
+import type { EnvelopeEnvelope, KeyRef, RegionCode, WrappedKey } from '@anvaya/contracts';
 
 // Encryption at rest for personal record data + document scans. Real envelope encryption
 // (AES-256-GCM) using the @anvaya/domain primitives:
@@ -56,6 +56,28 @@ export class EncryptionService {
   openText(env: EnvelopeEnvelope, aad: string): string {
     return open(env, this.kekFor(env.key.wrappedBy.region), aad);
   }
+
+  // --- Key hierarchy primitives (region KEK wraps circle/person keys; those wrap record DEKs) ---
+  // A fresh 256-bit owner key (circle/person), to be wrapped under the region KEK for storage.
+  newOwnerKey(): Buffer { return generateDataKey(); }
+  /** Wrap an owner key (circle/person) under the region KEK for at-rest storage. */
+  wrapUnderRegion(key: Buffer, region: RegionCode, ref: KeyRef): WrappedKey {
+    return wrapKey(key, this.kekFor(region), ref);
+  }
+  /** Unwrap a stored owner key with the region KEK. */
+  unwrapUnderRegion(wrapped: WrappedKey, region: RegionCode): Buffer {
+    return unwrapKey(wrapped, this.kekFor(region));
+  }
+  /** Seal a JSON value under a supplied owner key (the DEK is wrapped by that owner key). */
+  sealJsonWith(value: unknown, ownerKey: Buffer, ref: KeyRef, aad: string): EnvelopeEnvelope {
+    return seal(JSON.stringify(value ?? {}), ownerKey, ref, aad);
+  }
+  /** Open a value sealed under a supplied owner key. */
+  openJsonWith<T>(env: EnvelopeEnvelope, ownerKey: Buffer, aad: string): T {
+    return JSON.parse(open(env, ownerKey, aad)) as T;
+  }
+  /** Region KEK reference (the root that wraps owner keys). */
+  regionKeyRef(region: RegionCode): KeyRef { return this.keyRef(region); }
 
   // --- Platform-scoped seal/open for control-plane secrets (admin-managed settings) ---
   // Uses the SHARED master key (DATA_KEK) which every service holds, so a value sealed on the

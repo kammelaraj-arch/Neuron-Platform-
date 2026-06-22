@@ -58,6 +58,18 @@ export const persons = pgTable('persons', {
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
 
+// Key hierarchy (per cell): a circle/person OWNER key, stored WRAPPED under the region KEK.
+// region KEK → (this wrapped owner key) → per-record DEK → field values. Lets a family share
+// under one key, a person keep private records under their own, and keys rotate per owner.
+export const cryptoKeys = pgTable('crypto_keys', {
+  id: varchar('id', { length: 80 }).primaryKey(), // `${scope}:${ownerId}` e.g. circle:c_… / person:p_…
+  scope: varchar('scope', { length: 16 }).notNull(), // 'circle' | 'person'
+  ownerId: varchar('owner_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  wrapped: jsonb('wrapped').notNull(), // WrappedKey (owner key under the region KEK)
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+});
+
 // Admin-authored VIEW templates per fabric: a saved quick-card layout for an entity (which
 // fields, in what order/width, an optional photo field). `layout` is the ordered field list +
 // options; `isQuickCard` marks the one used to DISPLAY records of that entity.
@@ -245,6 +257,10 @@ export const records = pgTable('records', {
   region: varchar('region', { length: 4 }).notNull(),
   /** Whose record (a family member), or null for a circle-level record. */
   personId: varchar('person_id', { length: 64 }),
+  /** Encryption + access OWNER: 'circle' (shared with the family) or 'person' (private to
+   *  ownerPersonId — sealed under that person's key and not revealed to other members). */
+  ownerScope: varchar('owner_scope', { length: 16 }).notNull().default('circle'),
+  ownerPersonId: varchar('owner_person_id', { length: 64 }),
   category: varchar('category', { length: 48 }).notNull(),
   type: varchar('type', { length: 48 }).notNull(),
   /** OneFabric catalog entity this record instantiates (e.g. e_passport_uk). Documents

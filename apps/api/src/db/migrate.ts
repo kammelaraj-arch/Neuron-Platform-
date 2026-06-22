@@ -114,6 +114,14 @@ ALTER TABLE records ADD COLUMN IF NOT EXISTS country varchar(4);
 ALTER TABLE records ADD COLUMN IF NOT EXISTS zone varchar(16);
 ALTER TABLE records ADD COLUMN IF NOT EXISTS entity_id varchar(64);
 CREATE INDEX IF NOT EXISTS records_entity_idx ON records (entity_id);
+-- Encryption/access owner: circle-shared (default) or private to a person.
+ALTER TABLE records ADD COLUMN IF NOT EXISTS owner_scope varchar(16) NOT NULL DEFAULT 'circle';
+ALTER TABLE records ADD COLUMN IF NOT EXISTS owner_person_id varchar(64);
+-- Key hierarchy: circle/person owner keys, each wrapped under the region KEK.
+CREATE TABLE IF NOT EXISTS crypto_keys (
+  id varchar(80) PRIMARY KEY, scope varchar(16) NOT NULL, owner_id varchar(64) NOT NULL,
+  region varchar(4) NOT NULL, wrapped jsonb NOT NULL, created_at bigint NOT NULL
+);
 CREATE TABLE IF NOT EXISTS record_files (
   id varchar(64) PRIMARY KEY, record_id varchar(64) NOT NULL, circle_id varchar(64) NOT NULL,
   region varchar(4) NOT NULL, name text NOT NULL, mime varchar(120) NOT NULL, size bigint NOT NULL,

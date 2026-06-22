@@ -129,3 +129,27 @@ describe('rewrapForGrantee (cross-circle sharing grant)', () => {
     expect(open(env, ownerKek)).toBe('shared fact');
   });
 });
+
+// The production key hierarchy: region KEK wraps an owner (circle/person) key, which wraps the
+// per-record DEK. A read must unwrap the whole chain. This proves the chain round-trips and that
+// a person key is independent of the circle key (one can't open the other's data).
+describe('key hierarchy (region → owner → record DEK)', () => {
+  it('seals under an owner key wrapped by the region KEK and opens via the chain', () => {
+    const regionKek = kek();
+    // Owner (circle) key, stored wrapped under the region KEK.
+    const circleKey = generateDataKey();
+    const wrappedCircle = wrapKey(circleKey, regionKek, keyRef('circle:c_1'));
+    // Seal a record under the (unwrapped) circle key.
+    const env = seal(JSON.stringify({ pan: 'AAAAA9999A' }), circleKey, keyRef('circle:c_1'), 'record:r1:IN');
+    // Read: unwrap circle key with region KEK, then open the record.
+    const ck = unwrapKey(wrappedCircle, regionKek);
+    expect(JSON.parse(open(env, ck, 'record:r1:IN'))).toEqual({ pan: 'AAAAA9999A' });
+  });
+
+  it('a person key cannot open a record sealed under the circle key', () => {
+    const circleKey = generateDataKey();
+    const personKey = generateDataKey();
+    const env = seal('secret', circleKey, keyRef('circle:c_1'), 'record:r2:IN');
+    expect(() => open(env, personKey, 'record:r2:IN')).toThrow();
+  });
+});

@@ -5,6 +5,7 @@ import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { CircleAccess } from '../access/circle-access';
 import { EncryptionService } from '../crypto/encryption.service';
+import { KeyService, type Owner } from '../crypto/key.service';
 import { GraphRepo } from '../graph/graph-repo';
 import { regimesFor } from '../db/regime';
 import type { Principal } from '../auth/auth.service';
@@ -36,6 +37,9 @@ interface CreateRecordBody {
   zone?: string;
   /** When set, this is a NEW VERSION replacing that record (the old one becomes historic). */
   supersedesId?: string;
+  /** Private to a person (sealed under their own key, hidden from other family members) rather
+   *  than shared with the family circle. The Digital Locker uses this. */
+  private?: boolean;
 }
 interface AddFileBody { name: string; mime: string; size: number; dataBase64: string }
 
@@ -51,18 +55,26 @@ export class RecordsController {
     private readonly router: RegionRouter,
     private readonly access: CircleAccess,
     private readonly crypto: EncryptionService,
+    private readonly keys: KeyService,
   ) {}
 
-  /** Decrypt a record's data for the response (handles legacy plaintext). */
-  private revealData(rec: { id: string; region: string; data: unknown }): Record<string, unknown> {
+  /** Decrypt a record's data for the response (routes by key scope; handles legacy plaintext). */
+  private async revealData(rec: { id: string; region: string; data: unknown }): Promise<Record<string, unknown>> {
     if (isSealed(rec.data)) {
       try {
-        return this.crypto.openJson<Record<string, unknown>>(rec.data.__sealed, `record:${rec.id}:${rec.region}`);
+        return await this.keys.openJson<Record<string, unknown>>(rec.data.__sealed, rec.region as RegionCode, `record:${rec.id}:${rec.region}`);
       } catch {
         return {};
       }
     }
     return (rec.data as Record<string, unknown>) ?? {};
+  }
+
+  /** The encryption/access owner of a record: a person (private) or the family circle (shared). */
+  private ownerOf(rec: { circleId: string; ownerScope?: string | null; ownerPersonId?: string | null }): Owner {
+    return rec.ownerScope === 'person' && rec.ownerPersonId
+      ? { scope: 'person', id: rec.ownerPersonId }
+      : { scope: 'circle', id: rec.circleId };
   }
 
   private async callerCircle(p: Principal): Promise<string> {
@@ -80,11 +92,14 @@ export class RecordsController {
     // Default to current versions only; ?history=1 includes superseded versions.
     if (history !== '1') where.push(eq(s.records.status, 'current'));
     const rows = await db.select().from(s.records).where(and(...where));
+    const callerPerson = await this.access.callerPersonId(p);
     // attach file metadata + decrypt data for the response (over TLS to the authed owner)
     const result = [] as Array<Omit<typeof rows[number], 'data'> & { data: Record<string, unknown>; files: { id: string; name: string; mime: string; size: number }[] }>;
     for (const r of rows) {
+      // Person-private records are only revealed to their owner (not other family members).
+      if (r.ownerScope === 'person' && r.ownerPersonId && r.ownerPersonId !== callerPerson) continue;
       const files = await db.select({ id: s.recordFiles.id, name: s.recordFiles.name, mime: s.recordFiles.mime, size: s.recordFiles.size }).from(s.recordFiles).where(eq(s.recordFiles.recordId, r.id));
-      result.push({ ...r, data: this.revealData(r), files });
+      result.push({ ...r, data: await this.revealData(r), files });
     }
     return result.sort((a, b) => b.createdAt - a.createdAt);
   }
@@ -139,10 +154,13 @@ export class RecordsController {
     // The catalogued entity this record instantiates (separate per country where the
     // document differs); fall back to a plain per-type id if the client didn't supply one.
     const entityId = body.entityId ?? `e_${body.type}`;
-    // Seal the field values at rest (envelope: per-record DEK wrapped by the master KEK).
-    const sealed: SealedData = { __sealed: this.crypto.sealJson(body.data ?? {}, p.region, `record:${id}:${p.region}`) };
+    // Owner of the record: the person (private) or the family circle (shared). The data is sealed
+    // under that owner's key (region KEK → owner key → record DEK).
+    const owner: Owner = body.private ? { scope: 'person', id: body.personId ?? await this.access.callerPersonId(p) } : { scope: 'circle', id: circleId };
+    const sealed: SealedData = { __sealed: await this.keys.sealJson(body.data ?? {}, p.region, owner, `record:${id}:${p.region}`) };
     await db.insert(s.records).values({
       id, circleId, region: p.region, personId: body.personId ?? null,
+      ownerScope: owner.scope, ownerPersonId: owner.scope === 'person' ? owner.id : null,
       category: body.category, type: body.type, entityId, country, zone, compliance: regimesFor(country),
       title: body.title.trim(),
       data: sealed, status: 'current', version, supersedesId: body.supersedesId ?? null,
@@ -187,7 +205,7 @@ export class RecordsController {
         throw new ConflictException(`This ${c.label} is already registered to another profile in ${country}.`);
       }
     }
-    const sealed: SealedData = { __sealed: this.crypto.sealJson(data, p.region, `record:${id}:${p.region}`) };
+    const sealed: SealedData = { __sealed: await this.keys.sealJson(data, p.region, this.ownerOf(rec), `record:${id}:${p.region}`) };
     await db.update(s.records).set({
       ...(body.title?.trim() ? { title: body.title.trim() } : {}),
       data: sealed, updatedBy: p.userId, updatedAt: now,
@@ -239,6 +257,11 @@ export class RecordsController {
     const f = (await this.router.db(p.region).select().from(s.recordFiles).where(eq(s.recordFiles.id, fileId)))[0];
     if (!f) throw new NotFoundException('File not found');
     if (f.circleId !== circleId) throw new ForbiddenException('Not your file');
+    // A person-private record's files are only served to that person, not other family members.
+    const rec = (await this.router.db(p.region).select().from(s.records).where(eq(s.records.id, f.recordId)))[0];
+    if (rec?.ownerScope === 'person' && rec.ownerPersonId && rec.ownerPersonId !== (await this.access.callerPersonId(p))) {
+      throw new ForbiddenException('This document is private to another family member');
+    }
     // Stored value is the sealed envelope JSON (or legacy raw base64); recover the bytes.
     let base64 = f.dataBase64;
     try {
@@ -265,7 +288,7 @@ export class RecordsController {
     // Release identity claims this record established (recomputed from its decrypted values),
     // so deleting a wrong entry frees the national ID to be entered correctly again.
     try {
-      const data = this.revealData(rec);
+      const data = await this.revealData(rec);
       for (const idn of extractIdentities(rec.type, data)) {
         const idKey = this.crypto.blindIndex((rec.country ?? rec.region) as RegionCode, `${idn.kind}:${idn.value}`);
         await db.delete(s.identityClaims).where(eq(s.identityClaims.idKey, idKey));
