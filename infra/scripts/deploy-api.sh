@@ -81,9 +81,9 @@ MICROSOFT_OAUTH_CLIENT_ID="${MICROSOFT_OAUTH_CLIENT_ID:-}"
 MICROSOFT_OAUTH_CLIENT_SECRET="${MICROSOFT_OAUTH_CLIENT_SECRET:-}"
 OAUTH_REDIRECT_BASE="${OAUTH_REDIRECT_BASE:-https://api.anvaya.one}"
 APP_BASE="${APP_BASE:-https://anvaya.one}"
-# Platform-admin allowlist (comma-separated emails). Defaults to the owner so the operator can
-# always manage the fabric regardless of which account was registered first.
-PLATFORM_ADMIN_EMAILS="${PLATFORM_ADMIN_EMAILS:-${CERTBOT_EMAIL:-rajk@shirdisai.org.uk}}"
+# Platform-admin allowlist (comma-separated emails). Defaults to the operator accounts so the
+# admin can always manage the fabric regardless of which account was registered first.
+PLATFORM_ADMIN_EMAILS="${PLATFORM_ADMIN_EMAILS:-raj@msn.com,rajk@shirdisai.org.uk}"
 
 cat > "$ENVFILE" <<ENV
 ANVAYA_SESSION_SECRET=$SESSION_SECRET

@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { patternsForScope, type PatternScope } from '@anvaya/contracts';
 import { api, apiEnabled, ApiError, type ValidationPatternItem } from '@/lib/api';
+import { ConfirmDelete } from '@/components/family/ConfirmDelete';
 
 const FABRIC_LABEL: Record<string, string> = { MAIN: 'Main (gateway)', IN: '🇮🇳 India', UK: '🇬🇧 UK', US: '🇺🇸 USA' };
 const FABRICS = ['MAIN', 'IN', 'UK', 'US'];
@@ -21,6 +22,7 @@ export default function PatternsPage() {
   const [msg, setMsg] = useState('');
   const [draft, setDraft] = useState({ ...EMPTY });
   const [editId, setEditId] = useState('');
+  const [confirmId, setConfirmId] = useState('');
 
   const load = useCallback(async (f: string) => {
     setLoading(true); setError('');
@@ -53,7 +55,7 @@ export default function PatternsPage() {
       setMsg(`Saved ${draft.id}.`); cancel(); await load(fabric);
     } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not save.'); }
   };
-  const del = async (id: string) => { try { await api.admin.deletePattern(fabric, id); await load(fabric); } catch { /* noop */ } };
+  const del = async (id: string) => { try { await api.admin.deletePattern(fabric, id); setConfirmId(''); await load(fabric); } catch { setConfirmId(''); } };
 
   const fb = (f: string): React.CSSProperties => ({
     fontSize: 13, fontWeight: 600, padding: '7px 13px', borderRadius: 9, cursor: 'pointer',
@@ -124,7 +126,7 @@ export default function PatternsPage() {
                       <td style={{ padding: '9px 12px', color: 'var(--text-secondary)' }}>{p.message}</td>
                       <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }}>
                         <button type="button" className="anv-btn" onClick={() => startEdit(p)}>Edit</button>{' '}
-                        <button type="button" className="anv-btn" onClick={() => del(p.id)}>Delete</button>
+                        <button type="button" className="anv-btn" onClick={() => setConfirmId(p.id)}>Delete</button>
                       </td>
                     </tr>
                   ))}
@@ -133,6 +135,11 @@ export default function PatternsPage() {
             </div>
           )}
           {msg && <div style={{ marginTop: 12, fontSize: 13, color: msg.includes('Could not') || msg.includes('Invalid') ? '#F97066' : '#067647' }}>{msg}</div>}
+          {confirmId && (
+            <ConfirmDelete title={`Delete pattern “${confirmId}”`}
+              detail="Removes this validation pattern from this fabric. Fields referencing it fall back to the default."
+              onCancel={() => setConfirmId('')} onConfirm={() => del(confirmId)} />
+          )}
         </>
       )}
     </main>

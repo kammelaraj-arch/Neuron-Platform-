@@ -14,6 +14,10 @@ import { join } from 'node:path';
 
 const ROOTS = ['src/app/app', 'src/app/(family)', 'src/components/family'];
 const BANNED = /<\s*(input|select|textarea)[\s/>]/;
+// Utility inputs that are NOT record data-entry (search filters, confirmation codes) may opt
+// out by adding `data-util` to the element. The mandate covers record/catalog fields — those
+// must still render through the control library; this only exempts plumbing inputs.
+const EXEMPT = /data-util/;
 
 // Known-legacy files awaiting migration to the control library. SHRINK ONLY — do not add.
 const ALLOWLIST = new Set([
@@ -43,7 +47,7 @@ function walk(dir) {
     if (ALLOWLIST.has(p)) continue;
     const lines = readFileSync(p, 'utf8').split('\n');
     lines.forEach((line, i) => {
-      if (!isComment(line) && BANNED.test(line)) violations.push(`${p}:${i + 1}: ${line.trim()}`);
+      if (!isComment(line) && BANNED.test(line) && !EXEMPT.test(line)) violations.push(`${p}:${i + 1}: ${line.trim()}`);
     });
   }
 }

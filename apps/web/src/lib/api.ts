@@ -262,6 +262,7 @@ export const api = {
     },
     counts: () => call<Record<string, number>>('/records/counts'),
     create: (input: CreateRecordInput) => call<RecordItem>('/records', { method: 'POST', body: JSON.stringify(input) }),
+    remove: (id: string) => call<{ ok: true }>(`/records/${id}`, { method: 'DELETE' }),
     addFile: (recordId: string, file: { name: string; mime: string; size: number; dataBase64: string }) =>
       call<RecordFileMeta>(`/records/${recordId}/files`, { method: 'POST', body: JSON.stringify(file) }),
   },

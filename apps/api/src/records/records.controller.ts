@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Param, Query, Res, UseGuards, BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
+import { Body, Controller, Get, Post, Delete, Param, Query, Res, UseGuards, BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
 import type { Response } from 'express';
 import { and, eq } from 'drizzle-orm';
 import { RegionRouter } from '../db/region-router';
@@ -217,5 +217,28 @@ export class RecordsController {
     res.setHeader('Content-Type', f.mime);
     res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(f.name)}"`);
     res.send(buf);
+  }
+
+  /** Delete a record (use when the information was entered wrongly). Removes its attachments
+   *  and releases any national-ID de-duplication claim it held, so the corrected value can be
+   *  re-entered. Circle-scoped: you can only delete your own circle's records. */
+  @Delete(':id')
+  async remove(@CurrentUser() p: Principal, @Param('id') recordId: string) {
+    const circleId = await this.callerCircle(p);
+    await this.access.assertMember(p, circleId);
+    const rec = await this.assertRecord(p, recordId, circleId);
+    const db = this.router.db(p.region);
+    // Release identity claims this record established (recomputed from its decrypted values),
+    // so deleting a wrong entry frees the national ID to be entered correctly again.
+    try {
+      const data = this.revealData(rec);
+      for (const idn of extractIdentities(rec.type, data)) {
+        const idKey = this.crypto.blindIndex((rec.country ?? rec.region) as RegionCode, `${idn.kind}:${idn.value}`);
+        await db.delete(s.identityClaims).where(eq(s.identityClaims.idKey, idKey));
+      }
+    } catch { /* best-effort claim release */ }
+    await db.delete(s.recordFiles).where(eq(s.recordFiles.recordId, recordId));
+    await db.delete(s.records).where(eq(s.records.id, recordId));
+    return { ok: true };
   }
 }
