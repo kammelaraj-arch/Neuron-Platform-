@@ -1,9 +1,11 @@
 import { Body, Controller, Get, NotFoundException, Param, Patch, UseGuards } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
+import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { CircleAccess } from '../access/circle-access';
 import type { Principal } from '../auth/auth.service';
+import { KeyService } from '../crypto/key.service';
 import { GraphRepo } from '../graph/graph-repo';
 import { nameDobKey } from '@anvaya/domain';
 import * as s from '../db/schema';
@@ -12,11 +14,28 @@ interface ProfilePatch {
   displayName?: string; legalFirstName?: string; surname?: string; maritalName?: string;
   attributes?: Record<string, unknown>;
 }
+type Sealed = { __sealed: EnvelopeEnvelope };
+const isSealedAttrs = (a: unknown): a is Sealed =>
+  typeof a === 'object' && a !== null && '__sealed' in (a as Record<string, unknown>);
 
 @Controller()
 @UseGuards(AuthGuard)
 export class ProfileController {
-  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess) {}
+  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess, private readonly keys: KeyService) {}
+
+  // Profile attributes (DOB, contacts, addresses, photo, also-known-as…) are sealed at rest
+  // under the PERSON's own key, so a DB leak yields only ciphertext. Backward-compatible: legacy
+  // plaintext attributes still read, and are sealed on the next save.
+  private async revealAttrs(person: { id: string; region: string; attributes: unknown }): Promise<Record<string, unknown>> {
+    if (isSealedAttrs(person.attributes)) {
+      try { return await this.keys.openJson<Record<string, unknown>>(person.attributes.__sealed, person.region as RegionCode, `person:${person.id}:${person.region}`); }
+      catch { return {}; }
+    }
+    return (person.attributes as Record<string, unknown>) ?? {};
+  }
+  private async sealAttrs(attrs: Record<string, unknown>, region: RegionCode, personId: string): Promise<Sealed> {
+    return { __sealed: await this.keys.sealJson(attrs, region, { scope: 'person', id: personId }, `person:${personId}:${region}`) };
+  }
 
   // The signed-in user's account summary: user + their person + circle.
   @Get('me')
@@ -27,9 +46,12 @@ export class ProfileController {
     if (!user) throw new NotFoundException();
     const person = user.personId ? (await db.select().from(s.persons).where(eq(s.persons.id, user.personId)))[0] : undefined;
     const circleId = person?.circleId ?? null;
+    // Decrypt the person's sealed profile attributes before returning (the wire shape stays
+    // plaintext jsonb; only the at-rest column is ciphertext).
+    const revealed = person ? { ...person, attributes: await this.revealAttrs(person) } : null;
     return {
       user: { id: user.id, email: user.email, displayName: user.displayName, region: p.region, accountRef: user.accountRef ?? null },
-      person: person ?? null,
+      person: revealed,
       circleId,
     };
   }
@@ -39,7 +61,7 @@ export class ProfileController {
     const person = (await this.router.db(p.region).select().from(s.persons).where(eq(s.persons.id, id)))[0];
     if (!person) throw new NotFoundException();
     await this.access.assertMember(p, person.circleId);
-    return person;
+    return { ...person, attributes: await this.revealAttrs(person) };
   }
 
   @Patch('persons/:id')
@@ -49,12 +71,16 @@ export class ProfileController {
     if (!person) throw new NotFoundException();
     await this.access.assertManager(p, person.circleId);
     const now = Date.now();
+    // Merge onto the DECRYPTED existing attributes, then re-seal under the person's key so the
+    // column stays ciphertext at rest (a DB leak yields nothing readable).
+    const existingAttrs = await this.revealAttrs(person);
+    const mergedAttrs = body.attributes !== undefined ? { ...existingAttrs, ...body.attributes } : existingAttrs;
     await db.update(s.persons).set({
       ...(body.displayName !== undefined ? { displayName: body.displayName } : {}),
       ...(body.legalFirstName !== undefined ? { legalFirstName: body.legalFirstName } : {}),
       ...(body.surname !== undefined ? { surname: body.surname } : {}),
       ...(body.maritalName !== undefined ? { maritalName: body.maritalName } : {}),
-      ...(body.attributes !== undefined ? { attributes: { ...(person.attributes as object), ...body.attributes } } : {}),
+      ...(body.attributes !== undefined ? { attributes: await this.sealAttrs(mergedAttrs, p.region, id) } : {}),
       updatedBy: p.userId, updatedAt: now,
     }).where(eq(s.persons.id, id));
     const name = body.displayName ?? person.displayName ?? `${person.legalFirstName ?? ''} ${person.surname ?? ''}`.trim();
@@ -63,16 +89,19 @@ export class ProfileController {
     // Soft (non-blocking) duplicate signal: warn if ANOTHER profile in the same circle shares
     // this name + date of birth (a likely duplicate of the same person). National-ID matches are
     // hard-blocked elsewhere; this is advisory only.
-    const merged = { ...(person.attributes as Record<string, unknown>), ...(body.attributes ?? {}) };
-    const key = nameDobKey(name, typeof merged.dob === 'string' ? merged.dob : undefined);
+    const key = nameDobKey(name, typeof mergedAttrs.dob === 'string' ? mergedAttrs.dob : undefined);
     let duplicateWarning: string | undefined;
     if (key) {
       const peers = await db.select().from(s.persons).where(eq(s.persons.circleId, person.circleId));
-      const match = peers.find((q) => q.id !== id && nameDobKey(
-        q.displayName ?? `${q.legalFirstName ?? ''} ${q.surname ?? ''}`.trim(),
-        typeof (q.attributes as Record<string, unknown>)?.dob === 'string' ? (q.attributes as Record<string, string>).dob : undefined,
-      ) === key);
-      if (match) duplicateWarning = 'Another profile with the same name and date of birth already exists in this family — this may be a duplicate.';
+      for (const q of peers) {
+        if (q.id === id) continue;
+        const qAttrs = await this.revealAttrs(q);
+        const qKey = nameDobKey(
+          q.displayName ?? `${q.legalFirstName ?? ''} ${q.surname ?? ''}`.trim(),
+          typeof qAttrs.dob === 'string' ? qAttrs.dob : undefined,
+        );
+        if (qKey === key) { duplicateWarning = 'Another profile with the same name and date of birth already exists in this family — this may be a duplicate.'; break; }
+      }
     }
     return { ok: true, ...(duplicateWarning ? { duplicateWarning } : {}) };
   }
