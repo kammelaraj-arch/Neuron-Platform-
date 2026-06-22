@@ -206,4 +206,13 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     sequence: 2,
     icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 11h.01M15 11h.01',
   },
+  {
+    id: 'docs-security',
+    label: 'Security',
+    href: '/admin/docs/security',
+    section: 'docs',
+    status: 'live',
+    sequence: 3,
+    icon: 'M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3zM9.5 12l2 2 3.5-4',
+  },
 ];
