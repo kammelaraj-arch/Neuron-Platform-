@@ -7,6 +7,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { asc, eq } from 'drizzle-orm';
+import { isLocked, recordFailure, clearAttempts } from '../security/lockout';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import type { Principal } from '../auth/auth.service';
@@ -81,10 +82,14 @@ export class AdminSettingsController {
   }
   /** Verify an entered PIN (any signed-in user, so the delete dialog can gate on it). */
   @Post('security/pin/verify')
-  async verifyPin(@Body() body: { pin?: string }) {
+  async verifyPin(@CurrentUser() p: Principal, @Body() body: { pin?: string }) {
+    // Lock out PIN guessing after repeated failures (a 4-digit PIN is only 10k combos).
+    const key = `pin:${p.userId}`;
+    if (isLocked(key)) throw new ForbiddenException('Too many incorrect PIN attempts — try again later.');
     const hash = await this.settings.readSecurityPinHash();
     if (!hash) return { ok: true }; // no PIN configured → nothing to verify against
     const ok = await bcrypt.compare((body?.pin ?? '').trim(), hash);
+    if (ok) clearAttempts(key); else recordFailure(key);
     return { ok };
   }
 

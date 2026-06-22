@@ -1,17 +1,32 @@
 import './observability/telemetry'; // MUST be first — instruments http/express before load
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { loadConfig } from './config';
 import { makeGatewayProxy, makeCellGuard } from './gateway/proxy.middleware';
 import { requestId } from './observability/request-id.middleware';
+import { securityHeaders, rateLimit } from './security/security.middleware';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Don't advertise the framework; cap body size; harden headers.
+  app.getHttpAdapter().getInstance().disable?.('x-powered-by');
+  app.useBodyParser('json', { limit: '12mb' });
+  app.useBodyParser('urlencoded', { limit: '12mb', extended: true });
+  app.use(securityHeaders);
   app.use(requestId);
   app.use(cookieParser());
-  app.enableCors({ origin: true, credentials: true });
+  // CORS locked to the app origin(s) (credentials are cookies) — not a wildcard reflector.
+  const allowed = (process.env.APP_BASE ?? 'https://anvaya.one').split(',').map((s) => s.trim());
+  app.enableCors({
+    origin: (origin: string | undefined, cb: (err: Error | null, ok?: boolean) => void) =>
+      cb(null, !origin || allowed.includes(origin) || /^https?:\/\/localhost(:\d+)?$/.test(origin)),
+    credentials: true,
+  });
+  // Throttle brute-force-sensitive routes (login / signup / PIN verify / OCR).
+  app.use(rateLimit({ windowMs: 60_000, max: 20, prefixes: ['/auth/login', '/auth/signup', '/admin/security/pin/verify', '/records/extract'] }));
   const cfg = loadConfig();
   // In gateway role, pipe the data plane to the per-country fabric services (cookie-parser
   // first so the proxy can read the session region; body stream stays intact for piping).

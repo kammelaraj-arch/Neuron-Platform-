@@ -7,6 +7,7 @@ import { RegionRouter } from '../db/region-router';
 import { GraphRepo } from '../graph/graph-repo';
 import { EncryptionService } from '../crypto/encryption.service';
 import { regimesFor } from '../db/regime';
+import { isLocked as loginLocked, recordFailure, clearAttempts } from '../security/lockout';
 import * as s from '../db/schema';
 
 // Simple registration: display name, email, country (region), mobile, preferred language.
@@ -75,14 +76,19 @@ export class AuthService {
     return { userId: acct.user.id, region };
   }
 
-  /** Single global identity lookup in the Common DB (login works for any country account). */
+  /** Single global identity lookup in the Common DB (login works for any country account).
+   *  Brute-force protected: too many failures for one email triggers a temporary lockout. */
   async login(email: string, password: string): Promise<Principal> {
+    const key = (email || '').toLowerCase();
+    if (loginLocked(key)) throw new UnauthorizedException('Too many attempts — try again in a few minutes.');
     const common = this.router.common();
     const user = (await common.select().from(s.users).where(eq(s.users.username, email)))[0];
     if (user && (await bcrypt.compare(password, user.passwordHash))) {
+      clearAttempts(key);
       await common.update(s.users).set({ lastLogin: Date.now() }).where(eq(s.users.id, user.id));
       return { userId: user.id, region: user.region as RegionCode };
     }
+    recordFailure(key);
     throw new UnauthorizedException('Invalid email or password');
   }
 
