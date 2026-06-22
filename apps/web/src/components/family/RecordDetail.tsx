@@ -35,7 +35,9 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
     ...(v.details !== false ? ['details'] as const : []),
     ...(v.edit !== false && editable ? ['edit'] as const : []),
   ], [v.quick, v.details, v.edit, editable, hasFiles]);
-  const [view, setView] = useState<'card' | 'scan' | 'details' | 'edit'>('card');
+  // Default to the real Document (scans) when present — the photo is the source of truth; the
+  // extracted-fields card is the secondary view.
+  const [view, setView] = useState<'card' | 'scan' | 'details' | 'edit'>(hasFiles ? 'scan' : 'card');
   // Keep the active view within the enabled set.
   const cur: 'card' | 'scan' | 'details' | 'edit' = tabs.includes(view) ? view : (tabs[0] ?? 'details');
   // Editable values (seeded from the record) for the Edit view.
@@ -188,10 +190,16 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
               <Icon name="image" size={13} /> View scan
             </a>
           )}
-          <button type="button" className="anv-btn"
-            onClick={() => basket.add({ fieldName: `doc:${item.id}`, label: `${label} — ${item.title}`, value: allEntries.map(([k, v]) => `${labelFor(k)}: ${v}`).join('\n') || item.title })}>
-            <Icon name="cart" size={13} /> Add to share basket
+          <button type="button" className="anv-btn" title="Add this record's details to the share basket"
+            onClick={() => basket.add({ fieldName: `doc:${item.id}:data`, label: `${label} — ${item.title}`, value: allEntries.map(([k, v]) => `${labelFor(k)}: ${v}`).join('\n') || item.title })}>
+            <Icon name="cart" size={13} /> Share details
           </button>
+          {(images.length > 0 || docs.length > 0) && (
+            <button type="button" className="anv-btn" title="Add the document file(s) to the share basket"
+              onClick={() => basket.add({ fieldName: `doc:${item.id}:files`, label: `${label} — document`, value: `${images.length + docs.length} file(s)`, kind: 'document', files: [...images, ...docs].map((f) => ({ id: f.id, name: f.name, mime: f.mime })) })}>
+              <Icon name="cart" size={13} /> Share document
+            </button>
+          )}
           <span style={{ flex: 1 }} />
           {onDelete && <button type="button" className="anv-btn" onClick={onDelete}><Icon name="delete" size={13} color="#B11F1F" /> Delete</button>}
           {onRenew && <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={onRenew}><Icon name="refresh" size={13} color="#fff" /> Renew</button>}

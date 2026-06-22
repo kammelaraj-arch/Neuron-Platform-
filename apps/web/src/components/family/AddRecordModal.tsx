@@ -24,6 +24,14 @@ const COUNTRIES: { code: RegionCode; label: string }[] = [
 const COUNTRY_LABEL = (c: RegionCode) => COUNTRIES.find((x) => x.code === c)?.label ?? c;
 const COUNTRY_FROM_LABEL = (l: string): RegionCode => COUNTRIES.find((x) => x.label === l)?.code ?? 'UK';
 
+// Suggested labelled photo slots per type — capture each side as its own labelled image.
+const PHOTO_SLOTS: Record<string, string[]> = {
+  driving_licence: ['Front', 'Back', 'Counterpart front', 'Counterpart back'],
+  passport: ['Photo page'],
+  national_id: ['Front', 'Back'],
+};
+const slotsFor = (t: string) => PHOTO_SLOTS[t] ?? ['Photo'];
+
 // Form meta-fields + helpers, expressed as RecordFields so they render through the SAME
 // library controls as the document fields (nothing hand-rolled).
 const TITLE_FIELD: RecordField = { key: 'title', label: 'Title', category: 'primary' };
@@ -51,6 +59,8 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
   const [notes, setNotes] = useState(typeof initialData?.notes === 'string' ? initialData.notes : '');
   const [files, setFiles] = useState<PickedDoc[]>([]);
   const [camera, setCamera] = useState(false);
+  const [captureLabel, setCaptureLabel] = useState('Photo');
+  const photoSlots = slotsFor(type);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [mrz, setMrz] = useState('');
@@ -67,7 +77,8 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
 
   const set = (k: string, v: string) => setValues((s) => ({ ...s, [k]: v }));
 
-  const imageFile = files.find((f) => /^image\//i.test(f.mime));
+  // OCR reads the FRONT image when present (it carries the licence details), else any image.
+  const imageFile = files.find((f) => /^image\//i.test(f.mime) && /^front/i.test(f.name)) ?? files.find((f) => /^image\//i.test(f.mime));
   // Send the uploaded/captured document image to the per-fabric OCR provider, pre-fill the
   // fields it reads, and ask the user to verify before saving. No provider → a clear message.
   const autofillFromPhoto = async () => {
@@ -211,9 +222,14 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
             <div style={{ marginTop: 6 }}>
               <div style={{ display: 'flex', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
                 <DocumentUploadControl value={files} onChange={setFiles} label="scan or PDF" />
-                <button type="button" className="anv-btn" onClick={() => setCamera(true)}>
-                  <Icon name="camera" size={15} /> Take photo
-                </button>
+                {photoSlots.map((lbl) => {
+                  const taken = files.some((f) => f.name.toLowerCase().startsWith(lbl.toLowerCase()));
+                  return (
+                    <button key={lbl} type="button" className="anv-btn" onClick={() => { setCaptureLabel(lbl); setCamera(true); }}>
+                      <Icon name="camera" size={15} /> {taken ? `Retake ${lbl}` : `Take ${lbl}`}
+                    </button>
+                  );
+                })}
                 {imageFile && (
                   <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={autofillFromPhoto} disabled={ocrBusy}>
                     <Icon name="fact_check" size={15} color="#fff" /> {ocrBusy ? 'Reading…' : 'Auto-fill from photo'}
@@ -222,10 +238,13 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
               </div>
               {/* Show the photo(s) you took/added, so you can see the document before/after auto-fill. */}
               {files.filter((f) => /^image\//i.test(f.mime)).length > 0 && (
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
                   {files.filter((f) => /^image\//i.test(f.mime)).map((f, i) => (
-                    <img key={i} src={`data:${f.mime};base64,${f.dataBase64}`} alt={f.name}
-                      style={{ width: 140, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--fam-line,#E4E7EC)' }} />
+                    <div key={i} style={{ textAlign: 'center' }}>
+                      <img src={`data:${f.mime};base64,${f.dataBase64}`} alt={f.name}
+                        style={{ width: 140, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--fam-line,#E4E7EC)' }} />
+                      <div style={{ fontSize: 11, color: '#667085', marginTop: 2 }}>{f.name.replace(/\.[^.]+$/, '')}</div>
+                    </div>
                   ))}
                 </div>
               )}
@@ -255,7 +274,12 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
       </div>
       {camera && (
         <CameraCapture
-          onCapture={(f) => { setFiles((s) => [...s, f]); setCamera(false); }}
+          onCapture={(f) => {
+            // Name the photo by its slot label (Front/Back/…); replace a prior shot of the same side.
+            const named: PickedDoc = { ...f, name: `${captureLabel}.jpg` };
+            setFiles((s) => [...s.filter((x) => !x.name.toLowerCase().startsWith(captureLabel.toLowerCase())), named]);
+            setCamera(false);
+          }}
           onClose={() => setCamera(false)}
         />
       )}
