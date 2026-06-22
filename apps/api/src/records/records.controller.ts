@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Delete, Param, Query, Res, UseGuards, BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
+import { Body, Controller, Get, Post, Patch, Delete, Param, Query, Res, UseGuards, BadRequestException, NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
 import type { Response } from 'express';
 import { and, eq } from 'drizzle-orm';
 import { RegionRouter } from '../db/region-router';
@@ -164,6 +164,40 @@ export class RecordsController {
       console.warn(`graph mirror skipped for ${id}:`, err instanceof Error ? err.message : err);
     }
     return { id, circleId, category: body.category, type: body.type, entityId, country, zone, title: body.title.trim(), data: body.data ?? {}, status: 'current', version, supersedesId: body.supersedesId ?? null, files: [], createdAt: now, updatedAt: now };
+  }
+
+  /** Edit a record IN PLACE (fix details) — re-seals the data, re-checks national-ID duplicates,
+   *  keeps the same version. Use Renew (supersede) for a genuinely new edition. */
+  @Patch(':id')
+  async update(@CurrentUser() p: Principal, @Param('id') id: string, @Body() body: { title?: string; data?: Record<string, unknown> }) {
+    const db = this.router.db(p.region);
+    const rec = (await db.select().from(s.records).where(eq(s.records.id, id)))[0];
+    if (!rec) throw new NotFoundException('Record not found');
+    await this.access.assertMember(p, rec.circleId);
+    if (rec.status === 'historic') throw new BadRequestException('This is a historic version — edit the current one');
+    const now = Date.now();
+    const country = (rec.country as string) || p.region;
+    const data = body.data ?? {};
+    // Re-run the national-ID duplicate gate (allow this record's own profile/circle to keep its IDs).
+    const subject = rec.personId || `circle:${rec.circleId}`;
+    const claims = extractIdentities(rec.type, data).map((idn) => ({ ...idn, idKey: this.crypto.blindIndex(country as RegionCode, `${idn.kind}:${idn.value}`) }));
+    for (const c of claims) {
+      const existing = (await db.select().from(s.identityClaims).where(eq(s.identityClaims.idKey, c.idKey)))[0];
+      if (existing && (existing.personId || `circle:${existing.circleId}`) !== subject) {
+        throw new ConflictException(`This ${c.label} is already registered to another profile in ${country}.`);
+      }
+    }
+    const sealed: SealedData = { __sealed: this.crypto.sealJson(data, p.region, `record:${id}:${p.region}`) };
+    await db.update(s.records).set({
+      ...(body.title?.trim() ? { title: body.title.trim() } : {}),
+      data: sealed, updatedBy: p.userId, updatedAt: now,
+    }).where(eq(s.records.id, id));
+    for (const c of claims) {
+      await db.insert(s.identityClaims)
+        .values({ idKey: c.idKey, personId: rec.personId ?? '', circleId: rec.circleId, region: country, kind: c.kind, label: c.label, createdBy: p.userId, createdAt: now })
+        .onConflictDoNothing();
+    }
+    return { id, title: body.title?.trim() ?? rec.title, data, status: rec.status, version: rec.version ?? 1, updatedAt: now };
   }
 
   private async assertRecord(p: Principal, recordId: string, circleId: string) {

@@ -100,7 +100,7 @@ export function RecordTypePanel({ category, type, label, onChanged }: {
       )}
       {viewing && (
         <RecordDetail item={viewing} label={label} template={template}
-          onClose={() => setViewing(null)}
+          onClose={() => setViewing(null)} onSaved={() => { load(); onChanged?.(); }}
           {...(viewing.status !== 'historic' ? {
             onRenew: () => { setAdding({ supersedesId: viewing.id }); setViewing(null); },
             onDelete: () => { setConfirming(viewing); setViewing(null); },

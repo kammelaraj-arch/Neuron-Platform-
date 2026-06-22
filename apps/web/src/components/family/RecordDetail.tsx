@@ -11,18 +11,36 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
 import type { RegionCode } from '@anvaya/contracts';
-import { recordFileUrl, type RecordItem, type TemplateLayout } from '@/lib/api';
+import { api, ApiError, recordFileUrl, type RecordItem, type TemplateLayout } from '@/lib/api';
 import { recordFields } from '@/lib/record-fields';
 import { useOnboarding } from '@/context/onboarding';
 import { RecordQuickCard } from './RecordQuickCard';
+import { LibraryField } from './LibraryField';
 
 const humanize = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUpperCase()).trim();
 
-export function RecordDetail({ item, label, template, onClose, onRenew, onDelete }: {
-  item: RecordItem; label: string; template?: TemplateLayout | null; onClose: () => void; onRenew?: () => void; onDelete?: () => void;
+export function RecordDetail({ item, label, template, onClose, onRenew, onDelete, onSaved }: {
+  item: RecordItem; label: string; template?: TemplateLayout | null; onClose: () => void; onRenew?: () => void; onDelete?: () => void; onSaved?: () => void;
 }) {
   const { region } = useOnboarding();
-  const [view, setView] = useState<'card' | 'details'>('card');
+  const editable = item.status !== 'historic';
+  const [view, setView] = useState<'card' | 'details' | 'edit'>('card');
+  // Editable values (seeded from the record) for the Edit view.
+  const [vals, setVals] = useState<Record<string, string>>(() => {
+    const d = item.data ?? {}; const o: Record<string, string> = {};
+    Object.keys(d).forEach((k) => { o[k] = d[k] == null ? '' : String(d[k]); });
+    return o;
+  });
+  const [saving, setSaving] = useState(false);
+  const [editMsg, setEditMsg] = useState('');
+
+  const saveEdit = async () => {
+    setSaving(true); setEditMsg('');
+    try {
+      await api.records.update(item.id, { data: vals });
+      setEditMsg('Saved.'); onSaved?.();
+    } catch (e) { setEditMsg(e instanceof ApiError ? e.message : 'Could not save.'); } finally { setSaving(false); }
+  };
 
   // Map each field key → its proper label (and order) from the catalog field set for this type.
   const fieldDefs = useMemo(() => recordFields(item.type, (item.country as RegionCode) || region), [item.type, item.country, region]);
@@ -57,14 +75,14 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
           <button type="button" className="anv-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={16} /></button>
         </div>
 
-        {/* View switch */}
-        <div style={{ display: 'flex', gap: 6, padding: '0 18px', marginTop: 4 }}>
-          {(['card', 'details'] as const).map((v) => (
+        {/* View switch: Quick view (read-only, default) · All details (read-only) · Edit */}
+        <div style={{ display: 'flex', gap: 6, padding: '0 18px', marginTop: 4, flexWrap: 'wrap' }}>
+          {(['card', 'details', ...(editable ? ['edit'] as const : [])] as const).map((v) => (
             <button key={v} type="button" onClick={() => setView(v)}
               style={{ fontSize: 12.5, fontWeight: 600, padding: '6px 12px', borderRadius: 999, cursor: 'pointer',
                 border: '1px solid ' + (view === v ? '#6366F1' : 'var(--fam-line,#E4E7EC)'),
                 background: view === v ? '#6366F1' : '#fff', color: view === v ? '#fff' : '#475467' }}>
-              {v === 'card' ? 'Card' : 'All details'}
+              {v === 'card' ? 'Quick view' : v === 'details' ? 'All details' : 'Edit'}
             </button>
           ))}
           <span style={{ flex: 1 }} />
@@ -76,8 +94,8 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
         <div className="anv-modal-body" style={{ paddingTop: 14 }}>
           {view === 'card' ? (
             <RecordQuickCard item={item} region={(item.country as RegionCode) || region} label={label} template={template} />
-          ) : (
-            // Full details — every field, proper labels, nothing truncated.
+          ) : view === 'details' ? (
+            // Full details — every field, proper labels, nothing truncated (read-only).
             <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
               {allEntries.map(([k, v], i) => (
                 <div key={k} style={{ display: 'flex', gap: 12, padding: '9px 2px', borderTop: i === 0 ? 'none' : '1px solid #F2F4F7', fontSize: 13 }}>
@@ -91,6 +109,23 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
                   <div style={{ color: '#344054', whiteSpace: 'pre-wrap' }}>{notes}</div>
                 </div>
               )}
+            </div>
+          ) : (
+            // Edit — every field editable through the control library; saves in place.
+            <div>
+              <div className="anv-field-grid">
+                {fieldDefs.map((f) => (
+                  <div key={f.key} style={f.wide || f.type === 'textarea' || f.type === 'address' ? { gridColumn: '1 / -1' } : undefined}>
+                    <LibraryField field={f} country={(item.country as RegionCode) || region} value={vals[f.key] ?? ''} onChange={(v) => setVals((s) => ({ ...s, [f.key]: v }))} />
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 14 }}>
+                <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} disabled={saving} onClick={saveEdit}>
+                  <Icon name="check" size={14} color="#fff" /> {saving ? 'Saving…' : 'Save changes'}
+                </button>
+                {editMsg && <span style={{ fontSize: 12.5, color: editMsg === 'Saved.' ? '#067647' : '#B42318' }}>{editMsg}</span>}
+              </div>
             </div>
           )}
 
