@@ -1,6 +1,6 @@
 import { Injectable, ConflictException, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { createAccount, accountReference, profileReference } from '@anvaya/domain';
 import type { RegionCode, EnvelopeEnvelope } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
@@ -8,6 +8,7 @@ import { GraphRepo } from '../graph/graph-repo';
 import { EncryptionService } from '../crypto/encryption.service';
 import { regimesFor } from '../db/regime';
 import { isLocked as loginLocked, recordFailure, clearAttempts } from '../security/lockout';
+import { normalizeEmail, usernameKey, sealedIdentityColumns, revealIdentity } from './identity';
 import * as s from '../db/schema';
 
 // Simple registration: display name, email, country (region), mobile, preferred language.
@@ -40,7 +41,10 @@ export class AuthService {
     // Identity lives in the Common DB (global login); personal data in the country cell.
     const common = this.router.common();
     const db = this.router.db(region);
-    const existing = await common.select({ id: s.users.id }).from(s.users).where(eq(s.users.username, input.email));
+    // Look up by the blind index (migrated rows) and by plaintext (legacy un-migrated rows).
+    const uk = usernameKey(this.crypto, input.email);
+    const existing = await common.select({ id: s.users.id }).from(s.users)
+      .where(inArray(s.users.username, [uk, input.email, normalizeEmail(input.email)]));
     if (existing.length) throw new ConflictException('An account with this email already exists');
 
     const now = Date.now();
@@ -61,7 +65,7 @@ export class AuthService {
     await db.insert(s.persons).values({ id: acct.ownerPersonId, circleId: acct.circle.circleId, region, profileRef: profileReference(region), displayName: input.displayName, mobile: input.mobile ?? null, preferredLanguage: input.preferredLanguage ?? null, attributes: { email: input.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await db.insert(s.memberships).values({ id: `m_${rid()}`, personId: acct.ownerPersonId, circleId: acct.circle.circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     // Identity + routing → the Common DB (global control plane).
-    await common.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, accountRef: accountReference(), username: input.email, email: input.email, passwordHash, displayName: input.displayName, region, mustChangePassword: input.password === undefined, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await common.insert(s.users).values({ id: acct.user.id, organisationId: acct.organisation.id, personId: acct.ownerPersonId, accountRef: accountReference(), ...sealedIdentityColumns(this.crypto, acct.user.id, input.email, input.displayName), passwordHash, region, mustChangePassword: input.password === undefined, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await common.insert(s.userAccounts).values({ userId: acct.user.id, circleId: acct.circle.circleId, organisationId: acct.organisation.id, personId: acct.ownerPersonId, region, label: orgName, isDefault: true, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
 
     // Mirror to the knowledge graph — best-effort. Postgres is the source of truth, so a
@@ -82,10 +86,16 @@ export class AuthService {
     const key = (email || '').toLowerCase();
     if (loginLocked(key)) throw new UnauthorizedException('Too many attempts — try again in a few minutes.');
     const common = this.router.common();
-    const user = (await common.select().from(s.users).where(eq(s.users.username, email)))[0];
+    // Look up by blind index (migrated rows) first, then by plaintext (legacy un-migrated rows).
+    const uk = usernameKey(this.crypto, email);
+    const user = (await common.select().from(s.users)
+      .where(inArray(s.users.username, [uk, email, normalizeEmail(email)])))[0];
     if (user && (await bcrypt.compare(password, user.passwordHash))) {
       clearAttempts(key);
-      await common.update(s.users).set({ lastLogin: Date.now() }).where(eq(s.users.id, user.id));
+      const patch: Record<string, unknown> = { lastLogin: Date.now() };
+      // Lazy migration: seal a legacy row's identity + scrub its plaintext on first login.
+      if (!user.emailEnc) Object.assign(patch, sealedIdentityColumns(this.crypto, user.id, email, user.displayName));
+      await common.update(s.users).set(patch).where(eq(s.users.id, user.id));
       return { userId: user.id, region: user.region as RegionCode };
     }
     recordFailure(key);
@@ -107,9 +117,10 @@ export class AuthService {
     // Memberships live in the user's home-country cell.
     const ms = (await this.router.db(user.region as RegionCode).select({ circleId: s.memberships.circleId }).from(s.memberships).where(eq(s.memberships.personId, user.personId)))[0];
     if (!ms) return;
+    const ident = revealIdentity(this.crypto, user);
     await common.insert(s.userAccounts).values({
       userId, circleId: ms.circleId, organisationId: user.organisationId, personId: user.personId,
-      region: user.region as RegionCode, label: user.displayName ?? 'My family', isDefault: true,
+      region: user.region as RegionCode, label: ident.displayName ?? 'My family', isDefault: true,
       status: 'active', createdBy: userId, updatedBy: userId, createdAt: Date.now(), updatedAt: Date.now(),
     }).onConflictDoNothing();
   }
@@ -138,6 +149,7 @@ export class AuthService {
     const common = this.common();
     const user = (await common.select().from(s.users).where(eq(s.users.id, p.userId)))[0];
     if (!user) throw new UnauthorizedException();
+    const ident = revealIdentity(this.crypto, user);
     const cell = this.router.db(region); // the NEW country's cell
     const now = Date.now();
     const orgId = `org_${rid()}`;
@@ -146,12 +158,12 @@ export class AuthService {
     const by = p.userId;
     await cell.insert(s.organisations).values({ id: orgId, name: label, homeRegion: region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await cell.insert(s.circles).values({ circleId, organisationId: orgId, circleType: 'family', region, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
-    await cell.insert(s.persons).values({ id: personId, circleId, region, profileRef: profileReference(region), displayName: user.displayName, attributes: { email: user.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
+    await cell.insert(s.persons).values({ id: personId, circleId, region, profileRef: profileReference(region), displayName: ident.displayName, attributes: { email: ident.email }, compliance: regimesFor(region), status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await cell.insert(s.memberships).values({ id: `m_${rid()}`, personId, circleId, role: 'owner', scope: ['*'], relationship: 'self', since: now, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     await common.insert(s.userAccounts).values({ userId: p.userId, circleId, organisationId: orgId, personId, region, label, isDefault: false, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     // Mirror the new account's owner into the country's knowledge graph (best-effort).
     try {
-      await new GraphRepo(this.router.graph(region)).upsertPerson({ id: personId, circleId, name: user.displayName ?? user.email });
+      await new GraphRepo(this.router.graph(region)).upsertPerson({ id: personId, circleId, name: ident.displayName ?? ident.email });
     } catch (err) {
       console.warn(`graph mirror skipped for ${personId}:`, err instanceof Error ? err.message : err);
     }
@@ -170,7 +182,8 @@ export class AuthService {
     const user = (await this.common().select().from(s.users).where(eq(s.users.id, p.userId)))[0];
     if (!user) throw new UnauthorizedException();
     const acct = await this.activeAccount(p);
-    return { id: user.id, email: user.email, displayName: user.displayName, region: acct.region, circleId: acct.circleId, personId: acct.personId };
+    const ident = revealIdentity(this.crypto, user);
+    return { id: user.id, email: ident.email, displayName: ident.displayName, region: acct.region, circleId: acct.circleId, personId: acct.personId };
   }
 
   /**

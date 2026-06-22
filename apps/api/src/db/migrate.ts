@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS user_accounts (
   PRIMARY KEY (user_id, circle_id)
 );
 CREATE INDEX IF NOT EXISTS user_accounts_user_idx ON user_accounts (user_id);
+-- Identity columns sealed at rest (email + display name); plaintext scrubbed on login migration.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_enc jsonb;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name_enc jsonb;
 -- Internal account reference (stable, human-readable) — backfilled then made unique.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS account_ref varchar(24);
 UPDATE users SET account_ref = 'ANV-'||upper(substr(md5(id||'ref'),1,10)) WHERE account_ref IS NULL;

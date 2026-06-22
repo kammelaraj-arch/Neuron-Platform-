@@ -12,6 +12,8 @@ import { isLocked, recordFailure, clearAttempts } from '../security/lockout';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import type { Principal } from '../auth/auth.service';
+import { EncryptionService } from '../crypto/encryption.service';
+import { revealIdentity } from '../auth/identity';
 import { SettingsService, FABRICS, isFabric, type Fabric } from './settings.service';
 import { CONNECTION_TYPES, connectionType, isConnectionKind } from './connection-types';
 import * as s from '../db/schema';
@@ -19,7 +21,7 @@ import * as s from '../db/schema';
 @Controller('admin')
 @UseGuards(AuthGuard)
 export class AdminSettingsController {
-  constructor(private readonly settings: SettingsService, private readonly router: RegionRouter) {}
+  constructor(private readonly settings: SettingsService, private readonly router: RegionRouter, private readonly crypto: EncryptionService) {}
 
   // Emails explicitly granted the platform-admin role (comma-separated PLATFORM_ADMIN_EMAILS).
   private adminEmails(): string[] {
@@ -34,7 +36,7 @@ export class AdminSettingsController {
     const allow = this.adminEmails();
     if (allow.length) {
       const u = (await common.select().from(s.users).where(eq(s.users.id, p.userId)))[0];
-      if (u && allow.includes((u.email ?? '').toLowerCase())) return true;
+      if (u && allow.includes(revealIdentity(this.crypto, u).email.toLowerCase())) return true;
     }
     const first = (await common.select().from(s.users).orderBy(asc(s.users.createdAt)).limit(1))[0];
     return !!first && first.id === p.userId;
@@ -51,7 +53,7 @@ export class AdminSettingsController {
     const isPlatformAdmin = await this.isAdmin(p);
     const first = (await this.router.common().select().from(s.users).orderBy(asc(s.users.createdAt)).limit(1))[0];
     const allow = this.adminEmails();
-    const adminEmail = allow[0] ?? first?.email ?? null;
+    const adminEmail = allow[0] ?? (first ? revealIdentity(this.crypto, first).email : null) ?? null;
     return { isPlatformAdmin, adminEmail };
   }
   private fabric(q: string | undefined): Fabric {

@@ -117,10 +117,18 @@ export const users = pgTable('users', {
   personId: varchar('person_id', { length: 64 }),
   /** Internal account reference (e.g. ANV-1A2B3C4D5E) — stable, shown to the user/support. */
   accountRef: varchar('account_ref', { length: 24 }),
+  // `username` holds a BLIND INDEX (HMAC of the normalized email) once migrated — never the
+  // plaintext email — so login can look a user up by email without the email being on disk.
+  // Legacy rows still hold the plaintext email here until their next login migrates them.
   username: varchar('username', { length: 160 }).notNull().unique(),
+  // Plaintext kept only for un-migrated legacy rows; scrubbed (email='') once *Enc is populated.
   email: varchar('email', { length: 200 }).notNull(),
   passwordHash: text('password_hash').notNull(),
   displayName: text('display_name'),
+  /** Email + display name SEALED at rest (envelope-encrypted); the plaintext columns are
+   *  scrubbed once these are set. Read via revealIdentity (falls back to plaintext if absent). */
+  emailEnc: jsonb('email_enc'),
+  displayNameEnc: jsonb('display_name_enc'),
   region: varchar('region', { length: 4 }).notNull(),
   mustChangePassword: boolean('must_change_password').notNull().default(false),
   ...audit,

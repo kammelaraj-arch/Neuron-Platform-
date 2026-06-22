@@ -6,6 +6,8 @@ import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { CircleAccess } from '../access/circle-access';
 import type { Principal } from '../auth/auth.service';
 import { KeyService } from '../crypto/key.service';
+import { EncryptionService } from '../crypto/encryption.service';
+import { revealIdentity } from '../auth/identity';
 import { GraphRepo } from '../graph/graph-repo';
 import { nameDobKey } from '@anvaya/domain';
 import * as s from '../db/schema';
@@ -21,7 +23,7 @@ const isSealedAttrs = (a: unknown): a is Sealed =>
 @Controller()
 @UseGuards(AuthGuard)
 export class ProfileController {
-  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess, private readonly keys: KeyService) {}
+  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess, private readonly keys: KeyService, private readonly crypto: EncryptionService) {}
 
   // Profile attributes (DOB, contacts, addresses, photo, also-known-as…) are sealed at rest
   // under the PERSON's own key, so a DB leak yields only ciphertext. Backward-compatible: legacy
@@ -49,8 +51,9 @@ export class ProfileController {
     // Decrypt the person's sealed profile attributes before returning (the wire shape stays
     // plaintext jsonb; only the at-rest column is ciphertext).
     const revealed = person ? { ...person, attributes: await this.revealAttrs(person) } : null;
+    const ident = revealIdentity(this.crypto, user);
     return {
-      user: { id: user.id, email: user.email, displayName: user.displayName, region: p.region, accountRef: user.accountRef ?? null },
+      user: { id: user.id, email: ident.email, displayName: ident.displayName, region: p.region, accountRef: user.accountRef ?? null },
       person: revealed,
       circleId,
     };

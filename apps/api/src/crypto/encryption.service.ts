@@ -105,6 +105,12 @@ export class EncryptionService {
     return createHmac('sha256', this.kekFor(region)).update(`bidx:${value}`).digest('hex');
   }
 
+  /** Platform-scoped blind index (HMAC under the shared master key) for control-plane lookups
+   *  where there is no region — e.g. finding a user by email without storing the email plaintext. */
+  blindIndexPlatform(value: string): string {
+    return createHmac('sha256', this.platformKek()).update(`bidx:${value}`).digest('hex');
+  }
+
   sealPlatform(text: string, aad: string): EnvelopeEnvelope {
     return seal(text, this.platformKek(), { id: 'kek-platform', scope: 'platform', region: 'IN', version: 1 }, aad);
   }
