@@ -39,6 +39,8 @@ export interface OnboardingApi extends OnboardingData {
   addConnection: (c: Connection) => void;
   addName: (input: { kind: NameKind; value: string; audienceScope: AudienceScope }) => void;
   removeName: (id: string) => void;
+  /** Replace the whole names list (e.g. loading persisted names from the backend). */
+  setNames: (names: PersonName[]) => void;
   /** Load the signed-in account from the backend (after login / on startup). */
   hydrate: () => Promise<void>;
   signOut: () => void;
@@ -146,6 +148,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       return { ...d, names: [...d.names, n] };
     }),
     removeName: (id) => setData((d) => ({ ...d, names: d.names.filter((n) => n.id !== id || n.isPrimary) })),
+    setNames: (names) => setData((d) => ({ ...d, names })),
     signOut: () => setData({ account: null, fullName: '', email: '', mobile: '', preferredLanguage: 'en-IN', region: 'IN', people: {}, memberships: [], connections: [], names: [], step: 0 }),
     setStep: (n) => setData((d) => ({ ...d, step: n })),
     next: () => setData((d) => ({ ...d, step: Math.min(2, d.step + 1) })),

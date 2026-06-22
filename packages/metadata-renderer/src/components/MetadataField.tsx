@@ -61,7 +61,10 @@ export function MetadataField({ contract, circleId, registry, whoCanSee, auditHr
   const editedRef = useRef(false);
 
   const permissionEditable = contract.permissions.canEdit && !contract.readOnly;
-  const editing = mode === 'edit' || fieldEdit;
+  // Once editing has begun (mode='edit', the per-field pencil, OR the user has started typing)
+  // STAY editable — otherwise an empty field that flips to view as soon as it has a value
+  // would unmount its input after the first keystroke (you could never finish typing).
+  const editing = mode === 'edit' || fieldEdit || touched;
   // Force read-only when not editing — without touching permission semantics.
   const effective: ControlContract = editing ? contract : { ...contract, readOnly: true };
   // Per-field pencil only makes sense in view mode for a permission-editable field.

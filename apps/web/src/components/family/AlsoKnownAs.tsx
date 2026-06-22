@@ -5,15 +5,16 @@
 // golden person, many names. The preview shows what each audience would see, resolved by
 // the real domain `resolveNameFor` engine.
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
-import type { NameKind, AudienceScope } from '@anvaya/contracts';
+import type { NameKind, AudienceScope, PersonName } from '@anvaya/contracts';
 import { NameKind as Kinds } from '@anvaya/contracts';
 import { resolveNameFor } from '@anvaya/domain';
 import { useOnboarding } from '@/context/onboarding';
 import { LibraryField } from '@/components/family/LibraryField';
 import type { RecordField } from '@/lib/record-fields';
 import { AUDIENCE_LABEL, AUDIENCE_OPTIONS, audienceFromLabel } from '@/lib/audiences';
+import { api, apiEnabled } from '@/lib/api';
 
 const KIND_LABEL: Record<NameKind, string> = {
   legal: 'Legal', preferred: 'Preferred', professional: 'Professional', nickname: 'Nickname', maiden: 'Maiden', alias: 'Alias', religious: 'Religious',
@@ -33,10 +34,36 @@ const AUDIENCE_FIELD: RecordField = { key: 'nameAudience', label: 'Used by', typ
 const kindFromLabel = (l: string): NameKind => (Object.values(Kinds).find((k) => KIND_LABEL[k] === l) ?? 'nickname');
 
 export function AlsoKnownAs() {
-  const { region, names, addName, removeName } = useOnboarding();
+  const { region, names, addName, removeName, setNames } = useOnboarding();
   const [value, setValue] = useState('');
   const [kind, setKind] = useState<NameKind>('nickname');
   const [audienceScope, setAudienceScope] = useState<AudienceScope>('family');
+  const [saved, setSaved] = useState(false);
+  // The person these names belong to + a guard so we don't persist the initial load back.
+  const personId = useRef('');
+  const loaded = useRef(false);
+
+  // Load the persisted "also known as" names for the signed-in person.
+  useEffect(() => {
+    if (!apiEnabled()) { loaded.current = true; return; }
+    void api.profile.me().then((m) => {
+      if (m.person) {
+        personId.current = m.person.id;
+        const aka = (m.person.attributes as Record<string, unknown>).akaNames;
+        if (Array.isArray(aka)) setNames(aka as PersonName[]);
+      }
+      loaded.current = true;
+    }).catch(() => { loaded.current = true; });
+  }, [setNames]);
+
+  // Persist whenever the names list changes (after the initial load), to the person's
+  // attributes — so the names actually save and survive a reload.
+  useEffect(() => {
+    if (!loaded.current || !personId.current || !apiEnabled()) return;
+    void api.profile.update(personId.current, { attributes: { akaNames: names } })
+      .then(() => { setSaved(true); setTimeout(() => setSaved(false), 1500); })
+      .catch(() => undefined);
+  }, [names]);
 
   const add = () => {
     if (!value.trim()) return;
@@ -46,7 +73,10 @@ export function AlsoKnownAs() {
 
   return (
     <section className="anv-card" style={{ padding: 20, marginTop: 16 }}>
-      <h3 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: '#1F2A3D' }}>Also known as</h3>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 4px' }}>
+        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: '#1F2A3D' }}>Also known as</h3>
+        {saved && <span style={{ fontSize: 11.5, fontWeight: 600, color: '#067647' }}>Saved</span>}
+      </div>
       <p style={{ margin: '0 0 14px', fontSize: 13, color: '#667085', lineHeight: 1.5 }}>
         You may be known by different names in different parts of life — a legal name on documents, a
         professional name at work, a nickname in the family. Add them here and tag who uses each. It’s
