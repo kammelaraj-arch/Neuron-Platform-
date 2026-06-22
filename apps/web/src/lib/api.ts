@@ -198,6 +198,7 @@ export const api = {
   // Platform Admin → Configuration management: per-fabric data sources + typed connection
   // config (DB/API/address/OAuth/storage). Platform admin only.
   admin: {
+    whoami: () => call<{ isPlatformAdmin: boolean; adminEmail: string | null }>('/admin/whoami'),
     configMeta: () => call<ConfigMeta>('/admin/config/meta'),
     dataSources: (fabric: string) => call<DataSourcesResponse>(`/admin/datasources?fabric=${fabric}`),
     addDataSource: (fabric: string, kind: string, name: string) =>

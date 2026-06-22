@@ -5,7 +5,7 @@
 // registered user). Served by the gateway, which can reach every fabric's database.
 
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { asc } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import type { Principal } from '../auth/auth.service';
@@ -18,10 +18,38 @@ import * as s from '../db/schema';
 export class AdminSettingsController {
   constructor(private readonly settings: SettingsService, private readonly router: RegionRouter) {}
 
-  // The platform admin is the first registered user (earliest by created_at in the Common DB).
+  // Emails explicitly granted the platform-admin role (comma-separated PLATFORM_ADMIN_EMAILS).
+  private adminEmails(): string[] {
+    return (process.env.PLATFORM_ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  }
+
+  // Platform admin = a user whose email is in PLATFORM_ADMIN_EMAILS, OR (fallback) the first
+  // registered user (earliest by created_at in the Common DB). The explicit allowlist makes the
+  // operator role reliable even with multiple/test accounts.
+  private async isAdmin(p: Principal): Promise<boolean> {
+    const common = this.router.common();
+    const allow = this.adminEmails();
+    if (allow.length) {
+      const u = (await common.select().from(s.users).where(eq(s.users.id, p.userId)))[0];
+      if (u && allow.includes((u.email ?? '').toLowerCase())) return true;
+    }
+    const first = (await common.select().from(s.users).orderBy(asc(s.users.createdAt)).limit(1))[0];
+    return !!first && first.id === p.userId;
+  }
+
   private async assertAdmin(p: Principal): Promise<void> {
+    if (!(await this.isAdmin(p))) throw new ForbiddenException('Platform admin only');
+  }
+
+  /** Whether the caller is the platform admin, plus the admin's email (so the UI can guide a
+   *  non-admin to sign in with the right account). Auth-gated only — never throws on non-admin. */
+  @Get('whoami')
+  async whoami(@CurrentUser() p: Principal) {
+    const isPlatformAdmin = await this.isAdmin(p);
     const first = (await this.router.common().select().from(s.users).orderBy(asc(s.users.createdAt)).limit(1))[0];
-    if (!first || first.id !== p.userId) throw new ForbiddenException('Platform admin only');
+    const allow = this.adminEmails();
+    const adminEmail = allow[0] ?? first?.email ?? null;
+    return { isPlatformAdmin, adminEmail };
   }
   private fabric(q: string | undefined): Fabric {
     if (!q || !isFabric(q)) throw new BadRequestException('Unknown fabric');

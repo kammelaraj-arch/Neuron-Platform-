@@ -39,19 +39,25 @@ export default function EntityModelPage() {
   const [overrides, setOverrides] = useState<Record<string, AuthoredField>>({});
   const [serverPatterns, setServerPatterns] = useState<ValidationPatternItem[]>([]);
   const [canEdit, setCanEdit] = useState(false);
+  const [adminEmail, setAdminEmail] = useState<string | null>(null);
   const [editing, setEditing] = useState<Draft | null>(null);
   const [msg, setMsg] = useState('');
 
+  // Authoritatively determine whether this session may edit (platform admin), and who the
+  // admin is — so a non-admin sees exactly which account to sign in with.
+  useEffect(() => {
+    if (!apiEnabled()) return;
+    void api.admin.whoami().then((w) => { setCanEdit(w.isPlatformAdmin); setAdminEmail(w.adminEmail); }).catch(() => undefined);
+  }, []);
+
   // Load this fabric's authored overrides + pattern catalogue (platform-admin only).
   const loadOverrides = useCallback(async (r: RegionCode, entityId: string) => {
-    if (!apiEnabled() || !entityId) { setCanEdit(false); return; }
+    if (!apiEnabled() || !entityId) return;
     try {
       const [f, p] = await Promise.all([api.admin.fields(r, entityId), api.admin.patterns(r)]);
       setOverrides(Object.fromEntries(f.fields.map((x) => [x.name, x])));
       setServerPatterns(p.patterns);
-      setCanEdit(true);
     } catch (e) {
-      setCanEdit(false);
       if (e instanceof ApiError && e.status !== 403 && e.status !== 401) setMsg(e.message);
     }
   }, []);
@@ -165,7 +171,7 @@ export default function EntityModelPage() {
         The live OneFabric model behind the Information Library — one <strong>entity per record type</strong>
         per jurisdiction. Each field row is <strong>editable</strong>: override the defaults for this fabric
         (control, validation pattern, importance, required, sensitivity, info). {entities.length} entities ·
-        {snapshot.fields.length} fields. {canEdit ? '' : ' (Sign in as platform admin to edit.)'}
+        {snapshot.fields.length} fields. {canEdit ? '' : ` (Editing is restricted to the platform admin${adminEmail ? ` — sign in as ${adminEmail}` : ''}.)`}
       </p>
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 14 }}>
@@ -201,7 +207,7 @@ export default function EntityModelPage() {
             <div style={{ position: 'fixed', inset: 0, zIndex: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(8,12,24,.6)', padding: 20 }} onClick={() => setEditing(null)}>
             <div className="admin-card" style={{ padding: 18, maxWidth: 680, width: '100%', maxHeight: '88vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
               <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>Override field — <code>{editing.name}</code> ({region})</h3>
-              {!canEdit && <p style={{ margin: '0 0 10px', fontSize: 12, color: '#9A6700' }}>Sign in as the platform admin to save changes.</p>}
+              {!canEdit && <p style={{ margin: '0 0 10px', fontSize: 12, color: '#9A6700' }}>Editing is restricted to the platform admin{adminEmail ? ` — sign in as ${adminEmail}` : ''}.</p>}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Label</span><input style={inp} value={editing.label} onChange={(e) => setEditing({ ...editing, label: e.target.value })} /></label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontSize: 12, fontWeight: 600 }}>Control type</span><select style={inp} value={editing.controlType} onChange={(e) => setEditing({ ...editing, controlType: e.target.value })}>{CONTROL_TYPES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
