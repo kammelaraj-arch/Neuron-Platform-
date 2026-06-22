@@ -172,9 +172,21 @@ export interface ValidationPatternItem { id: string; name: string; pattern: stri
 export interface PatternsResponse { fabric: string; patterns: ValidationPatternItem[] }
 export interface EntityItem { id: string; name: string; label: string; description: string; status: string; sequence: number; updatedAt: number }
 // Admin-built quick-card layout: which fields, order, width; an optional photo field; style.
-export interface TemplateField { key: string; label?: string; width: 'full' | 'half' }
+// A template field is either a record field (key/label/width) or a SECTION HEADING (heading:true,
+// label = the heading text) used to structure the card.
+export interface TemplateField { key: string; label?: string; width: 'full' | 'half'; heading?: boolean }
 export interface TemplateViews { quick: boolean; details: boolean; edit: boolean }
-export interface TemplateLayout { style: 'document' | 'card'; heroField?: string; fields: TemplateField[]; views?: TemplateViews }
+// `mode` chooses how the quick card is built: the structured FIELDS builder, or a free-form
+// HTML template (admin-authored) where {{fieldKey}} tokens are replaced with the record's values.
+export interface TemplateLayout {
+  style: 'document' | 'card';
+  mode?: 'fields' | 'html';
+  columns?: 1 | 2 | 3;
+  heroField?: string;
+  fields: TemplateField[];
+  html?: string;
+  views?: TemplateViews;
+}
 export interface ViewTemplate { id: string; entityId: string; name: string; layout: TemplateLayout; isQuickCard: boolean; status: string; updatedAt: number }
 export interface AuthoredField {
   id: string; entityId: string; name: string; label: string; dataType: string; controlType: string;

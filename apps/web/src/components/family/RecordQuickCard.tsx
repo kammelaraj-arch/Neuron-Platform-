@@ -15,6 +15,22 @@ import { documentTemplate } from './doc-templates';
 const FLAG: Record<string, string> = { IN: '🇮🇳', UK: '🇬🇧', US: '🇺🇸' };
 const humanize = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUpperCase()).trim();
 const asImage = (v: unknown) => (typeof v === 'string' && v.startsWith('data:') ? v : '');
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// Render an admin-authored HTML template: replace {{fieldKey}} tokens with the record's ESCAPED
+// values, then strip dangerous markup (script/style/iframe/event handlers/javascript: URLs) so a
+// template can't inject active content. Admin-authored + values escaped = safe display markup.
+export function renderTemplateHtml(html: string, data: Record<string, unknown>): string {
+  const filled = html.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, k: string) => {
+    const v = data[k];
+    return v == null ? '' : escapeHtml(String(v));
+  });
+  return filled
+    .replace(/<\s*(script|style|iframe|object|embed)[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|style|iframe|object|embed)\b[^>]*>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*("\s*javascript:[^"]*"|'\s*javascript:[^']*')/gi, '$1="#"');
+}
 
 export function RecordQuickCard({ item, region, label, compact, template }: {
   item: RecordItem; region: RegionCode; label: string; compact?: boolean;
@@ -44,6 +60,14 @@ export function RecordQuickCard({ item, region, label, compact, template }: {
   const flag = FLAG[(item.country as string) || region] ?? '';
   const data = item.data ?? {};
 
+  // 0) An admin-authored HTML template — fill {{tokens}} with the record's values and render.
+  if (template && template.mode === 'html' && template.html?.trim()) {
+    return (
+      <div style={{ borderRadius: 16, overflow: 'hidden', border: '1px solid #E4E7EC', background: '#fff', boxShadow: compact ? 'none' : '0 8px 28px rgba(16,24,40,.10)', padding: 16 }}
+        dangerouslySetInnerHTML={{ __html: renderTemplateHtml(template.html, data as Record<string, unknown>) }} />
+    );
+  }
+
   // 1) An admin-built template (from the UI Templates manager) wins — render per its layout.
   if (template && template.fields?.length) {
     const hero = (template.heroField ? asImage(data[template.heroField]) : '') || heroImg;
@@ -59,8 +83,15 @@ export function RecordQuickCard({ item, region, label, compact, template }: {
             hero ? <img src={hero} alt="" style={{ width: 130, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid #E4E7EC', flexShrink: 0 }} />
                  : <div style={{ width: 130, height: 96, borderRadius: 10, background: '#F2F4F7', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name="image" size={22} color="#98A2B3" /></div>
           )}
-          <div style={{ flex: 1, minWidth: 220, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: '8px 18px', alignContent: 'start' }}>
-            {template.fields.map((f) => {
+          <div style={{ flex: 1, minWidth: 220, display: 'grid', gridTemplateColumns: `repeat(${template.columns ?? 2}, minmax(0,1fr))`, gap: '8px 18px', alignContent: 'start' }}>
+            {template.fields.map((f, i) => {
+              if (f.heading) {
+                return (
+                  <div key={`h${i}`} style={{ gridColumn: '1 / -1', marginTop: i === 0 ? 0 : 6 }}>
+                    <div style={{ color: '#6366F1', fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.05em', borderBottom: '1px solid #EEF1F5', paddingBottom: 3 }}>{f.label || 'Section'}</div>
+                  </div>
+                );
+              }
               const v = data[f.key];
               return (
                 <div key={f.key} style={{ minWidth: 0, gridColumn: f.width === 'full' ? '1 / -1' : 'auto' }}>

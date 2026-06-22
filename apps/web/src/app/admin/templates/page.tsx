@@ -19,7 +19,7 @@ const FABRIC_LABEL: Record<string, string> = { MAIN: 'Main', IN: '🇮🇳 India
 const regionOf = (fabric: string): RegionCode => (fabric === 'IN' || fabric === 'UK' || fabric === 'US' ? fabric : 'UK');
 const rid = () => Math.random().toString(36).slice(2, 10);
 
-interface Row { key: string; label: string; include: boolean; width: 'full' | 'half'; isHero: boolean }
+interface Row { key: string; label: string; include: boolean; width: 'full' | 'half'; isHero: boolean; heading?: boolean }
 
 export default function TemplatesPage() {
   const [fabric, setFabric] = useState('UK');
@@ -34,6 +34,9 @@ export default function TemplatesPage() {
   const [editId, setEditId] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const [style, setStyle] = useState<'document' | 'card'>('document');
+  const [columns, setColumns] = useState<1 | 2 | 3>(2);
+  const [mode, setMode] = useState<'fields' | 'html'>('fields');
+  const [html, setHtml] = useState('');
   const [views, setViews] = useState<{ quick: boolean; details: boolean; edit: boolean }>({ quick: true, details: true, edit: true });
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
@@ -54,7 +57,9 @@ export default function TemplatesPage() {
 
   useEffect(() => { if (entities[0] && !entities.find((e) => e.id === entityId)) setEntityId(entities[0].id); }, [entities, entityId]);
   useEffect(() => { if (entityId) void loadTemplates(entityId); }, [entityId, loadTemplates]);
-  useEffect(() => { setRows(freshRows()); setEditId(''); setStyle('document'); setViews({ quick: true, details: true, edit: true }); setName(type ? `${entity?.displayName ?? type} card` : ''); }, [freshRows, type, entity?.displayName]);
+  useEffect(() => { setRows(freshRows()); setEditId(''); setStyle('document'); setColumns(2); setMode('fields'); setHtml(''); setViews({ quick: true, details: true, edit: true }); setName(type ? `${entity?.displayName ?? type} card` : ''); }, [freshRows, type, entity?.displayName]);
+
+  const addHeading = () => setRows((r) => [...r, { key: `__h_${rid()}`, label: 'Section', include: true, width: 'full', isHero: false, heading: true }]);
 
   // Reorder by dropping row `from` onto position `to` (drag-and-drop).
   const reorder = (from: number, to: number) => setRows((r) => {
@@ -65,10 +70,13 @@ export default function TemplatesPage() {
 
   const layout = useMemo<TemplateLayout>(() => ({
     style,
+    mode,
+    columns,
     views,
-    ...(rows.find((r) => r.isHero) ? { heroField: rows.find((r) => r.isHero)!.key } : {}),
-    fields: rows.filter((r) => r.include).map((r) => ({ key: r.key, label: r.label, width: r.width })),
-  }), [rows, style, views]);
+    ...(html.trim() ? { html } : {}),
+    ...(rows.find((r) => r.isHero && !r.heading) ? { heroField: rows.find((r) => r.isHero && !r.heading)!.key } : {}),
+    fields: rows.filter((r) => r.include).map((r) => ({ key: r.key, label: r.label, width: r.width, ...(r.heading ? { heading: true } : {}) })),
+  }), [rows, style, mode, columns, html, views]);
 
   // A sample record (placeholder values) so the preview shows the layout.
   const sample = useMemo<RecordItem>(() => {
@@ -80,13 +88,18 @@ export default function TemplatesPage() {
   const editTemplate = (t: ViewTemplate) => {
     setEditId(t.id); setName(t.name);
     setStyle(t.layout.style === 'card' ? 'card' : 'document');
+    setColumns((t.layout.columns === 1 || t.layout.columns === 3) ? t.layout.columns : 2);
+    setMode(t.layout.mode === 'html' ? 'html' : 'fields');
+    setHtml(t.layout.html ?? '');
     setViews({ quick: t.layout.views?.quick ?? true, details: t.layout.views?.details ?? true, edit: t.layout.views?.edit ?? true });
-    const inc = new Map(t.layout.fields.map((f, i) => [f.key, { ...f, order: i }]));
-    const ordered = [...t.layout.fields.map((f) => f.key), ...fields.map((f) => f.key).filter((k) => !inc.has(k))];
-    setRows(ordered.map((k) => {
-      const f = inc.get(k); const def = fields.find((x) => x.key === k);
-      return { key: k, label: f?.label ?? def?.label ?? k, include: !!f, width: f?.width ?? 'half', isHero: t.layout.heroField === k };
-    }));
+    // Preserve saved order incl. headings; append any entity fields not yet in the template.
+    const savedKeys = t.layout.fields.map((f) => f.key);
+    const savedRows: Row[] = t.layout.fields.map((f) => {
+      const def = fields.find((x) => x.key === f.key);
+      return { key: f.key, label: f.label ?? def?.label ?? f.key, include: true, width: f.width ?? 'half', isHero: t.layout.heroField === f.key, ...(f.heading ? { heading: true } : {}) };
+    });
+    const extra: Row[] = fields.filter((f) => !savedKeys.includes(f.key)).map((f) => ({ key: f.key, label: f.label, include: false, width: 'half', isHero: false }));
+    setRows([...savedRows, ...extra]);
   };
 
   const save = async (asQuickCard: boolean) => {
@@ -136,19 +149,36 @@ export default function TemplatesPage() {
             <section className="admin-card" style={{ padding: 16 }}>
               <div style={{ display: 'flex', gap: 8, marginBottom: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <input style={{ ...inp, flex: 1, minWidth: 160 }} value={name} placeholder="Template name" onChange={(e) => setName(e.target.value)} />
-                <button type="button" style={btnS} onClick={() => { setRows(freshRows()); setEditId(''); setStyle('document'); setViews({ quick: true, details: true, edit: true }); }}>New</button>
+                <button type="button" style={btnS} onClick={() => { setRows(freshRows()); setEditId(''); setStyle('document'); setColumns(2); setMode('fields'); setHtml(''); setViews({ quick: true, details: true, edit: true }); }}>New</button>
                 <button type="button" style={btnS} onClick={() => void save(false)}>Save</button>
                 <button type="button" style={btnP} onClick={() => void save(true)}>Save &amp; use as quick card</button>
               </div>
-              {/* Card style + which record view modes are enabled */}
+              {/* Editor mode: structured fields builder, or a free-form HTML template. */}
+              <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+                {(['fields', 'html'] as const).map((m) => (
+                  <button key={m} type="button" onClick={() => setMode(m)}
+                    style={{ fontSize: 12.5, fontWeight: 600, padding: '6px 12px', borderRadius: 999, cursor: 'pointer', border: '1px solid ' + (mode === m ? 'var(--accent)' : 'var(--glass-border)'), background: mode === m ? 'var(--accent)' : 'var(--glass)', color: mode === m ? '#fff' : 'var(--text-secondary)' }}>
+                    {m === 'fields' ? 'Fields builder' : 'HTML template'}
+                  </button>
+                ))}
+              </div>
+              {/* Card style, columns + which record view modes are enabled */}
               <div style={{ display: 'flex', gap: 16, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                 <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
                   Style
-                  <select style={{ ...inp, width: 140 }} value={style} onChange={(e) => setStyle(e.target.value as 'document' | 'card')}>
-                    <option value="document">Document (header + flag)</option>
+                  <select style={{ ...inp, width: 130 }} value={style} onChange={(e) => setStyle(e.target.value as 'document' | 'card')}>
+                    <option value="document">Document</option>
                     <option value="card">Plain card</option>
                   </select>
                 </label>
+                {mode === 'fields' && (
+                  <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    Columns
+                    <select style={{ ...inp, width: 60 }} value={columns} onChange={(e) => setColumns(Number(e.target.value) as 1 | 2 | 3)}>
+                      <option value={1}>1</option><option value={2}>2</option><option value={3}>3</option>
+                    </select>
+                  </label>
+                )}
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span>View modes</span>
                   {(['quick', 'details', 'edit'] as const).map((v) => (
@@ -159,27 +189,58 @@ export default function TemplatesPage() {
                   ))}
                 </div>
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 6 }}>Drag the ⠿ handle to reorder · tick to show on the card · pick one photo field.</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 440, overflowY: 'auto' }}>
-                {rows.map((r, i) => (
-                  <div key={r.key}
-                    onDragOver={(e) => { e.preventDefault(); }}
-                    onDrop={(e) => { e.preventDefault(); if (dragIndex !== null) reorder(dragIndex, i); setDragIndex(null); }}
-                    style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 8px', borderRadius: 8, background: dragIndex === i ? 'rgba(99,102,241,.18)' : r.include ? 'rgba(99,102,241,.06)' : 'transparent', border: '1px solid var(--glass-border)' }}>
-                    <span draggable onDragStart={() => setDragIndex(i)} onDragEnd={() => setDragIndex(null)}
-                      title="Drag to reorder" style={{ cursor: 'grab', color: 'var(--text-secondary)', fontSize: 15, padding: '0 2px', userSelect: 'none' }}>⠿</span>
-                    <input type="checkbox" checked={r.include} onChange={(e) => patch(i, { include: e.target.checked })} title="Show on card" />
-                    <input style={{ ...inp, flex: 1 }} value={r.label} onChange={(e) => patch(i, { label: e.target.value })} title="Label" />
-                    <code style={{ fontSize: 10.5, color: 'var(--text-secondary)', minWidth: 70 }}>{r.key}</code>
-                    <select style={{ ...inp, width: 78 }} value={r.width} onChange={(e) => patch(i, { width: e.target.value as 'full' | 'half' })}>
-                      <option value="half">Half</option><option value="full">Full</option>
-                    </select>
-                    <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 3 }} title="Photo / hero image">
-                      <input type="radio" name="hero" checked={r.isHero} onChange={() => patch(i, { isHero: true })} /> photo
-                    </label>
+
+              {mode === 'fields' ? (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <span style={{ fontSize: 11, color: 'var(--text-secondary)', flex: 1 }}>Drag the ⠿ handle to reorder · tick to show · pick one photo field.</span>
+                    <button type="button" style={btnS} onClick={addHeading}>+ Section heading</button>
                   </div>
-                ))}
-              </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 420, overflowY: 'auto' }}>
+                    {rows.map((r, i) => (
+                      <div key={r.key}
+                        onDragOver={(e) => { e.preventDefault(); }}
+                        onDrop={(e) => { e.preventDefault(); if (dragIndex !== null) reorder(dragIndex, i); setDragIndex(null); }}
+                        style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 8px', borderRadius: 8, background: dragIndex === i ? 'rgba(99,102,241,.18)' : r.heading ? 'rgba(99,102,241,.12)' : r.include ? 'rgba(99,102,241,.06)' : 'transparent', border: '1px solid var(--glass-border)' }}>
+                        <span draggable onDragStart={() => setDragIndex(i)} onDragEnd={() => setDragIndex(null)}
+                          title="Drag to reorder" style={{ cursor: 'grab', color: 'var(--text-secondary)', fontSize: 15, padding: '0 2px', userSelect: 'none' }}>⠿</span>
+                        <input type="checkbox" checked={r.include} onChange={(e) => patch(i, { include: e.target.checked })} title="Show on card" />
+                        <input style={{ ...inp, flex: 1, ...(r.heading ? { fontWeight: 700, color: '#6366F1' } : {}) }} value={r.label} placeholder={r.heading ? 'Section heading' : 'Label'} onChange={(e) => patch(i, { label: e.target.value })} />
+                        {r.heading ? (
+                          <>
+                            <span style={{ fontSize: 10.5, color: '#6366F1', fontWeight: 700, minWidth: 70 }}>HEADING</span>
+                            <button type="button" style={{ ...btnS, padding: '4px 7px' }} onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))} aria-label="Remove heading">✕</button>
+                          </>
+                        ) : (
+                          <>
+                            <code style={{ fontSize: 10.5, color: 'var(--text-secondary)', minWidth: 70 }}>{r.key}</code>
+                            <select style={{ ...inp, width: 78 }} value={r.width} onChange={(e) => patch(i, { width: e.target.value as 'full' | 'half' })}>
+                              <option value="half">Half</option><option value="full">Full</option>
+                            </select>
+                            <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 3 }} title="Photo / hero image">
+                              <input type="radio" name="hero" checked={r.isHero} onChange={() => patch(i, { isHero: true })} /> photo
+                            </label>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                    Write the card&apos;s HTML. Insert a field value with <code>{'{{fieldKey}}'}</code>. Field values are escaped; scripts are stripped.
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                    {fields.map((f) => (
+                      <button key={f.key} type="button" title={`Insert {{${f.key}}}`} style={{ ...btnS, padding: '3px 8px', fontSize: 11 }}
+                        onClick={() => setHtml((h) => `${h}{{${f.key}}}`)}>{f.label}</button>
+                    ))}
+                  </div>
+                  <textarea style={{ ...inp, fontFamily: 'monospace', minHeight: 220, resize: 'vertical' }} value={html}
+                    placeholder={'<div style="font-weight:700">{{surname}}</div>\n<div>{{firstNames}}</div>'} onChange={(e) => setHtml(e.target.value)} />
+                </>
+              )}
               {msg && <div style={{ marginTop: 10, fontSize: 12.5, color: msg.includes('Could not') ? '#F97066' : '#10B981' }}>{msg}</div>}
             </section>
 
