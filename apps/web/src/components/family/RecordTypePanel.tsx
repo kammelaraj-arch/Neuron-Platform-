@@ -26,8 +26,12 @@ export function RecordTypePanel({ category, type, label, onChanged }: {
   const [adding, setAdding] = useState<{ supersedesId?: string; data?: Record<string, unknown>; title?: string } | null>(null);
   const [confirming, setConfirming] = useState<RecordItem | null>(null);
   const [viewing, setViewing] = useState<RecordItem | null>(null);
+  const [unlocking, setUnlocking] = useState<RecordItem | null>(null);
   const [template, setTemplate] = useState<TemplateLayout | null>(null);
   const [msg, setMsg] = useState('');
+
+  // Digital Locker: a person-private record requires the Security PIN to open (second factor).
+  const openRecord = (it: RecordItem) => { if (it.ownerScope === 'person') setUnlocking(it); else setViewing(it); };
 
   const load = useCallback(() => {
     if (!apiEnabled()) { setLoading(false); return; }
@@ -78,14 +82,14 @@ export function RecordTypePanel({ category, type, label, onChanged }: {
       ) : (
         current.map((it) => (
           <RecordCard key={it.id} item={it} region={region} label={label} template={template}
-            onView={() => setViewing(it)} onRenew={() => setAdding({ supersedesId: it.id, data: it.data, title: it.title })} onDelete={() => setConfirming(it)} />
+            onView={() => openRecord(it)} onRenew={() => setAdding({ supersedesId: it.id, data: it.data, title: it.title })} onDelete={() => setConfirming(it)} />
         ))
       )}
 
       {historic.length > 0 && (
         <>
           <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--fam-ink-3)', textTransform: 'uppercase', letterSpacing: '.05em', margin: '16px 0 8px' }}>History ({historic.length})</div>
-          {historic.map((it) => <RecordCard key={it.id} item={it} region={region} label={label} template={template} historic onView={() => setViewing(it)} />)}
+          {historic.map((it) => <RecordCard key={it.id} item={it} region={region} label={label} template={template} historic onView={() => openRecord(it)} />)}
         </>
       )}
       {msg && <p style={{ fontSize: 12.5, color: '#B42318', fontWeight: 600 }}>{msg}</p>}
@@ -98,6 +102,11 @@ export function RecordTypePanel({ category, type, label, onChanged }: {
       {confirming && (
         <ConfirmDelete title={confirming.title} detail="Use this only when the information was entered wrongly. Any national-ID lock it held is released."
           onCancel={() => setConfirming(null)} onConfirm={() => doDelete(confirming)} />
+      )}
+      {unlocking && (
+        <ConfirmDelete title={`Open “${unlocking.title}”`} confirmLabel="Open"
+          detail="This item is in your Digital Locker — private to you. Enter your Security PIN to open it."
+          onCancel={() => setUnlocking(null)} onConfirm={() => { const it = unlocking; setUnlocking(null); setViewing(it); }} />
       )}
       {viewing && (
         <RecordDetail item={viewing} label={label} template={template}
@@ -118,6 +127,11 @@ function RecordCard({ item, region, label, template, historic, busy, onView, onR
     <div className={`lib2-rec${historic ? ' is-historic' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div className="lib2-rec-top">
         <b>{item.title}</b>
+        {item.ownerScope === 'person' && (
+          <span title="Digital Locker — private to you (Security PIN to open)" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 700, color: '#6366F1', background: 'rgba(99,102,241,.12)', borderRadius: 999, padding: '2px 8px' }}>
+            <Icon name="shield-lock" size={12} color="#6366F1" /> Locker
+          </span>
+        )}
         <span className={`lib2-badge ${historic ? 'old' : 'cur'}`}>{historic ? `v${item.version ?? 1} · old` : `v${item.version ?? 1} · current`}</span>
         {onView && <button type="button" className="anv-btn" onClick={onView}><Icon name="search" size={13} /> View</button>}
         {onRenew && <button type="button" className="anv-btn" onClick={onRenew}><Icon name="refresh" size={13} /> Renew</button>}

@@ -89,6 +89,9 @@ export interface RecordItem {
   title: string;
   data: Record<string, unknown>;
   personId: string | null;
+  /** Encryption/access owner: 'circle' (shared) or 'person' (Digital Locker — private). */
+  ownerScope?: 'circle' | 'person' | null;
+  ownerPersonId?: string | null;
   status?: 'current' | 'historic';
   version?: number;
   supersedesId?: string | null;
@@ -107,6 +110,8 @@ export interface CreateRecordInput {
   country?: string;
   zone?: string;
   supersedesId?: string;
+  /** Keep private to the person (Digital Locker) rather than shared with the family circle. */
+  private?: boolean;
 }
 
 /** Absolute URL to view/download a record attachment (auth cookie sent automatically). */

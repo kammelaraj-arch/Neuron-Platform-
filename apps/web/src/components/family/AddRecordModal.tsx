@@ -60,6 +60,7 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
   const [files, setFiles] = useState<PickedDoc[]>([]);
   const [camera, setCamera] = useState(false);
   const [captureLabel, setCaptureLabel] = useState('Photo');
+  const [locker, setLocker] = useState(false);
   const photoSlots = slotsFor(type);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -143,7 +144,7 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
     if (notes.trim()) data.notes = notes.trim();
     try {
       if (apiEnabled()) {
-        const rec = await api.records.create({ category, type, title: title.trim(), data, country, entityId: entityIdForType(type), ...(supersedesId ? { supersedesId } : {}) });
+        const rec = await api.records.create({ category, type, title: title.trim(), data, country, entityId: entityIdForType(type), ...(locker ? { private: true } : {}), ...(supersedesId ? { supersedesId } : {}) });
         for (const f of files) await api.records.addFile(rec.id, f);
       }
       onSaved(category, type);
@@ -215,6 +216,21 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
           <div style={{ marginTop: 4 }}>
             <LibraryField field={NOTES_FIELD} country={country} value={notes} onChange={setNotes} />
           </div>
+
+          {/* Digital Locker: keep this record private to you (your own key, hidden from the rest
+              of the family) and require the Security PIN to open it. */}
+          {!supersedesId && (
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: 12, borderRadius: 10, border: `1px solid ${locker ? '#C7B9F5' : 'var(--fam-line,#E4E7EC)'}`, background: locker ? 'rgba(99,102,241,.06)' : '#fff' }}>
+              <Icon name={locker ? 'shield-lock' : 'shield-check'} size={18} color={locker ? '#6366F1' : '#98A2B3'} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#1F2A3D' }}>Digital Locker</div>
+                <div style={{ fontSize: 11.5, color: '#667085' }}>Highest security: private to you (your own key, hidden from other family members) and the Security PIN is required to open it.</div>
+              </div>
+              <button type="button" className="anv-btn" onClick={() => setLocker((l) => !l)} style={locker ? { borderColor: '#6366F1', color: '#3730A3' } : undefined}>
+                {locker ? 'In locker' : 'Add to locker'}
+              </button>
+            </div>
+          )}
 
           {/* Document scan / photo upload — the library file control + camera */}
           <div>
