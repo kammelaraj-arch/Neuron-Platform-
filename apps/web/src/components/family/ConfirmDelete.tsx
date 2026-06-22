@@ -16,18 +16,24 @@ export function ConfirmDelete({ title, detail, confirmLabel = 'Delete', onCancel
 }) {
   const code = useMemo(() => String(Math.floor(1000 + Math.random() * 9000)), []);
   const [usePin, setUsePin] = useState(false);
+  const [useOtp, setUseOtp] = useState(false);
   const [entered, setEntered] = useState('');
+  const [otpCode, setOtpCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  // Does the platform admin have a managed security PIN? If so, require it.
+  // Two factors, both server-verified: the managed security PIN (something you know) and, when
+  // the user has an authenticator enrolled, a one-time code (something you have).
   useEffect(() => {
     if (!apiEnabled()) return;
     api.admin.securityPinStatus().then((s) => setUsePin(s.configured)).catch(() => undefined);
+    api.admin.otpStatus().then((o) => setUseOtp(o.active)).catch(() => undefined);
   }, []);
 
   // Without a managed PIN, the random code is checked locally; with one, the server verifies.
-  const ready = usePin ? entered.trim().length >= 4 : entered.trim() === code;
+  const pinReady = usePin ? entered.trim().length >= 4 : entered.trim() === code;
+  const otpReady = !useOtp || /^\d{6}$/.test(otpCode);
+  const ready = pinReady && otpReady;
 
   const confirm = async () => {
     setBusy(true); setErr('');
@@ -35,6 +41,10 @@ export function ConfirmDelete({ title, detail, confirmLabel = 'Delete', onCancel
       if (usePin) {
         const r = await api.admin.verifySecurityPin(entered.trim());
         if (!r.ok) { setErr('Incorrect security PIN.'); setBusy(false); return; }
+      }
+      if (useOtp) {
+        const r = await api.admin.otpVerify(otpCode.trim());
+        if (!r.ok) { setErr('Incorrect authenticator code.'); setBusy(false); return; }
       }
       await onConfirm();
     } catch { setErr('Could not delete. Please try again.'); } finally { setBusy(false); }
@@ -62,6 +72,14 @@ export function ConfirmDelete({ title, detail, confirmLabel = 'Delete', onCancel
           <input data-util className="anv-input" inputMode="numeric" type={usePin ? 'password' : 'text'} autoFocus
             placeholder={usePin ? 'Security PIN' : 'Enter code'} value={entered}
             onChange={(e) => { setErr(''); setEntered(e.target.value.replace(/\D/g, '').slice(0, 8)); }} />
+          {useOtp && (
+            <>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: '#344054' }}>Then your <b>authenticator code</b>:</p>
+              <input data-util className="anv-input" inputMode="numeric" type="text"
+                placeholder="6-digit code" value={otpCode}
+                onChange={(e) => { setErr(''); setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6)); }} />
+            </>
+          )}
           {err && <p style={{ margin: 0, fontSize: 12.5, color: '#B42318', fontWeight: 600 }}>{err}</p>}
         </div>
         <div className="anv-modal-foot">
