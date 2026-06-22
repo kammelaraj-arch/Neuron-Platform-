@@ -33,6 +33,9 @@ export default function TemplatesPage() {
   const [name, setName] = useState('');
   const [editId, setEditId] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
+  const [style, setStyle] = useState<'document' | 'card'>('document');
+  const [views, setViews] = useState<{ quick: boolean; details: boolean; edit: boolean }>({ quick: true, details: true, edit: true });
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
 
   const fields = useMemo<RecordField[]>(() => (type ? recordFields(type, region) : []), [type, region]);
@@ -51,19 +54,21 @@ export default function TemplatesPage() {
 
   useEffect(() => { if (entities[0] && !entities.find((e) => e.id === entityId)) setEntityId(entities[0].id); }, [entities, entityId]);
   useEffect(() => { if (entityId) void loadTemplates(entityId); }, [entityId, loadTemplates]);
-  useEffect(() => { setRows(freshRows()); setEditId(''); setName(type ? `${entity?.displayName ?? type} card` : ''); }, [freshRows, type, entity?.displayName]);
+  useEffect(() => { setRows(freshRows()); setEditId(''); setStyle('document'); setViews({ quick: true, details: true, edit: true }); setName(type ? `${entity?.displayName ?? type} card` : ''); }, [freshRows, type, entity?.displayName]);
 
-  const move = (i: number, d: -1 | 1) => setRows((r) => {
-    const j = i + d; if (j < 0 || j >= r.length) return r;
-    const copy = [...r]; const [x] = copy.splice(i, 1); copy.splice(j, 0, x!); return copy;
+  // Reorder by dropping row `from` onto position `to` (drag-and-drop).
+  const reorder = (from: number, to: number) => setRows((r) => {
+    if (from === to || from < 0 || to < 0 || from >= r.length || to >= r.length) return r;
+    const copy = [...r]; const [x] = copy.splice(from, 1); copy.splice(to, 0, x!); return copy;
   });
   const patch = (i: number, p: Partial<Row>) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...p } : (p.isHero ? { ...x, isHero: false } : x))));
 
   const layout = useMemo<TemplateLayout>(() => ({
-    style: 'document',
+    style,
+    views,
     ...(rows.find((r) => r.isHero) ? { heroField: rows.find((r) => r.isHero)!.key } : {}),
     fields: rows.filter((r) => r.include).map((r) => ({ key: r.key, label: r.label, width: r.width })),
-  }), [rows]);
+  }), [rows, style, views]);
 
   // A sample record (placeholder values) so the preview shows the layout.
   const sample = useMemo<RecordItem>(() => {
@@ -74,6 +79,8 @@ export default function TemplatesPage() {
 
   const editTemplate = (t: ViewTemplate) => {
     setEditId(t.id); setName(t.name);
+    setStyle(t.layout.style === 'card' ? 'card' : 'document');
+    setViews({ quick: t.layout.views?.quick ?? true, details: t.layout.views?.details ?? true, edit: t.layout.views?.edit ?? true });
     const inc = new Map(t.layout.fields.map((f, i) => [f.key, { ...f, order: i }]));
     const ordered = [...t.layout.fields.map((f) => f.key), ...fields.map((f) => f.key).filter((k) => !inc.has(k))];
     setRows(ordered.map((k) => {
@@ -127,15 +134,40 @@ export default function TemplatesPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 18, alignItems: 'start' }}>
             {/* Builder */}
             <section className="admin-card" style={{ padding: 16 }}>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <input style={{ ...inp, flex: 1, minWidth: 160 }} value={name} placeholder="Template name" onChange={(e) => setName(e.target.value)} />
-                <button type="button" style={btnS} onClick={() => { setRows(freshRows()); setEditId(''); }}>Reset</button>
+                <button type="button" style={btnS} onClick={() => { setRows(freshRows()); setEditId(''); setStyle('document'); setViews({ quick: true, details: true, edit: true }); }}>New</button>
                 <button type="button" style={btnS} onClick={() => void save(false)}>Save</button>
                 <button type="button" style={btnP} onClick={() => void save(true)}>Save &amp; use as quick card</button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 460, overflowY: 'auto' }}>
+              {/* Card style + which record view modes are enabled */}
+              <div style={{ display: 'flex', gap: 16, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  Style
+                  <select style={{ ...inp, width: 140 }} value={style} onChange={(e) => setStyle(e.target.value as 'document' | 'card')}>
+                    <option value="document">Document (header + flag)</option>
+                    <option value="card">Plain card</option>
+                  </select>
+                </label>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span>View modes</span>
+                  {(['quick', 'details', 'edit'] as const).map((v) => (
+                    <label key={v} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <input type="checkbox" checked={views[v]} onChange={(e) => setViews((s) => ({ ...s, [v]: e.target.checked }))} />
+                      {v === 'quick' ? 'Quick' : v === 'details' ? 'All details' : 'Edit'}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 6 }}>Drag the ⠿ handle to reorder · tick to show on the card · pick one photo field.</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 440, overflowY: 'auto' }}>
                 {rows.map((r, i) => (
-                  <div key={r.key} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 8px', borderRadius: 8, background: r.include ? 'rgba(99,102,241,.06)' : 'transparent', border: '1px solid var(--glass-border)' }}>
+                  <div key={r.key}
+                    onDragOver={(e) => { e.preventDefault(); }}
+                    onDrop={(e) => { e.preventDefault(); if (dragIndex !== null) reorder(dragIndex, i); setDragIndex(null); }}
+                    style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 8px', borderRadius: 8, background: dragIndex === i ? 'rgba(99,102,241,.18)' : r.include ? 'rgba(99,102,241,.06)' : 'transparent', border: '1px solid var(--glass-border)' }}>
+                    <span draggable onDragStart={() => setDragIndex(i)} onDragEnd={() => setDragIndex(null)}
+                      title="Drag to reorder" style={{ cursor: 'grab', color: 'var(--text-secondary)', fontSize: 15, padding: '0 2px', userSelect: 'none' }}>⠿</span>
                     <input type="checkbox" checked={r.include} onChange={(e) => patch(i, { include: e.target.checked })} title="Show on card" />
                     <input style={{ ...inp, flex: 1 }} value={r.label} onChange={(e) => patch(i, { label: e.target.value })} title="Label" />
                     <code style={{ fontSize: 10.5, color: 'var(--text-secondary)', minWidth: 70 }}>{r.key}</code>
@@ -145,8 +177,6 @@ export default function TemplatesPage() {
                     <label style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 3 }} title="Photo / hero image">
                       <input type="radio" name="hero" checked={r.isHero} onChange={() => patch(i, { isHero: true })} /> photo
                     </label>
-                    <button type="button" style={{ ...btnS, padding: '4px 7px' }} onClick={() => move(i, -1)} aria-label="Up">↑</button>
-                    <button type="button" style={{ ...btnS, padding: '4px 7px' }} onClick={() => move(i, 1)} aria-label="Down">↓</button>
                   </div>
                 ))}
               </div>

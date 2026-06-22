@@ -24,7 +24,16 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
 }) {
   const { region } = useOnboarding();
   const editable = item.status !== 'historic';
+  // Which view modes the template enables (default all on). 'edit' also requires an editable record.
+  const v = template?.views ?? { quick: true, details: true, edit: true };
+  const tabs = useMemo(() => [
+    ...(v.quick !== false ? ['card'] as const : []),
+    ...(v.details !== false ? ['details'] as const : []),
+    ...(v.edit !== false && editable ? ['edit'] as const : []),
+  ], [v.quick, v.details, v.edit, editable]);
   const [view, setView] = useState<'card' | 'details' | 'edit'>('card');
+  // Keep the active view within the enabled set.
+  const cur: 'card' | 'details' | 'edit' = tabs.includes(view) ? view : (tabs[0] ?? 'details');
   // Editable values (seeded from the record) for the Edit view.
   const [vals, setVals] = useState<Record<string, string>>(() => {
     const d = item.data ?? {}; const o: Record<string, string> = {};
@@ -77,12 +86,12 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
 
         {/* View switch: Quick view (read-only, default) · All details (read-only) · Edit */}
         <div style={{ display: 'flex', gap: 6, padding: '0 18px', marginTop: 4, flexWrap: 'wrap' }}>
-          {(['card', 'details', ...(editable ? ['edit'] as const : [])] as const).map((v) => (
-            <button key={v} type="button" onClick={() => setView(v)}
+          {tabs.map((t) => (
+            <button key={t} type="button" onClick={() => setView(t)}
               style={{ fontSize: 12.5, fontWeight: 600, padding: '6px 12px', borderRadius: 999, cursor: 'pointer',
-                border: '1px solid ' + (view === v ? '#6366F1' : 'var(--fam-line,#E4E7EC)'),
-                background: view === v ? '#6366F1' : '#fff', color: view === v ? '#fff' : '#475467' }}>
-              {v === 'card' ? 'Quick view' : v === 'details' ? 'All details' : 'Edit'}
+                border: '1px solid ' + (cur === t ? '#6366F1' : 'var(--fam-line,#E4E7EC)'),
+                background: cur === t ? '#6366F1' : '#fff', color: cur === t ? '#fff' : '#475467' }}>
+              {t === 'card' ? 'Quick view' : t === 'details' ? 'All details' : 'Edit'}
             </button>
           ))}
           <span style={{ flex: 1 }} />
@@ -92,9 +101,9 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
         </div>
 
         <div className="anv-modal-body" style={{ paddingTop: 14 }}>
-          {view === 'card' ? (
+          {cur === 'card' ? (
             <RecordQuickCard item={item} region={(item.country as RegionCode) || region} label={label} template={template} />
-          ) : view === 'details' ? (
+          ) : cur === 'details' ? (
             // Full details — every field, proper labels, nothing truncated (read-only).
             <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
               {allEntries.map(([k, v], i) => (

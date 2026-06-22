@@ -173,7 +173,8 @@ export interface PatternsResponse { fabric: string; patterns: ValidationPatternI
 export interface EntityItem { id: string; name: string; label: string; description: string; status: string; sequence: number; updatedAt: number }
 // Admin-built quick-card layout: which fields, order, width; an optional photo field; style.
 export interface TemplateField { key: string; label?: string; width: 'full' | 'half' }
-export interface TemplateLayout { style: 'document' | 'card'; heroField?: string; fields: TemplateField[] }
+export interface TemplateViews { quick: boolean; details: boolean; edit: boolean }
+export interface TemplateLayout { style: 'document' | 'card'; heroField?: string; fields: TemplateField[]; views?: TemplateViews }
 export interface ViewTemplate { id: string; entityId: string; name: string; layout: TemplateLayout; isQuickCard: boolean; status: string; updatedAt: number }
 export interface AuthoredField {
   id: string; entityId: string; name: string; label: string; dataType: string; controlType: string;
