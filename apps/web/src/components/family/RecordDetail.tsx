@@ -28,14 +28,16 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
   const editable = item.status !== 'historic';
   // Which view modes the template enables (default all on). 'edit' also requires an editable record.
   const v = template?.views ?? { quick: true, details: true, edit: true };
+  const hasFiles = (item.files ?? []).length > 0;
   const tabs = useMemo(() => [
     ...(v.quick !== false ? ['card'] as const : []),
+    ...(hasFiles ? ['scan'] as const : []),
     ...(v.details !== false ? ['details'] as const : []),
     ...(v.edit !== false && editable ? ['edit'] as const : []),
-  ], [v.quick, v.details, v.edit, editable]);
-  const [view, setView] = useState<'card' | 'details' | 'edit'>('card');
+  ], [v.quick, v.details, v.edit, editable, hasFiles]);
+  const [view, setView] = useState<'card' | 'scan' | 'details' | 'edit'>('card');
   // Keep the active view within the enabled set.
-  const cur: 'card' | 'details' | 'edit' = tabs.includes(view) ? view : (tabs[0] ?? 'details');
+  const cur: 'card' | 'scan' | 'details' | 'edit' = tabs.includes(view) ? view : (tabs[0] ?? 'details');
   // Editable values (seeded from the record) for the Edit view.
   const [vals, setVals] = useState<Record<string, string>>(() => {
     const d = item.data ?? {}; const o: Record<string, string> = {};
@@ -93,7 +95,7 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
               style={{ fontSize: 12.5, fontWeight: 600, padding: '6px 12px', borderRadius: 999, cursor: 'pointer',
                 border: '1px solid ' + (cur === t ? '#6366F1' : 'var(--fam-line,#E4E7EC)'),
                 background: cur === t ? '#6366F1' : '#fff', color: cur === t ? '#fff' : '#475467' }}>
-              {t === 'card' ? 'Quick view' : t === 'details' ? 'All details' : 'Edit'}
+              {t === 'card' ? 'Quick view' : t === 'scan' ? 'Document' : t === 'details' ? 'All details' : 'Edit'}
             </button>
           ))}
           <span style={{ flex: 1 }} />
@@ -103,7 +105,23 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
         </div>
 
         <div className="anv-modal-body" style={{ paddingTop: 14 }}>
-          {cur === 'card' ? (
+          {cur === 'scan' ? (
+            // The uploaded document picture(s), shown as-is (front/back of the card, etc.).
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {images.map((f) => (
+                <a key={f.id} href={recordFileUrl(f.id)} target="_blank" rel="noopener noreferrer" title={`Open ${f.name}`}>
+                  <img src={recordFileUrl(f.id)} alt={f.name} style={{ width: '100%', borderRadius: 12, border: '1px solid #E4E7EC', display: 'block' }} />
+                </a>
+              ))}
+              {docs.map((f) => (
+                <a key={f.id} href={recordFileUrl(f.id)} target="_blank" rel="noopener noreferrer"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#3538CD', textDecoration: 'none', background: '#F4F7FF', borderRadius: 10, padding: '10px 14px' }}>
+                  <Icon name="image" size={15} color="#3538CD" /> {f.name} — open
+                </a>
+              ))}
+              {images.length === 0 && docs.length === 0 && <p style={{ fontSize: 13, color: '#667085' }}>No document uploaded for this record.</p>}
+            </div>
+          ) : cur === 'card' ? (
             <RecordQuickCard item={item} region={(item.country as RegionCode) || region} label={label} template={template} />
           ) : cur === 'details' ? (
             // Full details — every field, proper labels, nothing truncated (read-only).
@@ -140,8 +158,9 @@ export function RecordDetail({ item, label, template, onClose, onRenew, onDelete
             </div>
           )}
 
-          {/* Uploaded document / photo — always shown so the user sees the actual scan. */}
-          {(images.length > 0 || docs.length > 0) && (
+          {/* Uploaded document / photo thumbnails — shown under non-Document tabs (the Document
+              tab already shows them full-size). */}
+          {cur !== 'scan' && (images.length > 0 || docs.length > 0) && (
             <div style={{ marginTop: 16 }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: '#667085', textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 8 }}>Uploaded document{(images.length + docs.length) > 1 ? 's' : ''}</div>
               {images.length > 0 && (
