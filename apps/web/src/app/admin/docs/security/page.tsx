@@ -101,12 +101,23 @@ export default function SecurityDocPage() {
           never stores plaintext secrets. Browse it under <b>Operations → Audit Log</b>.</p>
       </Section>
 
-      <Section title="Roadmap — the two remaining gaps">
-        <p style={p}>To close the last distance on “protect the data even if the disk is stolen”:</p>
+      <Section title="Key custody — moving the master keys into Vault">
+        <p style={p}>The code routes every key operation through a swappable <b>custody provider</b>, so where the region
+          master keys live is a configuration choice: the persisted environment (today), <b>our own HashiCorp Vault</b> on the
+          box (ready — see <code>infra/scripts/setup-vault.sh</code>), or Vault / a cloud KMS on a separate server later.</p>
+        <p style={p}>With Vault, the API reads the keys from Vault (which is encrypted by an <b>unseal key kept off the box</b>)
+          instead of from its own disk — so a leak of the app box yields no keys. Vault is initialised with Shamir secret
+          sharing (5 shares, any 3 to unseal); the shares are kept off-box and split across separate secure stores. The cutover
+          is staged and non-destructive: the env key stays as a fallback until Vault is proven, then the on-disk keys are removed
+          so they live only in Vault. The honest limit of same-box Vault is that a root user on the box can still read its
+          memory — which is why the end state is Vault on its own server (a config change, no rewrite).</p>
+      </Section>
+
+      <Section title="Roadmap — remaining hardening">
         <ul style={ul}>
-          <li><b>Key custody → a KMS / Vault (highest impact).</b> Today the region master keys live in the server&apos;s
-            persisted environment. Moving them to a managed KMS (AWS KMS, GCP KMS, or HashiCorp Vault) means the keys are never
-            on the same disk as the data — disk theft alone then yields nothing. This needs an infrastructure choice + credentials.</li>
+          <li><b>Run Vault + flip custody</b> — execute <code>setup-vault.sh</code>, store the unseal shares off-box, switch
+            <code> KEK_PROVIDER=vault</code>, then remove the on-disk keys. (Code + scripts are in place.)</li>
+          <li><b>Move Vault to its own server</b> when ready — repoint the address; data does not move.</li>
           <li><b>Full-disk encryption + encrypted backups</b> on the host volume — defence in depth for the few things not
             already app-encrypted (database write-ahead logs, temp files, logs). This is a host/infrastructure action.</li>
         </ul>

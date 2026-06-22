@@ -85,6 +85,15 @@ APP_BASE="${APP_BASE:-https://anvaya.one}"
 # admin can always manage the fabric regardless of which account was registered first.
 PLATFORM_ADMIN_EMAILS="${PLATFORM_ADMIN_EMAILS:-raj@msn.com,rajk@shirdisai.org.uk}"
 
+# KEK custody (HashiCorp Vault). DEFAULT (blank) keeps the region master keys in this env file.
+# To move custody into our own Vault: run infra/scripts/setup-vault.sh once (it stands up Vault,
+# stores the unseal keys for you to keep OFF the box, and seeds the KEKs), then set these three and
+# redeploy. The app falls back to the env KEK if Vault is unreachable, so this is a safe, staged
+# cutover — keys keep working throughout; remove DATA_KEK_* from this file only once Vault is proven.
+KEK_PROVIDER="${KEK_PROVIDER:-}"
+VAULT_ADDR="${VAULT_ADDR:-}"
+VAULT_TOKEN="${VAULT_TOKEN:-}"
+
 cat > "$ENVFILE" <<ENV
 ANVAYA_SESSION_SECRET=$SESSION_SECRET
 ANVAYA_PG_PASSWORD=$POSTGRES_PASSWORD
@@ -102,6 +111,10 @@ MICROSOFT_OAUTH_CLIENT_ID=$MICROSOFT_OAUTH_CLIENT_ID
 MICROSOFT_OAUTH_CLIENT_SECRET=$MICROSOFT_OAUTH_CLIENT_SECRET
 OAUTH_REDIRECT_BASE=$OAUTH_REDIRECT_BASE
 APP_BASE=$APP_BASE
+# --- KEK custody (Vault) — blank = keys stay in this file; see infra/scripts/setup-vault.sh ---
+KEK_PROVIDER=$KEK_PROVIDER
+VAULT_ADDR=$VAULT_ADDR
+VAULT_TOKEN=$VAULT_TOKEN
 ENV
 chmod 600 "$ENVFILE"
 
@@ -180,6 +193,7 @@ run_cell() {
     -e "DATABASE_URL_${region}=${cell_url}" -e DATABASE_URL="$cell_url" \
     -e NEO4J_URI="$NEO_URI" -e NEO4J_USER=neo4j -e NEO4J_PASSWORD="$NEO4J_PASSWORD" \
     -e SESSION_SECRET="$SESSION_SECRET" -e DATA_KEK="$DATA_KEK" -e "DATA_KEK_${region}=${kek}" \
+    -e KEK_PROVIDER="$KEK_PROVIDER" -e VAULT_ADDR="$VAULT_ADDR" -e VAULT_TOKEN="$VAULT_TOKEN" \
     -e OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-}" \
     -e GOOGLE_MAPS_API_KEY="$GOOGLE_MAPS_API_KEY" -e IDEAL_POSTCODES_KEY="$IDEAL_POSTCODES_KEY" \
     -e GOOGLE_OAUTH_CLIENT_ID="$GOOGLE_OAUTH_CLIENT_ID" -e GOOGLE_OAUTH_CLIENT_SECRET="$GOOGLE_OAUTH_CLIENT_SECRET" \
@@ -206,6 +220,7 @@ docker run -d --name "$GW_CTR" --restart unless-stopped --network "$NET" \
   -e NEO4J_URI="$NEO_URI" -e NEO4J_USER=neo4j -e NEO4J_PASSWORD="$NEO4J_PASSWORD" \
   -e SESSION_SECRET="$SESSION_SECRET" \
   -e DATA_KEK="$DATA_KEK" -e DATA_KEK_IN="$DATA_KEK_IN" -e DATA_KEK_UK="$DATA_KEK_UK" -e DATA_KEK_US="$DATA_KEK_US" \
+  -e KEK_PROVIDER="$KEK_PROVIDER" -e VAULT_ADDR="$VAULT_ADDR" -e VAULT_TOKEN="$VAULT_TOKEN" \
   -e OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-}" \
   -e GOOGLE_MAPS_API_KEY="$GOOGLE_MAPS_API_KEY" -e IDEAL_POSTCODES_KEY="$IDEAL_POSTCODES_KEY" \
   -e GOOGLE_OAUTH_CLIENT_ID="$GOOGLE_OAUTH_CLIENT_ID" -e GOOGLE_OAUTH_CLIENT_SECRET="$GOOGLE_OAUTH_CLIENT_SECRET" \
