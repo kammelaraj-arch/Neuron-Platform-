@@ -8,14 +8,18 @@
 import { useMemo } from 'react';
 import { Icon } from '@anvaya/ui-web';
 import type { RegionCode } from '@anvaya/contracts';
-import { recordFileUrl, type RecordItem } from '@/lib/api';
+import { recordFileUrl, type RecordItem, type TemplateLayout } from '@/lib/api';
 import { recordFields } from '@/lib/record-fields';
+import { documentTemplate } from './doc-templates';
 
 const FLAG: Record<string, string> = { IN: '🇮🇳', UK: '🇬🇧', US: '🇺🇸' };
 const humanize = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUpperCase()).trim();
+const asImage = (v: unknown) => (typeof v === 'string' && v.startsWith('data:') ? v : '');
 
-export function RecordQuickCard({ item, region, label, compact }: {
+export function RecordQuickCard({ item, region, label, compact, template }: {
   item: RecordItem; region: RegionCode; label: string; compact?: boolean;
+  /** An admin-built layout — when present, render the card per the template. */
+  template?: TemplateLayout | null;
 }) {
   const fieldDefs = useMemo(() => recordFields(item.type, (item.country as RegionCode) || region), [item.type, item.country, region]);
   const labelFor = useMemo(() => {
@@ -38,7 +42,50 @@ export function RecordQuickCard({ item, region, label, compact }: {
   const photoData = typeof item.data?.photo === 'string' && (item.data.photo as string).startsWith('data:') ? (item.data.photo as string) : '';
   const heroImg = firstImage ? recordFileUrl(firstImage.id) : photoData;
   const flag = FLAG[(item.country as string) || region] ?? '';
+  const data = item.data ?? {};
 
+  // 1) An admin-built template (from the UI Templates manager) wins — render per its layout.
+  if (template && template.fields?.length) {
+    const hero = (template.heroField ? asImage(data[template.heroField]) : '') || heroImg;
+    const showFlag = template.style !== 'card';
+    return (
+      <div style={{ borderRadius: 16, overflow: 'hidden', border: '1px solid #E4E7EC', background: '#fff', boxShadow: compact ? 'none' : '0 8px 28px rgba(16,24,40,.10)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 16px', background: 'linear-gradient(120deg,#EEF2FF,#F8F5FF)', borderBottom: '1px solid #E9EAFE' }}>
+          {showFlag && <span style={{ fontSize: 19 }}>{flag}</span>}
+          <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: '.04em', color: '#312E81', textTransform: 'uppercase' }}>{label}</span>
+        </div>
+        <div style={{ padding: 16, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          {template.heroField && (
+            hero ? <img src={hero} alt="" style={{ width: 130, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid #E4E7EC', flexShrink: 0 }} />
+                 : <div style={{ width: 130, height: 96, borderRadius: 10, background: '#F2F4F7', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon name="image" size={22} color="#98A2B3" /></div>
+          )}
+          <div style={{ flex: 1, minWidth: 220, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: '8px 18px', alignContent: 'start' }}>
+            {template.fields.map((f) => {
+              const v = data[f.key];
+              return (
+                <div key={f.key} style={{ minWidth: 0, gridColumn: f.width === 'full' ? '1 / -1' : 'auto' }}>
+                  <div style={{ color: '#8A94A6', fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.03em' }}>{f.label || labelFor(f.key)}</div>
+                  <div style={{ color: '#101828', fontWeight: 600, fontSize: 13, wordBreak: 'break-word', lineHeight: 1.3 }}>{v == null || String(v).trim() === '' ? '—' : String(v)}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        {notes && (
+          <div style={{ padding: '0 16px 16px' }}>
+            <div style={{ color: '#8A94A6', fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.03em', marginBottom: 3 }}>Notes</div>
+            <div style={{ color: '#344054', fontSize: 13, whiteSpace: 'pre-wrap' }}>{notes}</div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // 2) A bespoke built-in document template (e.g. UK driving licence) mimics the REAL layout.
+  const Template = documentTemplate(item.type, (item.country as string) || region);
+  if (Template) return <>{Template({ item, heroImg: photoData || heroImg })}</>;
+
+  // 3) Generic all-fields card.
   return (
     <div style={{ borderRadius: 16, overflow: 'hidden', border: '1px solid #E4E7EC', background: '#fff', boxShadow: compact ? 'none' : '0 8px 28px rgba(16,24,40,.10)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 16px', background: 'linear-gradient(120deg,#EEF2FF,#F8F5FF)', borderBottom: '1px solid #E9EAFE' }}>

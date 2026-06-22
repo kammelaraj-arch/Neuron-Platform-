@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
 import { patternsForScope, type PatternScope } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
@@ -276,5 +276,35 @@ export class SettingsService implements OnModuleInit {
   }
   async deleteField(fabric: Fabric, id: string): Promise<void> {
     await this.db(fabric).delete(s.catalogFields).where(eq(s.catalogFields.id, id));
+  }
+
+  // --- View templates (admin-built quick-card layouts) per fabric ---
+  async listTemplates(fabric: Fabric, entityId?: string) {
+    const rows = await this.db(fabric).select().from(s.viewTemplates);
+    return rows
+      .filter((r) => !entityId || r.entityId === entityId)
+      .map((r) => ({ id: r.id, entityId: r.entityId, name: r.name, layout: r.layout as unknown, isQuickCard: r.isQuickCard, status: r.status, updatedAt: r.updatedAt }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  /** The active quick-card template for an entity (the one marked for display), if any. */
+  async quickCardTemplate(fabric: Fabric, entityId: string) {
+    const rows = await this.db(fabric).select().from(s.viewTemplates).where(and(eq(s.viewTemplates.entityId, entityId), eq(s.viewTemplates.isQuickCard, true)));
+    const r = rows[0];
+    return r ? { id: r.id, entityId: r.entityId, name: r.name, layout: r.layout as unknown } : null;
+  }
+  async setTemplate(fabric: Fabric, t: { id: string; entityId: string; name: string; layout: unknown; isQuickCard?: boolean }, by: string): Promise<void> {
+    const now = Date.now();
+    const values = { entityId: t.entityId, name: t.name, layout: t.layout as object, isQuickCard: t.isQuickCard ?? false, updatedBy: by, updatedAt: now };
+    const existing = (await this.db(fabric).select().from(s.viewTemplates).where(eq(s.viewTemplates.id, t.id)))[0];
+    if (existing) await this.db(fabric).update(s.viewTemplates).set(values).where(eq(s.viewTemplates.id, t.id));
+    else await this.db(fabric).insert(s.viewTemplates).values({ id: t.id, status: 'active', ...values });
+    // Marking one quick-card unmarks the others for the same entity (one display card per entity).
+    if (values.isQuickCard) {
+      await this.db(fabric).update(s.viewTemplates).set({ isQuickCard: false })
+        .where(and(eq(s.viewTemplates.entityId, t.entityId), ne(s.viewTemplates.id, t.id)));
+    }
+  }
+  async deleteTemplate(fabric: Fabric, id: string): Promise<void> {
+    await this.db(fabric).delete(s.viewTemplates).where(eq(s.viewTemplates.id, id));
   }
 }

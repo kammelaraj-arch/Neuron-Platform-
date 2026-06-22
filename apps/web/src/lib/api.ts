@@ -171,6 +171,10 @@ export interface DataSourcesResponse { fabric: string; sources: DataSourceItem[]
 export interface ValidationPatternItem { id: string; name: string; pattern: string; example: string; message: string; status: string; updatedAt: number }
 export interface PatternsResponse { fabric: string; patterns: ValidationPatternItem[] }
 export interface EntityItem { id: string; name: string; label: string; description: string; status: string; sequence: number; updatedAt: number }
+// Admin-built quick-card layout: which fields, order, width; an optional photo field; style.
+export interface TemplateField { key: string; label?: string; width: 'full' | 'half' }
+export interface TemplateLayout { style: 'document' | 'card'; heroField?: string; fields: TemplateField[] }
+export interface ViewTemplate { id: string; entityId: string; name: string; layout: TemplateLayout; isQuickCard: boolean; status: string; updatedAt: number }
 export interface AuthoredField {
   id: string; entityId: string; name: string; label: string; dataType: string; controlType: string;
   validationPatternId: string; category: string; required: boolean; readOnly: boolean;
@@ -229,6 +233,17 @@ export const api = {
       call<{ ok: true; id: string }>(`/admin/entities/${entityId}/fields/${body.name}?fabric=${fabric}`, { method: 'PUT', body: JSON.stringify(body) }),
     deleteField: (fabric: string, entityId: string, fieldId: string) =>
       call<{ ok: true }>(`/admin/entities/${entityId}/fields/${fieldId}?fabric=${fabric}`, { method: 'DELETE' }),
+    templates: (fabric: string, entity?: string) =>
+      call<{ templates: ViewTemplate[] }>(`/admin/templates?fabric=${fabric}${entity ? `&entity=${entity}` : ''}`),
+    setTemplate: (fabric: string, id: string, body: { entityId: string; name: string; layout: TemplateLayout; isQuickCard: boolean }) =>
+      call<{ ok: true }>(`/admin/templates/${id}?fabric=${fabric}`, { method: 'PUT', body: JSON.stringify(body) }),
+    deleteTemplate: (fabric: string, id: string) =>
+      call<{ ok: true }>(`/admin/templates/${id}?fabric=${fabric}`, { method: 'DELETE' }),
+  },
+  // Read the active quick-card template for an entity in a region (any signed-in user).
+  templates: {
+    quickCard: (entity: string, region: string) =>
+      call<{ template: ViewTemplate | null }>(`/templates/quick-card?entity=${entity}&region=${region}`),
   },
   address: {
     lookup: (q: string) => call<AddressLookup>(`/address/lookup?q=${encodeURIComponent(q)}`),

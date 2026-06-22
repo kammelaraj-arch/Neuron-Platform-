@@ -58,6 +58,20 @@ export const persons = pgTable('persons', {
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
 
+// Admin-authored VIEW templates per fabric: a saved quick-card layout for an entity (which
+// fields, in what order/width, an optional photo field). `layout` is the ordered field list +
+// options; `isQuickCard` marks the one used to DISPLAY records of that entity.
+export const viewTemplates = pgTable('view_templates', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  entityId: varchar('entity_id', { length: 64 }).notNull(),
+  name: text('name').notNull(),
+  layout: jsonb('layout').notNull().default({}),
+  isQuickCard: boolean('is_quick_card').notNull().default(false),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
 // Blind-index of a person's strong identifiers (national IDs / passport / licence) — the
 // de-duplication store. `idKey` is the region-scoped HMAC of the normalized identifier (no
 // plaintext), PRIMARY KEY so two profiles in the same country cannot claim the same ID.

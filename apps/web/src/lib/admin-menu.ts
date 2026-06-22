@@ -117,6 +117,15 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     icon: 'M4 7h16M4 12h10M4 17h7',
   },
   {
+    id: 'fabric-templates',
+    label: 'UI Templates',
+    href: '/admin/templates',
+    section: 'fabric',
+    status: 'live',
+    sequence: 5,
+    icon: 'M4 5h16v4H4zM4 11h7v8H4zM13 11h7v8h-7z',
+  },
+  {
     id: 'fabric-catalog',
     label: 'Catalog Explorer',
     href: '/admin/fabric/catalog',

@@ -11,15 +11,15 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
 import type { RegionCode } from '@anvaya/contracts';
-import { recordFileUrl, type RecordItem } from '@/lib/api';
+import { recordFileUrl, type RecordItem, type TemplateLayout } from '@/lib/api';
 import { recordFields } from '@/lib/record-fields';
 import { useOnboarding } from '@/context/onboarding';
 import { RecordQuickCard } from './RecordQuickCard';
 
 const humanize = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUpperCase()).trim();
 
-export function RecordDetail({ item, label, onClose, onRenew, onDelete }: {
-  item: RecordItem; label: string; onClose: () => void; onRenew?: () => void; onDelete?: () => void;
+export function RecordDetail({ item, label, template, onClose, onRenew, onDelete }: {
+  item: RecordItem; label: string; template?: TemplateLayout | null; onClose: () => void; onRenew?: () => void; onDelete?: () => void;
 }) {
   const { region } = useOnboarding();
   const [view, setView] = useState<'card' | 'details'>('card');
@@ -75,7 +75,7 @@ export function RecordDetail({ item, label, onClose, onRenew, onDelete }: {
 
         <div className="anv-modal-body" style={{ paddingTop: 14 }}>
           {view === 'card' ? (
-            <RecordQuickCard item={item} region={(item.country as RegionCode) || region} label={label} />
+            <RecordQuickCard item={item} region={(item.country as RegionCode) || region} label={label} template={template} />
           ) : (
             // Full details — every field, proper labels, nothing truncated.
             <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>

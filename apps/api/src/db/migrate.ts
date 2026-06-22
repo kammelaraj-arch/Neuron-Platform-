@@ -222,6 +222,12 @@ CREATE TABLE IF NOT EXISTS catalog_fields (
   updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
 );
 CREATE INDEX IF NOT EXISTS catalog_fields_entity_idx ON catalog_fields (entity_id);
+CREATE TABLE IF NOT EXISTS view_templates (
+  id varchar(64) PRIMARY KEY, entity_id varchar(64) NOT NULL, name text NOT NULL,
+  layout jsonb NOT NULL DEFAULT '{}', is_quick_card boolean NOT NULL DEFAULT false,
+  status varchar(24) NOT NULL DEFAULT 'active', updated_by varchar(64) NOT NULL, updated_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS view_templates_entity_idx ON view_templates (entity_id);
 CREATE TABLE IF NOT EXISTS validation_patterns (
   id varchar(64) PRIMARY KEY, name text NOT NULL, pattern text NOT NULL, example text,
   message text NOT NULL, message_i18n jsonb NOT NULL DEFAULT '{}',

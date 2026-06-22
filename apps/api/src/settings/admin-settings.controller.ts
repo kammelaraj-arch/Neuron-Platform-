@@ -258,4 +258,37 @@ export class AdminSettingsController {
     await this.settings.deleteField(this.fabric(fabricQ), fieldId);
     return { ok: true };
   }
+
+  // --- View templates (admin-built quick-card layouts) ---
+  @Get('templates')
+  async listTemplates(@CurrentUser() p: Principal, @Query('fabric') fabricQ?: string, @Query('entity') entity?: string) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    return { fabric, templates: await this.settings.listTemplates(fabric, entity) };
+  }
+
+  @Put('templates/:id')
+  async setTemplate(
+    @CurrentUser() p: Principal,
+    @Query('fabric') fabricQ: string | undefined,
+    @Param('id') id: string,
+    @Body() body: { entityId?: string; name?: string; layout?: unknown; isQuickCard?: boolean },
+  ) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    if (!body?.entityId) throw new BadRequestException('entityId is required');
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new BadRequestException('Template id must be alphanumeric');
+    await this.settings.setTemplate(fabric, {
+      id, entityId: body.entityId, name: (body.name ?? 'Template').trim(),
+      layout: body.layout ?? {}, isQuickCard: body.isQuickCard ?? false,
+    }, p.userId);
+    return { ok: true };
+  }
+
+  @Delete('templates/:id')
+  async deleteTemplate(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Param('id') id: string) {
+    await this.assertAdmin(p);
+    await this.settings.deleteTemplate(this.fabric(fabricQ), id);
+    return { ok: true };
+  }
 }
