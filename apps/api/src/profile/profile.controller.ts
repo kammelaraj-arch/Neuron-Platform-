@@ -8,7 +8,7 @@ import type { Principal } from '../auth/auth.service';
 import { KeyService } from '../crypto/key.service';
 import { EncryptionService } from '../crypto/encryption.service';
 import { revealIdentity } from '../auth/identity';
-import { revealPersonNames, sealedPersonNameColumns, nameString } from './person-names';
+import { revealPersonNames, sealedPersonNameColumns, nameString, graphNameToken } from './person-names';
 import { GraphRepo } from '../graph/graph-repo';
 import { nameDobKey } from '@anvaya/domain';
 import * as s from '../db/schema';
@@ -94,7 +94,7 @@ export class ProfileController {
       updatedBy: p.userId, updatedAt: now,
     }).where(eq(s.persons.id, id));
     const name = nameString(mergedNames);
-    if (name) await new GraphRepo(this.router.graph(p.region)).upsertPerson({ id, circleId: person.circleId, name });
+    if (name) await new GraphRepo(this.router.graph(p.region)).upsertPerson({ id, circleId: person.circleId, nameToken: graphNameToken(this.crypto, p.region, name) });
 
     // Soft (non-blocking) duplicate signal: warn if ANOTHER profile in the same circle shares
     // this name + date of birth (a likely duplicate of the same person). National-ID matches are

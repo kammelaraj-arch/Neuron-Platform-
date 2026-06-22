@@ -40,6 +40,9 @@ export default function SecurityDocPage() {
         </ul>
         <p style={p}>All of this is backward-compatible: any legacy plaintext still reads and is sealed automatically on the
           next save or login — no downtime, no bulk re-encryption.</p>
+        <p style={p}>The <b>knowledge graph</b> stores no plaintext PII either: a person is identified by id + a keyed
+          name <b>token</b> (a blind index), and documents store only their catalog type — never names, titles or field data.
+          So the relational system of record holds no readable PII at rest.</p>
       </Section>
 
       <Section title="Encryption in transit">
@@ -106,8 +109,6 @@ export default function SecurityDocPage() {
             on the same disk as the data — disk theft alone then yields nothing. This needs an infrastructure choice + credentials.</li>
           <li><b>Full-disk encryption + encrypted backups</b> on the host volume — defence in depth for the few things not
             already app-encrypted (database write-ahead logs, temp files, logs). This is a host/infrastructure action.</li>
-          <li><b>Knowledge graph</b> — person names mirrored into the graph for relationship display are the last
-            plaintext copy; encrypting/ tokenising them there is the remaining column-level item.</li>
         </ul>
       </Section>
     </main>

@@ -176,7 +176,7 @@ export class RecordsController {
     // Non-sensitive metadata only — the sealed field data never leaves Postgres.
     try {
       await new GraphRepo(this.router.graph(p.region)).upsertRecord({
-        id, circleId, personId: body.personId ?? null, entity: entityId, type: body.type, title: body.title.trim(),
+        id, circleId, personId: body.personId ?? null, entity: entityId, type: body.type,
       });
     } catch (err) {
       console.warn(`graph mirror skipped for ${id}:`, err instanceof Error ? err.message : err);

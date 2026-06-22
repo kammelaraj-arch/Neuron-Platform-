@@ -5,6 +5,7 @@
 
 import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
 import type { KeyService } from '../crypto/key.service';
+import type { EncryptionService } from '../crypto/encryption.service';
 
 export interface PersonNames {
   displayName: string | null;
@@ -48,7 +49,14 @@ export async function sealedPersonNameColumns(keys: KeyService, region: RegionCo
   return { displayName: null, legalFirstName: null, surname: null, maritalName: null, namesEnc };
 }
 
-/** A best-effort display string from a set of names (for the graph mirror / labels). */
+/** A best-effort display string from a set of names (for labels). */
 export function nameString(n: PersonNames): string {
   return (n.displayName ?? `${n.legalFirstName ?? ''} ${n.surname ?? ''}`.trim()) || '';
+}
+
+/** A region-keyed blind-index token of a name, for the knowledge graph (which stores NO plaintext
+ *  PII). Lets future identity/relationship queries match on identity without revealing the name. */
+export function graphNameToken(crypto: EncryptionService, region: RegionCode, name: string | null | undefined): string {
+  const n = (name ?? '').trim().toLowerCase();
+  return n ? crypto.blindIndex(region, `name:${n}`) : '';
 }

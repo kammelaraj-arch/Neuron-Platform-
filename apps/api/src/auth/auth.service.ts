@@ -7,7 +7,7 @@ import { RegionRouter } from '../db/region-router';
 import { GraphRepo } from '../graph/graph-repo';
 import { EncryptionService } from '../crypto/encryption.service';
 import { KeyService } from '../crypto/key.service';
-import { sealedPersonNameColumns } from '../profile/person-names';
+import { sealedPersonNameColumns, graphNameToken } from '../profile/person-names';
 import { regimesFor } from '../db/regime';
 import { isLocked as loginLocked, recordFailure, clearAttempts } from '../security/lockout';
 import { normalizeEmail, usernameKey, sealedIdentityColumns, revealIdentity } from './identity';
@@ -74,7 +74,7 @@ export class AuthService {
     // Mirror to the knowledge graph — best-effort. Postgres is the source of truth, so a
     // Neo4j hiccup (e.g. still starting up) must never fail a registration.
     try {
-      await new GraphRepo(this.router.graph(region)).upsertPerson({ id: acct.ownerPersonId, circleId: acct.circle.circleId, name: input.displayName });
+      await new GraphRepo(this.router.graph(region)).upsertPerson({ id: acct.ownerPersonId, circleId: acct.circle.circleId, nameToken: graphNameToken(this.crypto, region, input.displayName) });
     } catch (err) {
       // eslint-disable-next-line no-console
       console.warn(`graph mirror skipped for ${acct.ownerPersonId}:`, err instanceof Error ? err.message : err);
@@ -167,7 +167,7 @@ export class AuthService {
     await common.insert(s.userAccounts).values({ userId: p.userId, circleId, organisationId: orgId, personId, region, label, isDefault: false, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now });
     // Mirror the new account's owner into the country's knowledge graph (best-effort).
     try {
-      await new GraphRepo(this.router.graph(region)).upsertPerson({ id: personId, circleId, name: ident.displayName ?? ident.email });
+      await new GraphRepo(this.router.graph(region)).upsertPerson({ id: personId, circleId, nameToken: graphNameToken(this.crypto, region, ident.displayName ?? ident.email) });
     } catch (err) {
       console.warn(`graph mirror skipped for ${personId}:`, err instanceof Error ? err.message : err);
     }
