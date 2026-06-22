@@ -10,6 +10,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { ThemeProvider } from '@anvaya/ui-web';
 import { FAMILY_MENU, FAMILY_SECTIONS, type FamilySection } from '@/lib/family-menu';
+import { INFO_LIBRARY } from '@/lib/info-library';
+import type { RegionCode } from '@anvaya/contracts';
 import { Breadcrumbs } from '@/components/family/Breadcrumbs';
 import { AccountSwitcher } from '@/components/family/AccountSwitcher';
 import { useOnboarding } from '@/context/onboarding';
@@ -25,7 +27,40 @@ function Ico({ d }: { d: string }) {
   );
 }
 
-function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+// The Information-Library categories → types, nested under the "Information library" nav item
+// (the middle column is gone; this IS the library menu). Selecting a type routes to the library
+// with ?cat=&type=, which the page renders full-width.
+function LibraryTree({ region, onNavigate }: { region: RegionCode; onNavigate?: () => void }) {
+  const [open, setOpen] = useState<Record<string, boolean>>({ identity: true });
+  const inRegion = (t: { regions?: RegionCode[] }) => !t.regions || t.regions.includes(region);
+  return (
+    <div className="fam-libtree">
+      {INFO_LIBRARY.map((cat) => {
+        const types = cat.types.filter(inRegion);
+        if (!types.length) return null;
+        const isOpen = !!open[cat.id];
+        return (
+          <div key={cat.id} className="fam-libcat-wrap">
+            <button type="button" className="fam-libcat" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [cat.id]: !o[cat.id] }))}>
+              <span className="fam-libcat-ico" style={{ background: cat.accent }}><Ico d={cat.icon} /></span>
+              <span className="fam-libcat-label">{cat.label}</span>
+              <svg className={`fam-libcat-chev${isOpen ? ' is-open' : ''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
+            </button>
+            {isOpen && (
+              <div className="fam-libtypes">
+                {types.map((t) => (
+                  <Link key={t.id} href={`/app/library?cat=${cat.id}&type=${t.id}`} onClick={onNavigate} className="fam-libtype">{t.label}</Link>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function NavLinks({ pathname, region, onNavigate }: { pathname: string; region: RegionCode; onNavigate?: () => void }) {
   return (
     <>
       {SECTION_ORDER.map((section) => {
@@ -42,9 +77,13 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
                 );
               }
               return (
-                <Link key={m.id} href={m.href} onClick={onNavigate} className={`fam-nav-item${active ? ' is-active' : ''}`}>
-                  <Ico d={m.icon} />{m.label}
-                </Link>
+                <div key={m.id}>
+                  <Link href={m.href} onClick={onNavigate} className={`fam-nav-item${active ? ' is-active' : ''}`}>
+                    <Ico d={m.icon} />{m.label}
+                  </Link>
+                  {/* The library categories live UNDER the Information-library item. */}
+                  {m.id === 'library' && <LibraryTree region={region} onNavigate={onNavigate} />}
+                </div>
               );
             })}
           </div>
@@ -57,7 +96,7 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
 export function FamilyAppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { account, fullName, signOut } = useOnboarding();
+  const { account, fullName, signOut, region } = useOnboarding();
   const [open, setOpen] = useState(false);
 
   const handleSignOut = async () => {
@@ -77,7 +116,7 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
             <span className="fam-brand-mark">A</span>
             <span><strong>Anvaya</strong><span className="fam-brand-sub">your family, organised</span></span>
           </Link>
-          <NavLinks pathname={pathname} onNavigate={() => setOpen(false)} />
+          <NavLinks pathname={pathname} region={region} onNavigate={() => setOpen(false)} />
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--fam-ink)' }}>
             <div style={{ padding: '0 4px' }}>
               <AccountSwitcher activeCircleId={account?.circle.circleId} />

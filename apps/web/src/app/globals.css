@@ -242,6 +242,20 @@ button {
 .fam-nav-item.is-active::before { content: ''; position: absolute; left: -14px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: linear-gradient(180deg,#4F46E5,#0A84FF); }
 .fam-nav-item.is-soon { opacity: 0.5; cursor: default; }
 .fam-soon-tag { margin-left: auto; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--fam-ink-3); background: var(--fam-line); border-radius: 6px; padding: 2px 6px; }
+
+/* Information-library tree, nested under the library nav item */
+.fam-libtree { margin: 2px 0 4px 8px; padding-left: 8px; border-left: 1px solid var(--fam-line); display: flex; flex-direction: column; gap: 1px; }
+.fam-libcat { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: none; background: none; cursor: pointer; border-radius: 9px; color: var(--fam-ink); font-size: 12.5px; font-weight: 600; text-align: left; }
+.fam-libcat:hover { background: rgba(79,70,229,0.06); }
+.fam-libcat-ico { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: #fff; flex-shrink: 0; }
+.fam-libcat-ico svg { width: 14px; height: 14px; }
+.fam-libcat-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-libcat-chev { color: var(--fam-ink-3); transition: transform .16s ease; flex-shrink: 0; }
+.fam-libcat-chev.is-open { transform: rotate(90deg); }
+.fam-libtypes { display: flex; flex-direction: column; gap: 1px; margin: 1px 0 3px 30px; }
+.fam-libtype { display: block; padding: 5px 9px; border-radius: 8px; color: var(--fam-ink-2, #475467); font-size: 12px; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-libtype:hover { background: rgba(79,70,229,0.06); color: var(--fam-ink); }
+.fam-libtype.is-active { background: linear-gradient(135deg, rgba(79,70,229,0.12), rgba(10,132,255,0.10)); color: #3730A3; font-weight: 650; }
 .fam-content { flex: 1; min-width: 0; padding: 30px 40px 72px; max-width: 1640px; margin: 0 auto; width: 100%; }
 .fam-lead { max-width: 760px; }
 
