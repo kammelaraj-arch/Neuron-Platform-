@@ -32,6 +32,8 @@ export default function SecurityDocPage() {
           <li><b>Document scans &amp; photos</b> — the uploaded files themselves are sealed, not just the metadata.</li>
           <li><b>Profile data</b> — date of birth, gender, contacts, addresses, photo, also-known-as names and languages are
             sealed under the <b>person&apos;s own key</b> (the person owns their profile).</li>
+          <li><b>Person names</b> — display name, legal first name, surname and marital name are sealed under the person&apos;s
+            own key; the plaintext columns are scrubbed.</li>
           <li><b>Identity (email + display name)</b> on the global users table — sealed, with the plaintext scrubbed. Login
             still works because the lookup uses a <b>blind index</b> (a keyed HMAC of the email) that allows an equality match
             without storing the email in the clear.</li>
@@ -104,8 +106,8 @@ export default function SecurityDocPage() {
             on the same disk as the data — disk theft alone then yields nothing. This needs an infrastructure choice + credentials.</li>
           <li><b>Full-disk encryption + encrypted backups</b> on the host volume — defence in depth for the few things not
             already app-encrypted (database write-ahead logs, temp files, logs). This is a host/infrastructure action.</li>
-          <li><b>Remaining columns</b> — per-person name columns and a few cell-level fields are next in line for the same
-            seal-and-blind-index treatment already applied to email + display name.</li>
+          <li><b>Knowledge graph</b> — person names mirrored into the graph for relationship display are the last
+            plaintext copy; encrypting/ tokenising them there is the remaining column-level item.</li>
         </ul>
       </Section>
     </main>
