@@ -17,6 +17,8 @@ export function ConnectAccounts() {
   const [accounts, setAccounts] = useState<ConnectedAccount[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
+  const [imapOpen, setImapOpen] = useState(false);
+  const [imap, setImap] = useState({ email: '', password: '' });
 
   const load = useCallback(() => {
     if (!apiEnabled()) { setProviders([]); return; }
@@ -46,6 +48,16 @@ export function ConnectAccounts() {
     catch (e) { setMsg(e instanceof ApiError ? e.message : 'Import failed.'); }
     finally { setBusy(null); }
   };
+  const addImap = async () => {
+    if (!imap.email.trim() || !imap.password) { setMsg('Enter the email and app password.'); return; }
+    setBusy('imap'); setMsg('');
+    try {
+      const r = await api.connect.addImap({ email: imap.email.trim(), password: imap.password });
+      setMsg(`Connected ${r.account} ✓`); setImap({ email: '', password: '' }); setImapOpen(false); load();
+    } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not connect — check the email and app password.'); }
+    finally { setBusy(null); }
+  };
+  const imapAccts = accounts.filter((a) => a.provider === 'imap');
 
   if (!apiEnabled()) return <div className="dash-empty">Sign in to connect your accounts.</div>;
   if (providers === null) return <div className="dash-empty">Loading…</div>;
@@ -93,6 +105,40 @@ export function ConnectAccounts() {
         );
       })}
       {providers.length === 0 && <div className="dash-empty">No providers available.</div>}
+
+      {/* IMAP + app password — the "username & password" route (needs an app password). */}
+      <div className="anv-card" style={{ padding: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{ width: 38, height: 38, borderRadius: 10, background: '#F2F0FF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <Icon name="mail" size={19} color="#6D28D9" />
+          </span>
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <div style={{ fontWeight: 700, color: '#101828' }}>Email via app password (IMAP)</div>
+            <div style={{ fontSize: 12.5, color: '#667085' }}>
+              {imapAccts.length ? `${imapAccts.length} account${imapAccts.length === 1 ? '' : 's'} connected.` : 'Add an inbox with an app password — needs 2-step verification on the account. Read-only.'}
+            </div>
+          </div>
+          <button type="button" className="anv-btn" onClick={() => setImapOpen((o) => !o)}>{imapOpen ? 'Cancel' : 'Add email'}</button>
+        </div>
+        {imapOpen && (
+          <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <input data-util className="anv-input" placeholder="you@gmail.com" value={imap.email} onChange={(e) => setImap((s) => ({ ...s, email: e.target.value }))} style={{ minWidth: 220 }} />
+            <input data-util className="anv-input" type="password" placeholder="app password" value={imap.password} onChange={(e) => setImap((s) => ({ ...s, password: e.target.value }))} style={{ minWidth: 180 }} />
+            <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} disabled={busy !== null} onClick={addImap}>{busy === 'imap' ? 'Connecting…' : 'Add'}</button>
+          </div>
+        )}
+        {imapAccts.length > 0 && (
+          <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {imapAccts.map((a) => (
+              <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#344054', padding: '6px 0', borderTop: '1px solid var(--fam-line,#EEF0F4)' }}>
+                <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#1B7A3D' }} />
+                {a.account ?? 'Connected mailbox'}
+                <Link href="/app/inbox" className="anv-btn" style={{ marginLeft: 'auto', textDecoration: 'none' }}><Icon name="mail" size={14} /> Inbox</Link>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

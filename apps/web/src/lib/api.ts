@@ -163,7 +163,7 @@ export interface PersonPatch {
 }
 
 export interface ConnectProvider { id: 'google' | 'microsoft'; label: string; configured: boolean; connected: boolean }
-export interface ConnectedAccount { id: string; provider: 'google' | 'microsoft'; account: string | null; kind: string }
+export interface ConnectedAccount { id: string; provider: 'google' | 'microsoft' | 'imap'; account: string | null; kind: string }
 export interface ImportedContact { name?: string; emails: string[]; phones: string[] }
 export interface ImportContactsResult { provider: string; count: number; contacts: ImportedContact[] }
 export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean }
@@ -221,6 +221,9 @@ export const api = {
     accounts: () => call<ConnectedAccount[]>('/connect/accounts'),
     importContacts: (provider: string) => call<ImportContactsResult>(`/connect/${provider}/import-contacts`, { method: 'POST' }),
     mail: (provider: string) => call<MailResult>(`/connect/${provider}/mail`, { method: 'POST' }),
+    mailAll: () => call<{ count: number; messages: MailMessage[] }>('/connect/mail/all', { method: 'POST' }),
+    addImap: (body: { email: string; password: string; host?: string; port?: number }) =>
+      call<{ ok: true; account: string }>('/connect/imap', { method: 'POST', body: JSON.stringify(body) }),
   },
   // Platform Admin → Configuration management: per-fabric data sources + typed connection
   // config (DB/API/address/OAuth/storage). Platform admin only.

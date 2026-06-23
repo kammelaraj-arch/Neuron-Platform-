@@ -9,6 +9,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, apiEnabled, type MailMessage } from '@/lib/api';
 
+type Msg = MailMessage & { account?: string };
+
 function Ico({ d, size = 17 }: { d: string; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 }
@@ -19,8 +21,8 @@ const initial = (s: string) => (s.replace(/[<>"]/g, '').trim()[0] || '?').toUppe
 const when = (iso: string) => { const t = Date.parse(iso); if (Number.isNaN(t)) return ''; const d = new Date(t); const days = Math.floor((Date.now() - t) / 86400000); return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? `${days}d ago` : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
 
 export function MailStream() {
-  const [msgs, setMsgs] = useState<MailMessage[] | null>(null);
-  const [providers, setProviders] = useState<{ id: string; configured: boolean; connected: boolean }[]>([]);
+  const [msgs, setMsgs] = useState<Msg[] | null>(null);
+  const [anyConnected, setAnyConnected] = useState(false);
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -28,20 +30,14 @@ export function MailStream() {
     if (!apiEnabled()) { setLoading(false); return; }
     (async () => {
       try {
-        const provs = await api.connect.providers();
-        setProviders(provs.map((p) => ({ id: p.id, configured: p.configured, connected: p.connected })));
-        const connected = provs.filter((p) => p.connected);
-        if (!connected.length) { setMsgs([]); return; }
-        const results = await Promise.all(connected.map((p) => api.connect.mail(p.id).catch(() => ({ messages: [] as MailMessage[] }))));
-        const all = results.flatMap((r) => r.messages);
-        all.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
-        setMsgs(all);
+        // One aggregate call covers every connected account — OAuth (Gmail/Outlook) and IMAP.
+        const [accts, mail] = await Promise.all([api.connect.accounts(), api.connect.mailAll()]);
+        setAnyConnected(accts.length > 0);
+        setMsgs(mail.messages as Msg[]);
       } catch { setErr('Could not load your mail just now.'); setMsgs([]); }
       finally { setLoading(false); }
     })();
   }, []);
-
-  const anyConnected = providers.some((p) => p.connected);
 
   if (loading) return <div className="dash-empty">Loading your messages…</div>;
   if (!anyConnected) {

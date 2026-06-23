@@ -4,7 +4,7 @@
 // browser). Gated on operator-supplied OAuth app credentials: unconfigured providers report
 // configured:false and the UI shows a connect-your-keys state — no fake imports.
 
-import { BadRequestException, Controller, Get, Inject, Param, Post, Query, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Inject, Param, Post, Query, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
@@ -22,6 +22,7 @@ import {
   exchangeCode, refreshAccess, fetchContacts, fetchMail, fetchAccount,
   type ProviderId, type TokenSet, type Creds, type ImportedContact, type MailMessage,
 } from './oauth.providers';
+import { testImap, fetchMailImap, defaultImapHost, type ImapCreds } from './imap.providers';
 
 const COOKIE = 'anv_session';
 
@@ -49,7 +50,7 @@ export class ConnectController {
   private async appBase(id: ProviderId, region: RegionCode): Promise<string> {
     return ((await this.settings.resolveByKind(region, this.kindFor(id), 'app_base')) ?? 'https://anvaya.one').replace(/\/$/, '');
   }
-  private aad(provider: ProviderId, circleId: string): string {
+  private aad(provider: ProviderId | 'imap', circleId: string): string {
     return `connect:${provider}:${circleId}`;
   }
   private circleOf(p: Principal): string {
@@ -132,6 +133,64 @@ export class ConnectController {
     if (!circleId) return [] as Array<{ id: string; provider: string; account: string | null; kind: string }>;
     const rows = await this.router.db(p.region).select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')));
     return rows.map((r) => ({ id: r.id, provider: r.providerId, account: r.account ?? null, kind: r.kind }));
+  }
+
+  // Add an email account via IMAP + an app password (the "username & password" route — e.g. a
+  // Gmail App Password, which needs 2-Step Verification on). Verifies the login, then stores the
+  // credentials SEALED. Read-only mail; one row per account so several can be added.
+  @Post('imap')
+  @UseGuards(AuthGuard)
+  async addImap(@CurrentUser() p: Principal, @Body() body: { email?: string; password?: string; host?: string; port?: number }) {
+    const email = (body.email ?? '').trim().toLowerCase();
+    const password = body.password ?? '';
+    if (!email || !password) throw new BadRequestException('Email and app password are required');
+    const def = defaultImapHost(email);
+    const creds: ImapCreds = { host: (body.host ?? '').trim() || def.host, port: body.port || def.port, user: email, password };
+    const test = await testImap(creds);
+    if (!test.ok) throw new BadRequestException(`Could not sign in to ${email}: ${test.error ?? 'check the email and app password'}`);
+    const circleId = this.circleOf(p);
+    const region = p.region;
+    const db = this.router.db(region);
+    const sealed = this.crypto.sealJson(creds, region, this.aad('imap', circleId));
+    const handle = `secret://${region}/${circleId}/imap/${email}`;
+    const now = Date.now();
+    const existing = (await db.select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.providerId, 'imap'), eq(s.connections.account, email))))[0];
+    if (existing) {
+      await db.update(s.connections).set({ config: { imap: sealed }, credentialsRef: handle, status: 'active', updatedBy: p.userId, updatedAt: now }).where(eq(s.connections.id, existing.id));
+    } else {
+      await db.insert(s.connections).values({
+        id: `conn_${Math.random().toString(36).slice(2, 12)}`,
+        circleId, region, providerId: 'imap', account: email, kind: 'imap_email', authKind: 'basic',
+        credentialsRef: handle, config: { imap: sealed }, syncMode: 'on_demand', status: 'active',
+        createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
+      });
+    }
+    return { ok: true, account: email };
+  }
+
+  // Aggregate recent mail across ALL connected accounts (OAuth providers + IMAP), newest first.
+  @Post('mail/all')
+  @UseGuards(AuthGuard)
+  async mailAll(@CurrentUser() p: Principal) {
+    const circleId = this.circleOf(p);
+    const rows = await this.router.db(p.region).select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')));
+    const all: Array<MailMessage & { account?: string }> = [];
+    for (const row of rows) {
+      const tag = row.account ? { account: row.account } : {};
+      if (row.providerId === 'imap') {
+        const stored = (row.config as { imap?: EnvelopeEnvelope } | null)?.imap;
+        if (!stored) continue;
+        try {
+          const creds = this.crypto.openJson<ImapCreds>(stored, this.aad('imap', circleId));
+          for (const m of await fetchMailImap(creds)) all.push({ ...m, ...tag });
+        } catch { /* skip a broken account */ }
+      } else if (isProviderId(row.providerId)) {
+        const token = await this.tokenForRow(row.providerId, p, row);
+        if (token) for (const m of await fetchMail(row.providerId, token)) all.push({ ...m, ...tag });
+      }
+    }
+    all.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+    return { count: all.length, messages: all };
   }
 
   // Import contacts from ALL connected accounts of a provider, merged. Refreshes tokens as needed.
