@@ -61,27 +61,43 @@ export async function extractFields(input: ExtractInput): Promise<Record<string,
         ] }],
       }),
     });
-    if (!res.ok) throw new Error(`Vision provider error (${res.status})`);
+    if (!res.ok) throw new Error(await providerError('Anthropic', res));
     const json = await res.json() as { content?: Array<{ text?: string }> };
     return parseJsonObject(json.content?.map((c) => c.text ?? '').join('') ?? '', input.fields);
   }
 
-  // OpenAI-compatible chat completions (default).
+  // OpenAI-compatible chat completions (default). response_format forces valid JSON so the field
+  // parse can't fail on prose; temperature 0 keeps extraction deterministic.
   const url = input.endpoint || 'https://api.openai.com/v1/chat/completions';
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${input.apiKey}` },
     body: JSON.stringify({
       model: input.model || 'gpt-4o-mini', temperature: 0, max_tokens: 1024,
+      response_format: { type: 'json_object' },
       messages: [{ role: 'user', content: [
         { type: 'text', text: prompt },
         { type: 'image_url', image_url: { url: dataUrl } },
       ] }],
     }),
   });
-  if (!res.ok) throw new Error(`Vision provider error (${res.status})`);
+  if (!res.ok) throw new Error(await providerError('OpenAI', res));
   const json = await res.json() as { choices?: Array<{ message?: { content?: string } }> };
   return parseJsonObject(json.choices?.[0]?.message?.content ?? '', input.fields);
+}
+
+/** Human-readable error from a failed provider response (status + API message), so the user sees
+ *  WHY it failed (bad key, unknown model, rate limit) rather than a bare status code. */
+async function providerError(name: string, res: Response): Promise<string> {
+  let detail = '';
+  try {
+    const body = await res.json() as { error?: { message?: string } };
+    detail = body?.error?.message ? `: ${body.error.message}` : '';
+  } catch { /* non-JSON body */ }
+  if (res.status === 401) return `${name} rejected the API key (401) — check the key in Configuration management.`;
+  if (res.status === 404) return `${name} model not found (404)${detail} — check the model name.`;
+  if (res.status === 429) return `${name} rate limit / quota exceeded (429)${detail}.`;
+  return `${name} error (${res.status})${detail}`;
 }
 
 // --- Free, in-process Tesseract OCR -------------------------------------------------------------
