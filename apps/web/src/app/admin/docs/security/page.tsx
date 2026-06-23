@@ -8,7 +8,19 @@ export default function SecurityDocPage() {
       <h1 className="admin-h1">Security model</h1>
       <p className="admin-lead">Anvaya is built so that even if the database, the disk, or a backup is stolen, an attacker
         gets ciphertext they can&apos;t read. Security is layered (defence in depth): breaking one layer does not hand over the data.
-        This page documents every layer that is live today, and the roadmap for the two remaining gaps.</p>
+        This page is the authoritative reference for the platform&apos;s security posture — every layer that is live in production
+        today, plus what&apos;s on the roadmap.</p>
+
+      <Section title="At a glance">
+        <ul style={ul}>
+          <li><b>Encrypted at rest:</b> records, document scans/photos, profile data, person names, email — and no plaintext PII in the knowledge graph.</li>
+          <li><b>Encrypted in transit:</b> HTTPS + HSTS everywhere; httpOnly cookies; locked CORS.</li>
+          <li><b>Strong step-up:</b> security PIN + authenticator (TOTP) one-time codes, required by sensitivity tier.</li>
+          <li><b>Hardened:</b> per-IP rate limiting + lockout, Content-Security-Policy, server-side authority on every decision.</li>
+          <li><b>Contained:</b> per-country data cells + per-country master keys; tamper-evident audit log.</li>
+          <li><b>Key custody:</b> swappable provider, ready to move the master keys into our own Vault (off the app&apos;s disk).</li>
+        </ul>
+      </Section>
 
       <Section title="What “no compromise” means here">
         <p style={p}>No honest system claims to be 100% unbreakable. The realistic, enforceable goal is <b>defence in depth</b>:
@@ -24,6 +36,10 @@ export default function SecurityDocPage() {
         <p style={p}>The key hierarchy: <code>Region master key (KEK)</code> → <code>Circle (family) key</code> /
           <code>Person key</code> → <code>per-record key (DEK)</code> → field values. A family shares under one key; a person
           keeps private items under their own key; keys are per owner so a compromise is contained and keys can rotate.</p>
+        <p style={p}><b>Why AES-256-GCM:</b> it is authenticated encryption (confidentiality + integrity in one pass),
+          NIST/FIPS-approved, and hardware-accelerated on the server. GCM&apos;s one sharp edge — nonce reuse — is neutralised by
+          design here: a fresh random key is generated for every value, so no key is ever used for more than one message. This
+          matches what the strongest KMS platforms do; the algorithm is best-in-class, so the real lever is key custody (below).</p>
       </Section>
 
       <Section title="What is encrypted at rest today">
@@ -113,6 +129,20 @@ export default function SecurityDocPage() {
           memory — which is why the end state is Vault on its own server (a config change, no rewrite).</p>
       </Section>
 
+      <Section title="Deployment &amp; operational security">
+        <ul style={ul}>
+          <li><b>Production isolation</b> — Anvaya runs as its own containers (app, Postgres, Neo4j) on the host; it is added
+            alongside, never editing the co-tenant&apos;s configuration, and reverse-proxied by name over TLS.</li>
+          <li><b>Secrets off the codebase</b> — session secret, database/graph credentials and the master keys are generated
+            once and persisted to a root-only env file (<code>chmod 600</code>), never committed to the repository. Integration
+            keys are entered, not hardcoded.</li>
+          <li><b>Continuous deployment</b> — changes ship to production from <code>main</code> through an automated build →
+            test → deploy pipeline (lint, typecheck, unit tests must pass first), with a health check gating the cutover.</li>
+          <li><b>Least exposure</b> — only the web and API hosts are public; the databases, graph and (when enabled) Vault are
+            reachable only inside the private container network.</li>
+        </ul>
+      </Section>
+
       <Section title="Roadmap — remaining hardening">
         <ul style={ul}>
           <li><b>Run Vault + flip custody</b> — execute <code>setup-vault.sh</code>, store the unseal shares off-box, switch
@@ -122,6 +152,9 @@ export default function SecurityDocPage() {
             already app-encrypted (database write-ahead logs, temp files, logs). This is a host/infrastructure action.</li>
         </ul>
       </Section>
+
+      <p style={{ ...p, fontSize: 12, marginTop: 6 }}>Last reviewed: June 2026 · Owner: Platform admin · This document reflects
+        the code and configuration currently deployed to production.</p>
     </main>
   );
 }

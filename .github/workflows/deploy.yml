@@ -5,6 +5,12 @@ name: Provision & Deploy (anvaya.one)
 # builds — eliminating out-of-memory build failures. Runners can reach the server
 # over SSH; the Claude sandbox cannot.
 #
+# PRODUCTION deploy — GATED. This no longer runs automatically on push: production ships ONLY
+# when manually triggered (Actions → "Provision & Deploy" → Run workflow), behind the `production`
+# GitHub Environment so an approval can be required (Settings → Environments → production →
+# required reviewers). Every push still runs CI (.github/workflows/ci.yml: lint/typecheck/test/
+# build); promotion to the live site is a deliberate, separate click.
+#
 # Required repo Secrets (Settings → Secrets and variables → Actions):
 #   DEPLOY_USER       — SSH user (e.g. root)
 #   ONE of:
@@ -16,8 +22,11 @@ name: Provision & Deploy (anvaya.one)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+    inputs:
+      reason:
+        description: 'Why are you promoting to production? (shown in the run)'
+        required: false
+        default: 'manual promote'
 
 concurrency:
   group: deploy-anvaya
@@ -26,6 +35,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: production
     permissions:
       contents: read
     steps:
