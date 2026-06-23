@@ -95,7 +95,7 @@ export class ConnectController {
     @Query('code') code?: string,
     @Query('state') state?: string,
   ) {
-    const fallback = (status: string) => res.redirect(`https://anvaya.one/app/profile?connect=${status}`);
+    const fallback = (status: string) => res.redirect(`https://anvaya.one/app/connections?connect=${status}`);
     if (!isProviderId(provider)) return fallback('error');
     const userId = verifySession(req.cookies?.[COOKIE], this.cfg.sessionSecret);
     if (!userId) throw new UnauthorizedException();
@@ -110,7 +110,7 @@ export class ConnectController {
     const circleId = acct.circleId;
 
     const appBase = await this.appBase(provider, region);
-    const go = (status: string) => res.redirect(`${appBase}/app/profile?connect=${status}`);
+    const go = (status: string) => res.redirect(`${appBase}/app/connections?connect=${status}`);
 
     const creds = await this.credsFor(provider, region);
     if (!creds) return go('error');
