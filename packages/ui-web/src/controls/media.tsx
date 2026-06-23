@@ -341,6 +341,7 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<AddressValue[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [hover, setHover] = useState(-1);
   const [addr, setAddr] = useState<AddressValue>(seeded ?? EMPTY_ADDR);
   // Controlled fields persist the FULL structured address (JSON) so a saved profile keeps
   // the readable lines, not just an opaque key.
@@ -425,13 +426,19 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
   // --- SEARCH: type-ahead; each result carries its id; manual escape. ---
   if (mode === 'search') {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {keyInput}
+        {/* Search field with an inline leading icon + a primary action when there's a query. */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <input className="anv-input" aria-label="Search address" placeholder={contract.jurisdiction.code === 'UK' ? 'Postcode or street…' : 'Search address…'} value={query} disabled={disabled || !lookupConfigured}
-            onChange={(e) => { setQuery(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void runSearch(); } }} style={{ flex: 1 }} />
-          <button type="button" className="anv-btn" onClick={() => void runSearch()} disabled={disabled || searching || !lookupConfigured}>
-            <Icon name="search" size={15} color={colors.neutral700} /> {searching ? 'Searching…' : 'Search'}
+          <div style={{ position: 'relative', flex: 1 }}>
+            <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', display: 'flex' }}>
+              <Icon name="search" size={16} color={colors.neutral500} />
+            </span>
+            <input className="anv-input" aria-label="Search address" placeholder={contract.jurisdiction.code === 'UK' ? 'Postcode or street…' : 'Search address…'} value={query} disabled={disabled || !lookupConfigured}
+              onChange={(e) => { setQuery(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void runSearch(); } }} style={{ width: '100%', paddingLeft: 36 }} />
+          </div>
+          <button type="button" className={query.trim() ? 'anv-btn anv-btn-primary' : 'anv-btn'} style={query.trim() ? { border: 'none' } : undefined} onClick={() => void runSearch()} disabled={disabled || searching || !lookupConfigured}>
+            {searching ? 'Searching…' : 'Search'}
           </button>
         </div>
         {!lookupConfigured ? (
@@ -441,26 +448,40 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
         ) : null}
         {results !== null ? (
           results.length === 0 ? (
-            <div style={{ padding: '10px 12px', background: '#F1F2F5', borderRadius: 10, fontSize: 13, color: colors.neutral600 }}>
+            <div style={{ padding: '12px 14px', background: '#F8F9FB', border: `1px solid ${colors.neutral100}`, borderRadius: 12, fontSize: 13, color: colors.neutral600 }}>
               {searching ? 'Searching…' : 'No matches found.'} {allowManual ? 'You can enter the address manually.' : 'Refine your search.'}
             </div>
           ) : (
-          <div className="anv-card" style={{ overflow: 'hidden', boxShadow: 'none' }}>
-            {results.map((r) => (
-              <button key={r.id} type="button" onClick={() => select(r)}
-                style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', padding: '10px 12px', borderBottom: `1px solid ${colors.neutral100}`, background: '#fff', cursor: 'pointer', fontSize: 14 }}>
-                <Icon name="place" size={15} color={colors.neutral500} />
-                {[r.line1, r.line2, r.city, r.postcode].filter(Boolean).join(', ') || r.postcode}
-              </button>
-            ))}
+          <div style={{ border: `1px solid ${colors.neutral100}`, borderRadius: 14, overflow: 'hidden', background: '#fff', boxShadow: '0 1px 2px rgba(16,24,40,.04)' }}>
+            <div style={{ padding: '8px 14px', fontSize: 11.5, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: colors.neutral500, background: '#FAFBFC', borderBottom: `1px solid ${colors.neutral100}` }}>
+              {results.length} address{results.length === 1 ? '' : 'es'} found
+            </div>
+            <div style={{ maxHeight: 320, overflowY: 'auto' }}>
+              {results.map((r, i) => {
+                const primary = [r.line1, r.line2].filter(Boolean).join(', ') || r.city || r.postcode;
+                const secondary = [r.city, r.district, r.state, r.postcode].filter(Boolean).join(', ');
+                return (
+                  <button key={r.id} type="button" onClick={() => select(r)} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(-1)} onFocus={() => setHover(i)} onBlur={() => setHover(-1)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '11px 14px', border: 'none', borderBottom: i < results.length - 1 ? `1px solid ${colors.neutral100}` : 'none', background: hover === i ? '#F0F6FF' : '#fff', cursor: 'pointer', transition: 'background .12s' }}>
+                    <span style={{ flexShrink: 0, width: 30, height: 30, borderRadius: '50%', background: hover === i ? '#E0EDFF' : '#F1F4F9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="place" size={15} color={colors.blue600} />
+                    </span>
+                    <span style={{ minWidth: 0, lineHeight: 1.35 }}>
+                      <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: colors.neutral900, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{primary}</span>
+                      {secondary ? <span style={{ display: 'block', fontSize: 12, color: colors.neutral500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{secondary}</span> : null}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
             {allowManual ? (
               <button type="button" onClick={() => { setAddr(EMPTY_ADDR); setMode('manual'); }}
-                style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', background: '#F1F2F5', cursor: 'pointer', fontSize: 13, color: colors.neutral700 }}>
-                Address not found (click here to enter manually)
+                style={{ display: 'block', width: '100%', textAlign: 'left', padding: '11px 14px', border: 'none', borderTop: `1px solid ${colors.neutral100}`, background: '#FAFBFC', cursor: 'pointer', fontSize: 12.5, color: colors.blue600, fontWeight: 600 }}>
+                Can&apos;t find it? Enter the address manually →
               </button>
             ) : (
-              <div style={{ padding: '10px 12px', background: '#F1F2F5', fontSize: 13, color: colors.neutral500 }}>
-                Can't find it? Refine your search — manual entry isn't available here.
+              <div style={{ padding: '11px 14px', borderTop: `1px solid ${colors.neutral100}`, background: '#FAFBFC', fontSize: 12, color: colors.neutral500 }}>
+                Can&apos;t find it? Refine your search — manual entry isn&apos;t available here.
               </div>
             )}
           </div>
