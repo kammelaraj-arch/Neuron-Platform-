@@ -25,8 +25,10 @@ export interface ExpiryItem {
   fieldKey: string;
 }
 
-// Field keys (across record types) that carry an expiry/renewal date.
-const EXPIRY_KEYS = ['dateOfExpiry', 'expiryDate', 'expirationDate', 'expiry', 'validTo', 'renewal', 'dueDate'];
+// Field keys (across record types) that carry an expiry / end / renewal / reminder date.
+// `reminderDate` is the UNIVERSAL field captured on any record so even types without a built-in
+// expiry can drive an alert.
+export const EXPIRY_KEYS = ['dateOfExpiry', 'expiryDate', 'expirationDate', 'expiry', 'validTo', 'validUntil', 'endDate', 'renewal', 'dueDate', 'reminderDate'];
 
 const MS_DAY = 86_400_000;
 

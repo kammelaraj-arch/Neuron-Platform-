@@ -37,6 +37,10 @@ const slotsFor = (t: string) => PHOTO_SLOTS[t] ?? ['Photo'];
 const TITLE_FIELD: RecordField = { key: 'title', label: 'Title', category: 'primary' };
 const NOTES_FIELD: RecordField = { key: 'notes', label: 'Notes', type: 'textarea', category: 'additional' };
 const COUNTRY_FIELD: RecordField = { key: 'country', label: 'Country this document belongs to', type: 'select', options: COUNTRIES.map((c) => c.label), category: 'primary' };
+// Field keys that already carry an expiry/end/renewal date (these drive reminders on their own).
+const EXPIRY_FIELD_KEYS = ['dateOfExpiry', 'expiryDate', 'expirationDate', 'expiry', 'validTo', 'validUntil', 'endDate', 'renewal', 'dueDate', 'reminderDate'];
+// Universal reminder date for record types WITHOUT a built-in expiry field, so any record can alert.
+const REMINDER_FIELD: RecordField = { key: 'reminderDate', label: 'Expiry / end date — for reminders', type: 'date', info: 'Optional. We’ll alert you on the dashboard before this date so it never lapses.' };
 const MRZ_FIELD: RecordField = { key: 'mrzPaste', label: 'MRZ — paste the two lines', type: 'textarea', info: 'The two machine-readable lines from the bottom of the passport.' };
 const ADDR_SEARCH_FIELD: RecordField = { key: 'addrSearch', label: 'Search address', type: 'text', info: 'Postcode/PIN or street; pick a match to auto-fill.' };
 
@@ -48,6 +52,9 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
   const { region } = useOnboarding();
   const [country, setCountry] = useState<RegionCode>(region);
   const fields = recordFields(type, country);
+  // Does this document already capture an expiry/end date? If so it drives reminders directly;
+  // otherwise we offer a universal reminder date so any record can still alert.
+  const hasExpiryField = fields.some((f) => EXPIRY_FIELD_KEYS.includes(f.key));
   const [title, setTitle] = useState(initialTitle || label);
   // Seed from the version being renewed so the new edition isn't blank (edit what changed).
   const seed = () => {
@@ -267,6 +274,18 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
               </div>
             ))}
           </div>
+
+          {/* Reminders — capture an expiry/end date so the dashboard alerts before it lapses. */}
+          {hasExpiryField ? (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 12px', borderRadius: 10, background: '#ECFDF3', border: '1px solid #A6F4C5', fontSize: 12, color: '#067647' }}>
+              <Icon name="calendar" size={15} color="#067647" /> The expiry date on this {label.toLowerCase()} will trigger a renewal reminder on your dashboard.
+            </div>
+          ) : (
+            <div style={{ padding: 12, borderRadius: 10, background: '#F4F7FF', border: '1px solid #E0E7FF' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#3538CD', display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon name="calendar" size={14} color="#3538CD" /> Reminder</span>
+              <LibraryField field={REMINDER_FIELD} country={country} value={values.reminderDate ?? ''} onChange={(v) => set('reminderDate', v)} />
+            </div>
+          )}
 
           <div style={{ marginTop: 4 }}>
             <LibraryField field={NOTES_FIELD} country={country} value={notes} onChange={setNotes} />
