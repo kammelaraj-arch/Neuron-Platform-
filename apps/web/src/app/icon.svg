@@ -1,0 +1,19 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="favG" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#0A84FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#favG)"/>
+  <g stroke="#ffffff" stroke-width="3.4" stroke-linecap="round">
+    <path d="M32 18 L19 47"/>
+    <path d="M32 18 L45 47"/>
+    <path d="M23.5 37 L40.5 37"/>
+  </g>
+  <g fill="#ffffff">
+    <circle cx="32" cy="17.5" r="5.2"/>
+    <circle cx="18.5" cy="47" r="5.2"/>
+    <circle cx="45.5" cy="47" r="5.2"/>
+  </g>
+</svg>

@@ -27,6 +27,19 @@ function Ico({ d }: { d: string }) {
   );
 }
 
+// The Anvaya logo glyph (white-on-tile): a family triad — a parent node linked to two descendants,
+// forming an "A". Rendered inside the gradient brand tile (.fam-brand-mark provides the tile).
+function BrandGlyph({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <g stroke="#fff" strokeWidth="4" strokeLinecap="round">
+        <path d="M32 18 L19 47" /><path d="M32 18 L45 47" /><path d="M23.5 37 L40.5 37" />
+      </g>
+      <g fill="#fff"><circle cx="32" cy="17.5" r="5.6" /><circle cx="18.5" cy="47" r="5.6" /><circle cx="45.5" cy="47" r="5.6" /></g>
+    </svg>
+  );
+}
+
 // The Information-Library categories → types, nested under the "Information library" nav item
 // (the middle column is gone; this IS the library menu). Selecting a type routes to the library
 // with ?cat=&type=, which the page renders full-width.
@@ -113,7 +126,7 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
       <div className="fam-shell">
         <aside className={`fam-sidebar${open ? ' is-open' : ''}`}>
           <Link href="/app" className="fam-brand" onClick={() => setOpen(false)}>
-            <span className="fam-brand-mark">A</span>
+            <span className="fam-brand-mark"><BrandGlyph size={22} /></span>
             <span><strong>Anvaya</strong><span className="fam-brand-sub">your family, organised</span></span>
           </Link>
           <NavLinks pathname={pathname} region={region} onNavigate={() => setOpen(false)} />
@@ -139,7 +152,7 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
             <button type="button" className="fam-burger" aria-label="Open menu" onClick={() => setOpen(true)}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#101828" strokeWidth="2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
             </button>
-            <Link href="/app" className="fam-brand-mark" style={{ width: 30, height: 30, fontSize: 15, textDecoration: 'none', flexShrink: 0 }}>A</Link>
+            <Link href="/app" className="fam-brand-mark" style={{ width: 30, height: 30, textDecoration: 'none', flexShrink: 0 }}><BrandGlyph size={18} /></Link>
             <Breadcrumbs />
           </div>
           <main className="fam-content">
