@@ -42,21 +42,64 @@ export function SectionForm({ title, lead, groups, fullWidth = DEFAULT_FULL_WIDT
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [status, setStatus] = useState<'' | 'saving' | 'saved' | 'error'>('');
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // Address fields persist as a real Address ENTITY record (one source of truth in the Information
+  // Library); the PROFILE ATTRIBUTE stores a LINK (the record id) to it, not a copy. Keyed by field
+  // name so multiple address fields (e.g. permanent vs residential) each link their own record.
+  const addrRecByField = useRef<Record<string, string>>({});
+  const pid = useRef<string | null>(null);
   useEffect(() => {
     if (!apiEnabled()) return;
-    api.profile.me().then((m) => {
+    const addrFieldNames = fields.filter((f) => f.contract.controlType === 'address').map((f) => f.contract.fieldName);
+    Promise.all([api.profile.me(), api.records.list('contact', 'address').catch(() => [])]).then(([m, recs]) => {
+      pid.current = m.person?.id ?? null;
       setPersonId(m.person?.id ?? null);
-      setValues((m.person?.attributes ?? {}) as Record<string, unknown>);
+      const attrs = (m.person?.attributes ?? {}) as Record<string, unknown>;
+      setValues((s) => ({ ...attrs, ...s }));
+      const byId = new Map(recs.map((r) => [r.id, r]));
+      for (const name of addrFieldNames) {
+        const rec = typeof attrs[name] === 'string' ? byId.get(attrs[name] as string) : undefined;
+        if (!rec) continue;
+        addrRecByField.current[name] = rec.id;
+        const d = rec.data as Record<string, unknown>;
+        setValues((s) => ({ ...s, [name]: JSON.stringify({ id: (d.id as string) || rec.id, ...d, verified: true }) }));
+      }
     }).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const onFieldChange = (name: string, v: unknown) => {
+
+  // Create/update the Address record for a field, then LINK the profile attribute to its id.
+  const saveAddressRecord = async (name: string, jsonValue: unknown) => {
+    let a: Record<string, unknown> = {};
+    try { a = typeof jsonValue === 'string' && jsonValue.startsWith('{') ? JSON.parse(jsonValue) : {}; } catch { a = {}; }
+    const data: Record<string, unknown> = {};
+    for (const k of ['line1', 'line2', 'city', 'district', 'state', 'postcode', 'pinCode', 'zip', 'locality', 'country', 'provider']) {
+      if (typeof a[k] === 'string' && a[k]) data[k] = a[k];
+    }
+    const title = [a.line1, a.city, a.postcode || a.pinCode || a.zip].filter(Boolean).join(', ') || 'Home address';
+    let recId = addrRecByField.current[name];
+    if (recId) {
+      await api.records.update(recId, { title, data });
+    } else {
+      const rec = await api.records.create({ category: 'contact', type: 'address', entityId: 'e_address', title, data, country: region });
+      recId = rec.id; addrRecByField.current[name] = recId;
+    }
+    // The profile holds only the reference (Person → Address link), never a duplicate copy.
+    if (pid.current) await api.profile.update(pid.current, { attributes: { [name]: recId } });
+  };
+
+  const onFieldChange = (field: DemoField, v: unknown) => {
+    const name = field.contract.fieldName;
     setValues((s) => ({ ...s, [name]: v }));
-    if (!personId || !apiEnabled()) return;
+    if (!apiEnabled()) return;
     setStatus('saving');
     clearTimeout(timers.current[name]);
     timers.current[name] = setTimeout(() => {
-      api.profile.update(personId, { attributes: { [name]: v } })
-        .then(() => setStatus('saved')).catch(() => setStatus('error'));
+      const done = () => setStatus('saved'); const fail = () => setStatus('error');
+      if (field.contract.controlType === 'address') {
+        saveAddressRecord(name, v).then(done).catch(fail);
+      } else if (pid.current) {
+        api.profile.update(pid.current, { attributes: { [name]: v } }).then(done).catch(fail);
+      }
     }, 700);
   };
 
@@ -95,7 +138,7 @@ export function SectionForm({ title, lead, groups, fullWidth = DEFAULT_FULL_WIDT
                   return (
                     <div key={name} style={fullWidth.has(name) ? { gridColumn: '1 / -1' } : undefined}>
                       <MetadataField contract={contract} registry={registry} circleId={account?.circle.circleId ?? 'demo'} mode="edit" whoCanSee="You and your family"
-                        value={values[name]} onChange={(v) => onFieldChange(name, v)} />
+                        value={values[name]} onChange={(v) => onFieldChange(field, v)} />
                     </div>
                   );
                 })}
