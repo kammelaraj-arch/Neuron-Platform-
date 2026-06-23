@@ -8,18 +8,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Icon } from '@anvaya/ui-web';
-import { api, apiEnabled, ApiError, type ConnectProvider } from '@/lib/api';
+import { api, apiEnabled, ApiError, type ConnectProvider, type ConnectedAccount } from '@/lib/api';
 
 const LABEL: Record<string, string> = { google: 'Google (Gmail)', microsoft: 'Microsoft (Outlook)' };
 
 export function ConnectAccounts() {
   const [providers, setProviders] = useState<ConnectProvider[] | null>(null);
+  const [accounts, setAccounts] = useState<ConnectedAccount[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
 
   const load = useCallback(() => {
     if (!apiEnabled()) { setProviders([]); return; }
     api.connect.providers().then(setProviders).catch(() => setProviders([]));
+    api.connect.accounts().then(setAccounts).catch(() => setAccounts([]));
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -51,33 +53,45 @@ export function ConnectAccounts() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {msg && <div style={{ fontSize: 13, fontWeight: 600, color: msg.includes('failed') || msg.includes('Could not') || msg.includes('Import failed') ? '#B42318' : '#067647' }}>{msg}</div>}
-      {providers.map((p) => (
-        <div key={p.id} className="anv-card" style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <span style={{ width: 38, height: 38, borderRadius: 10, background: '#EEF4FF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <Icon name="fact_check" size={19} color="#0A6CE0" />
-          </span>
-          <div style={{ flex: 1, minWidth: 200 }}>
-            <div style={{ fontWeight: 700, color: '#101828' }}>{LABEL[p.id] ?? p.label}</div>
-            <div style={{ fontSize: 12.5, color: '#667085' }}>
-              {!p.configured
-                ? 'Not set up yet — an admin must add the OAuth keys in Configuration management.'
-                : p.connected
-                  ? 'Connected — your contacts and recent mail are available.'
-                  : 'Read your contacts and recent mail (read-only). You stay in control and can disconnect anytime.'}
+      {providers.map((p) => {
+        const mine = accounts.filter((a) => a.provider === p.id);
+        return (
+          <div key={p.id} className="anv-card" style={{ padding: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span style={{ width: 38, height: 38, borderRadius: 10, background: '#EEF4FF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <Icon name="fact_check" size={19} color="#0A6CE0" />
+              </span>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <div style={{ fontWeight: 700, color: '#101828' }}>{LABEL[p.id] ?? p.label}</div>
+                <div style={{ fontSize: 12.5, color: '#667085' }}>
+                  {!p.configured
+                    ? 'Not set up yet — an admin must add the OAuth keys in Configuration management.'
+                    : mine.length
+                      ? `${mine.length} account${mine.length === 1 ? '' : 's'} connected — connect more, one per Google account.`
+                      : 'Read your contacts and recent mail (read-only). You stay in control and can disconnect anytime.'}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {mine.length > 0 && <Link href="/app/inbox" className="anv-btn" style={{ textDecoration: 'none' }}><Icon name="mail" size={15} /> Inbox</Link>}
+                {mine.length > 0 && <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => importContacts(p.id)}>{busy === p.id ? 'Importing…' : 'Import contacts'}</button>}
+                <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} disabled={!p.configured || busy !== null} onClick={() => connect(p.id)}>
+                  {busy === p.id ? 'Starting…' : mine.length ? 'Add account' : `Connect ${LABEL[p.id]?.split(' ')[0] ?? ''}`}
+                </button>
+              </div>
             </div>
+            {mine.length > 0 && (
+              <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {mine.map((a) => (
+                  <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#344054', padding: '6px 0', borderTop: '1px solid var(--fam-line,#EEF0F4)' }}>
+                    <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#1B7A3D' }} />
+                    {a.account ?? 'Connected account'}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-          {p.connected ? (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <Link href="/app/inbox" className="anv-btn" style={{ textDecoration: 'none' }}><Icon name="mail" size={15} /> View inbox</Link>
-              <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => importContacts(p.id)}>{busy === p.id ? 'Importing…' : 'Import contacts'}</button>
-            </div>
-          ) : (
-            <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} disabled={!p.configured || busy !== null} onClick={() => connect(p.id)}>
-              {busy === p.id ? 'Starting…' : `Connect ${LABEL[p.id]?.split(' ')[0] ?? ''}`}
-            </button>
-          )}
-        </div>
-      ))}
+        );
+      })}
       {providers.length === 0 && <div className="dash-empty">No providers available.</div>}
     </div>
   );

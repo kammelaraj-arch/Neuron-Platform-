@@ -151,6 +151,7 @@ ALTER TABLE memberships ADD COLUMN IF NOT EXISTS updated_at bigint;
 ALTER TABLE connections ADD COLUMN IF NOT EXISTS created_by varchar(64);
 ALTER TABLE connections ADD COLUMN IF NOT EXISTS updated_by varchar(64);
 ALTER TABLE connections ADD COLUMN IF NOT EXISTS updated_at bigint;
+ALTER TABLE connections ADD COLUMN IF NOT EXISTS account varchar(200);
 ALTER TABLE records ADD COLUMN IF NOT EXISTS updated_by varchar(64);
 ALTER TABLE records ADD COLUMN IF NOT EXISTS compliance text[];
 ALTER TABLE persons ADD COLUMN IF NOT EXISTS compliance text[];

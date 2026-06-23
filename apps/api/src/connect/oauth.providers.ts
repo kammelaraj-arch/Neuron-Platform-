@@ -88,7 +88,9 @@ export function buildAuthUrl(id: ProviderId, state: string, creds: Creds, base: 
     scope: def.scopes.join(' '),
     state,
     access_type: 'offline',
-    prompt: 'consent',
+    // select_account lets the user pick WHICH account to connect (so a 2nd/3rd Gmail isn't
+    // silently reused); consent ensures a refresh token is returned.
+    prompt: 'select_account consent',
   });
   return `${def.authUrl}?${params.toString()}`;
 }
@@ -170,6 +172,27 @@ function mapMicrosoft(json: unknown): ImportedContact[] {
     emails: (c.emailAddresses ?? []).map((e) => e.address).filter((v): v is string => !!v),
     phones: [...(c.homePhones ?? []), ...(c.businessPhones ?? []), ...(c.mobilePhone ? [c.mobilePhone] : [])],
   }));
+}
+
+// Identify WHICH account just connected (its email + display name), so a circle can hold several
+// accounts of the same provider. Google: Gmail profile (works with gmail.readonly). MS: Graph /me.
+export interface ConnectedAccount { email: string; name: string }
+export async function fetchAccount(id: ProviderId, accessToken: string): Promise<ConnectedAccount | null> {
+  try {
+    if (id === 'google') {
+      const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', { headers: auth(accessToken) });
+      if (!r.ok) return null;
+      const j = (await r.json()) as { emailAddress?: string };
+      return j.emailAddress ? { email: j.emailAddress, name: j.emailAddress } : null;
+    }
+    const r = await fetch('https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName,displayName', { headers: auth(accessToken) });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { mail?: string; userPrincipalName?: string; displayName?: string };
+    const email = j.mail || j.userPrincipalName;
+    return email ? { email, name: j.displayName || email } : null;
+  } catch {
+    return null;
+  }
 }
 
 // --- Mailbox read (recent message metadata only — never the full body) -------------------------

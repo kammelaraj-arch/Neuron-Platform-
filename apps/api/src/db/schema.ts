@@ -243,6 +243,9 @@ export const connections = pgTable('connections', {
   circleId: varchar('circle_id', { length: 64 }).notNull(),
   region: varchar('region', { length: 4 }).notNull(),
   providerId: varchar('provider_id', { length: 64 }).notNull(),
+  /** The connected account's identifier (e.g. the Gmail address) — lets one circle connect
+   *  MULTIPLE accounts of the same provider, each its own row/token. */
+  account: varchar('account', { length: 200 }),
   kind: varchar('kind', { length: 32 }).notNull(),
   authKind: varchar('auth_kind', { length: 16 }).notNull(),
   /** Vault handle (e.g. secret://IN/circle/onedrive_token) — never the secret itself. */

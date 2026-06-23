@@ -6,7 +6,7 @@
 
 import { BadRequestException, Controller, Get, Inject, Param, Post, Query, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
@@ -19,7 +19,8 @@ import { SettingsService } from '../settings/settings.service';
 import * as s from '../db/schema';
 import {
   PROVIDER_IDS, isProviderId, providerDef, buildAuthUrl, signState, verifyState,
-  exchangeCode, refreshAccess, fetchContacts, fetchMail, type ProviderId, type TokenSet, type Creds,
+  exchangeCode, refreshAccess, fetchContacts, fetchMail, fetchAccount,
+  type ProviderId, type TokenSet, type Creds, type ImportedContact, type MailMessage,
 } from './oauth.providers';
 
 const COOKIE = 'anv_session';
@@ -117,81 +118,96 @@ export class ConnectController {
     const tokens = await exchangeCode(provider, code, creds, await this.redirectBase(provider, region));
     if (!tokens) return go('error');
 
-    await this.persistToken(provider, region, circleId, userId, tokens);
+    // Identify WHICH account this is, so a circle can connect several accounts of one provider.
+    const acct2 = await fetchAccount(provider, tokens.accessToken);
+    await this.persistToken(provider, region, circleId, userId, tokens, acct2?.email ?? null);
     return go(`ok:${provider}`);
   }
 
-  // Import contacts from a connected account (returns normalized contacts; the client adds
-  // them as contact points and saves). Refreshes the access token when needed.
+  // All connected accounts for the caller's circle (any provider) — one row per account.
+  @Get('accounts')
+  @UseGuards(AuthGuard)
+  async accounts(@CurrentUser() p: Principal) {
+    const circleId = p.circleId;
+    if (!circleId) return [] as Array<{ id: string; provider: string; account: string | null; kind: string }>;
+    const rows = await this.router.db(p.region).select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')));
+    return rows.map((r) => ({ id: r.id, provider: r.providerId, account: r.account ?? null, kind: r.kind }));
+  }
+
+  // Import contacts from ALL connected accounts of a provider, merged. Refreshes tokens as needed.
   @Post(':provider/import-contacts')
   @UseGuards(AuthGuard)
   async importContacts(@CurrentUser() p: Principal, @Param('provider') provider: string) {
     if (!isProviderId(provider)) throw new BadRequestException('Unknown provider');
+    const rows = await this.connectionsFor(provider, p);
+    if (!rows.length) throw new BadRequestException('Account not connected');
+    const all: ImportedContact[] = [];
+    for (const row of rows) {
+      const token = await this.tokenForRow(provider, p, row);
+      if (token) all.push(...await fetchContacts(provider, token));
+    }
+    return { provider, count: all.length, contacts: all };
+  }
+
+  // Read recent mail (metadata + snippet only) from ALL connected accounts of a provider, merged
+  // and tagged with the account. Read-only; nothing is stored — the client renders/scans live.
+  @Post(':provider/mail')
+  @UseGuards(AuthGuard)
+  async importMail(@CurrentUser() p: Principal, @Param('provider') provider: string) {
+    if (!isProviderId(provider)) throw new BadRequestException('Unknown provider');
+    const rows = await this.connectionsFor(provider, p);
+    if (!rows.length) throw new BadRequestException('Account not connected');
+    const all: Array<MailMessage & { account?: string }> = [];
+    for (const row of rows) {
+      const token = await this.tokenForRow(provider, p, row);
+      if (token) for (const m of await fetchMail(provider, token)) all.push({ ...m, ...(row.account ? { account: row.account } : {}) });
+    }
+    return { provider, count: all.length, messages: all };
+  }
+
+  private async connectionsFor(provider: ProviderId, p: Principal) {
     const circleId = this.circleOf(p);
-    const db = this.router.db(p.region);
-    const row = (await db.select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.providerId, provider))))[0];
-    if (!row || !row.config) throw new BadRequestException('Account not connected');
+    return this.router.db(p.region).select().from(s.connections)
+      .where(and(eq(s.connections.circleId, circleId), eq(s.connections.providerId, provider), eq(s.connections.status, 'active')));
+  }
 
-    const aad = this.aad(provider, circleId);
-    const stored = (row.config as { token?: EnvelopeEnvelope }).token;
-    if (!stored) throw new BadRequestException('Account not connected');
-    let tokens = this.crypto.openJson<TokenSet>(stored, aad);
-
+  // Decrypt + refresh a single connection row's token; returns its access token (or null).
+  private async tokenForRow(provider: ProviderId, p: Principal, row: typeof s.connections.$inferSelect): Promise<string | null> {
+    const circleId = this.circleOf(p);
+    const stored = (row.config as { token?: EnvelopeEnvelope } | null)?.token;
+    if (!stored) return null;
+    let tokens = this.crypto.openJson<TokenSet>(stored, this.aad(provider, circleId));
     if (tokens.expiresAt < Date.now() + 30_000 && tokens.refreshToken) {
       const creds = await this.credsFor(provider, p.region);
       const refreshed = creds ? await refreshAccess(provider, tokens.refreshToken, creds) : null;
       if (refreshed) {
         tokens = { ...refreshed, refreshToken: refreshed.refreshToken ?? tokens.refreshToken };
-        await this.persistToken(provider, p.region, circleId, p.userId, tokens);
+        await this.persistToken(provider, p.region, circleId, p.userId, tokens, row.account ?? null, row.id);
       }
-    }
-    const contacts = await fetchContacts(provider, tokens.accessToken);
-    return { provider, count: contacts.length, contacts };
-  }
-
-  // Read recent mailbox messages (metadata + snippet only) from a connected account. Refreshes the
-  // access token when needed. Read-only; nothing is stored — the client renders/scans them live.
-  @Post(':provider/mail')
-  @UseGuards(AuthGuard)
-  async importMail(@CurrentUser() p: Principal, @Param('provider') provider: string) {
-    if (!isProviderId(provider)) throw new BadRequestException('Unknown provider');
-    const messages = await fetchMail(provider, await this.freshAccessToken(provider, p));
-    return { provider, count: messages.length, messages };
-  }
-
-  // Decrypt the stored OAuth token for the caller's connection, refreshing it if near expiry.
-  private async freshAccessToken(provider: ProviderId, p: Principal): Promise<string> {
-    const circleId = this.circleOf(p);
-    const db = this.router.db(p.region);
-    const row = (await db.select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.providerId, provider))))[0];
-    const stored = (row?.config as { token?: EnvelopeEnvelope } | null)?.token;
-    if (!row || !stored) throw new BadRequestException('Account not connected');
-    let tokens = this.crypto.openJson<TokenSet>(stored, this.aad(provider, circleId));
-    if (tokens.expiresAt < Date.now() + 30_000 && tokens.refreshToken) {
-      const creds = await this.credsFor(provider, p.region);
-      const refreshed = creds ? await refreshAccess(provider, tokens.refreshToken, creds) : null;
-      if (refreshed) { tokens = { ...refreshed, refreshToken: refreshed.refreshToken ?? tokens.refreshToken }; await this.persistToken(provider, p.region, circleId, p.userId, tokens); }
     }
     return tokens.accessToken;
   }
 
-  private async persistToken(provider: ProviderId, region: Principal['region'], circleId: string, userId: string, tokens: TokenSet) {
+  // Upsert the sealed token for an account: by row id (refresh) or by (circle, provider, account)
+  // so each connected account is its own row — enabling multiple accounts of the same provider.
+  private async persistToken(provider: ProviderId, region: RegionCode, circleId: string, userId: string, tokens: TokenSet, account: string | null, existingId?: string) {
     const db = this.router.db(region);
-    const aad = this.aad(provider, circleId);
-    const sealed = this.crypto.sealJson(tokens, region, aad);
+    const sealed = this.crypto.sealJson(tokens, region, this.aad(provider, circleId));
     const now = Date.now();
-    const existing = (await db.select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.providerId, provider))))[0];
+    const existing = existingId
+      ? (await db.select().from(s.connections).where(eq(s.connections.id, existingId)))[0]
+      : (await db.select().from(s.connections).where(and(
+          eq(s.connections.circleId, circleId), eq(s.connections.providerId, provider),
+          account ? eq(s.connections.account, account) : isNull(s.connections.account),
+        )))[0];
+    const handle = `secret://${region}/${circleId}/${provider}${account ? `/${account}` : ''}`;
     if (existing) {
-      await db.update(s.connections).set({
-        credentialsRef: `secret://${region}/${circleId}/${provider}`,
-        config: { token: sealed }, status: 'active', updatedBy: userId, updatedAt: now,
-      }).where(eq(s.connections.id, existing.id));
+      await db.update(s.connections).set({ account, credentialsRef: handle, config: { token: sealed }, status: 'active', updatedBy: userId, updatedAt: now }).where(eq(s.connections.id, existing.id));
     } else {
       await db.insert(s.connections).values({
         id: `conn_${Math.random().toString(36).slice(2, 12)}`,
-        circleId, region, providerId: provider, kind: provider === 'google' ? 'gmail' : 'outlook_mail', authKind: 'oauth2',
-        credentialsRef: `secret://${region}/${circleId}/${provider}`,
-        config: { token: sealed }, syncMode: 'on_demand', status: 'active',
+        circleId, region, providerId: provider, account, kind: provider === 'google' ? 'gmail' : 'outlook_mail', authKind: 'oauth2',
+        credentialsRef: handle, config: { token: sealed }, syncMode: 'on_demand', status: 'active',
         createdBy: userId, updatedBy: userId, createdAt: now, updatedAt: now,
       });
     }

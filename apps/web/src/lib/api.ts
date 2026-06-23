@@ -163,6 +163,7 @@ export interface PersonPatch {
 }
 
 export interface ConnectProvider { id: 'google' | 'microsoft'; label: string; configured: boolean; connected: boolean }
+export interface ConnectedAccount { id: string; provider: 'google' | 'microsoft'; account: string | null; kind: string }
 export interface ImportedContact { name?: string; emails: string[]; phones: string[] }
 export interface ImportContactsResult { provider: string; count: number; contacts: ImportedContact[] }
 export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean }
@@ -217,6 +218,7 @@ export const api = {
   connect: {
     providers: () => call<ConnectProvider[]>('/connect/providers'),
     start: (provider: string) => call<{ url: string }>(`/connect/${provider}/start`),
+    accounts: () => call<ConnectedAccount[]>('/connect/accounts'),
     importContacts: (provider: string) => call<ImportContactsResult>(`/connect/${provider}/import-contacts`, { method: 'POST' }),
     mail: (provider: string) => call<MailResult>(`/connect/${provider}/mail`, { method: 'POST' }),
   },
