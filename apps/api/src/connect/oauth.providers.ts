@@ -87,11 +87,19 @@ export function buildAuthUrl(id: ProviderId, state: string, creds: Creds, base: 
     response_type: 'code',
     scope: def.scopes.join(' '),
     state,
-    access_type: 'offline',
-    // select_account lets the user pick WHICH account to connect (so a 2nd/3rd Gmail isn't
-    // silently reused); consent ensures a refresh token is returned.
-    prompt: 'select_account consent',
   });
+  if (id === 'google') {
+    // Google: access_type=offline + consent guarantee a refresh token; select_account lets the
+    // user pick WHICH account (so a 2nd/3rd Gmail isn't silently reused). Google accepts the
+    // two space-separated prompt values.
+    params.set('access_type', 'offline');
+    params.set('prompt', 'select_account consent');
+  } else {
+    // Microsoft only accepts a SINGLE prompt value (login|none|consent|select_account); a
+    // space-separated pair errors with AADSTS90023. The refresh token comes from the
+    // offline_access scope, so no access_type is needed.
+    params.set('prompt', 'select_account');
+  }
   return `${def.authUrl}?${params.toString()}`;
 }
 
