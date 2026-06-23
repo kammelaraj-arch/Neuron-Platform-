@@ -8,9 +8,20 @@
 // business data).
 
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { useOnboarding } from '@/context/onboarding';
 import { membersOf } from '@anvaya/domain';
 import { INFO_LIBRARY } from '@/lib/info-library';
+import { api, apiEnabled } from '@/lib/api';
+import { expiryItems, expiryLabel, type ExpiryItem } from '@/lib/expiry';
+
+// Tone per expiry status — colour + label class shared with the dashboard rows.
+const EXPIRY_TONE: Record<ExpiryItem['status'], { bg: string; fg: string; when: string }> = {
+  expired: { bg: '#FEF3F2', fg: '#B42318', when: 'dash-when-red' },
+  critical: { bg: '#FEF3F2', fg: '#B42318', when: 'dash-when-red' },
+  soon: { bg: '#FFFAEB', fg: '#B54708', when: 'dash-when-amber' },
+  upcoming: { bg: '#EEF4FF', fg: '#3538CD', when: 'dash-when-grey' },
+};
 
 function Ico({ d, size = 18 }: { d: string; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
@@ -20,6 +31,15 @@ const AV_GRAD = ['linear-gradient(135deg,#6366F1,#0A84FF)', 'linear-gradient(135
 
 export default function Dashboard() {
   const { account, fullName, region, people, memberships, connections } = useOnboarding();
+
+  // Real "family intelligence": fetch the family's records and detect what's expiring/expired.
+  const [expiries, setExpiries] = useState<ExpiryItem[]>([]);
+  useEffect(() => {
+    if (!apiEnabled()) return;
+    let live = true;
+    api.records.list().then((recs) => { if (live) setExpiries(expiryItems(recs)); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
 
   if (!account) {
     return (
@@ -48,6 +68,15 @@ export default function Dashboard() {
   if (family <= 1) attention.push({ id: 'fam', icon: 'M17 20v-2a4 4 0 00-3-3.9M9 20v-2a4 4 0 00-6 0v2M12 11a3 3 0 100-6 3 3 0 000 6z', tone: '#B54708', bg: '#FFFAEB', title: 'Add your family', sub: 'Build the record for the people in your circle.', href: '/app/family', when: 'To do', whenCls: 'dash-when-amber', level: 'warn' });
   if (!hasConn) attention.push({ id: 'conn', icon: 'M13 7l5 5-5 5M3 12h13', tone: '#B42318', bg: '#FEF3F2', title: 'Connect your email & phone', sub: 'So we can surface bills, renewals and reminders for you.', href: '/app/connections', when: 'Important', whenCls: 'dash-when-red', level: 'urgent' });
   attention.push({ id: 'id', icon: 'M4 5h16v14H4zM8 9h4M8 13h8', tone: '#3538CD', bg: '#EEF4FF', title: 'Add identity documents', sub: 'Passport and national ID — kept private and verified.', href: '/app/identity', when: 'To do', whenCls: 'dash-when-grey', level: 'normal' });
+  // Surface anything expired or expiring within 30 days at the top — the most urgent kind of action.
+  const dueNow = expiries.filter((e) => e.status === 'expired' || e.status === 'critical');
+  if (dueNow.length) {
+    const anyExpired = dueNow.some((e) => e.status === 'expired');
+    attention.unshift({ id: 'renew', icon: 'M21 12a9 9 0 11-2.6-6.4M21 4v4h-4', tone: '#B42318', bg: '#FEF3F2',
+      title: `${dueNow.length} document${dueNow.length === 1 ? '' : 's'} need${dueNow.length === 1 ? 's' : ''} renewing`,
+      sub: anyExpired ? 'One or more have expired — renew to keep them valid.' : 'Expiring within 30 days.',
+      href: '/app/library', when: anyExpired ? 'Overdue' : 'Soon', whenCls: 'dash-when-red', level: 'urgent' });
+  }
 
   const libTop = INFO_LIBRARY.slice(0, 8);
 
@@ -111,13 +140,29 @@ export default function Dashboard() {
 
         {/* SIDE COLUMN */}
         <div className="dash-col">
-          {/* Upcoming reminders */}
+          {/* Upcoming — real renewals & expiries detected from your records */}
           <section className="dash-card">
             <div className="dash-card-head">
               <span className="pip" style={{ background: 'linear-gradient(135deg,#7C3AED,#6366F1)' }}><Ico d="M8 2v4M16 2v4M4 8h16M5 6h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1z" size={16} /></span>
               <h2>Upcoming</h2>
+              {expiries.length > 0 && <span className="badge" style={{ background: '#F3F0FF', color: '#6D28D9' }}>{expiries.length}</span>}
             </div>
-            <div className="dash-empty">Renewals, expiries and due dates will appear here — passport expiry, insurance renewal, bill due dates — so you never miss them. {hasConn ? 'We’re scanning your accounts.' : <Link href="/app/connections">Connect to begin →</Link>}</div>
+            {expiries.length > 0 ? (
+              <div className="dash-card-body">
+                {expiries.slice(0, 6).map((e) => {
+                  const tone = EXPIRY_TONE[e.status];
+                  return (
+                    <Link key={e.id} href={`/app/library?cat=${encodeURIComponent(e.category)}&type=${encodeURIComponent(e.type)}`} className="dash-row">
+                      <span className="dash-row-ico" style={{ background: tone.bg, color: tone.fg }}><Ico d="M8 2v4M16 2v4M4 8h16M5 6h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1z" size={16} /></span>
+                      <span className="dash-row-main"><b>{e.title}</b><span>{e.iso}</span></span>
+                      <span className={`dash-row-when ${tone.when}`}>{expiryLabel(e)}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="dash-empty">Renewals, expiries and due dates appear here — passport expiry, insurance renewal, MOT — so you never miss them. Add documents with expiry dates to the <Link href="/app/library">library</Link> and they’ll show up automatically.</div>
+            )}
           </section>
 
           {/* Family glance */}
