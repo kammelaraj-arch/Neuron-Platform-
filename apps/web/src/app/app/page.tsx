@@ -12,8 +12,9 @@ import { useEffect, useState } from 'react';
 import { useOnboarding } from '@/context/onboarding';
 import { membersOf } from '@anvaya/domain';
 import { INFO_LIBRARY } from '@/lib/info-library';
-import { api, apiEnabled } from '@/lib/api';
+import { api, apiEnabled, type MailMessage } from '@/lib/api';
 import { expiryItems, expiryLabel, type ExpiryItem } from '@/lib/expiry';
+import { isRenewalEmail, senderName } from '@/lib/mail-insights';
 
 // Tone per expiry status — colour + label class shared with the dashboard rows.
 const EXPIRY_TONE: Record<ExpiryItem['status'], { bg: string; fg: string; when: string }> = {
@@ -34,10 +35,13 @@ export default function Dashboard() {
 
   // Real "family intelligence": fetch the family's records and detect what's expiring/expired.
   const [expiries, setExpiries] = useState<ExpiryItem[]>([]);
+  const [mailReminders, setMailReminders] = useState<MailMessage[]>([]);
   useEffect(() => {
     if (!apiEnabled()) return;
     let live = true;
     api.records.list().then((recs) => { if (live) setExpiries(expiryItems(recs)); }).catch(() => undefined);
+    // Renewal-like emails from connected accounts → reminders on the dashboard.
+    api.connect.mailAll().then((r) => { if (live) setMailReminders(r.messages.filter(isRenewalEmail).slice(0, 5)); }).catch(() => undefined);
     return () => { live = false; };
   }, []);
 
@@ -126,11 +130,21 @@ export default function Dashboard() {
             </div>
             {hasConn ? (
               <div className="dash-card-body">
-                <Link href="/app/inbox" className="dash-row">
-                  <span className="dash-row-ico" style={{ background: '#EEF4FF', color: '#3538CD' }}><Ico d="M4 4h16v12H7l-3 3z" size={17} /></span>
-                  <span className="dash-row-main"><b>Organising your messages</b><span>Statements, receipts and updates will appear here as they arrive.</span></span>
-                  <span className="dash-row-when dash-when-grey">Inbox</span>
-                </Link>
+                {mailReminders.length > 0 ? (
+                  mailReminders.map((m) => (
+                    <Link key={m.id} href="/app/inbox" className="dash-row">
+                      <span className="dash-row-ico" style={{ background: '#FFFAEB', color: '#B54708' }}><Ico d="M4 4h16v12H7l-3 3z" size={17} /></span>
+                      <span className="dash-row-main"><b>{m.subject || '(no subject)'}</b><span>{senderName(m.from)}{m.snippet ? ` — ${m.snippet}` : ''}</span></span>
+                      <span className="dash-row-when dash-when-amber">Renewal</span>
+                    </Link>
+                  ))
+                ) : (
+                  <Link href="/app/inbox" className="dash-row">
+                    <span className="dash-row-ico" style={{ background: '#EEF4FF', color: '#3538CD' }}><Ico d="M4 4h16v12H7l-3 3z" size={17} /></span>
+                    <span className="dash-row-main"><b>Organising your messages</b><span>Statements, receipts and updates will appear here as they arrive.</span></span>
+                    <span className="dash-row-when dash-when-grey">Inbox</span>
+                  </Link>
+                )}
               </div>
             ) : (
               <div className="dash-empty">Connect an account and your bills, statements and updates will be summarised here. <Link href="/app/connections">Connect →</Link></div>
