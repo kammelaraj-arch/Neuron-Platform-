@@ -193,18 +193,21 @@ export function ImageUploadControl({ contract, value, onChange }: ControlBodyPro
           ) : null}
         </div>
       ) : null}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <label className="anv-btn" style={{ cursor: disabled ? 'default' : 'pointer' }}>
-          <Icon name="image" size={16} color={colors.neutral700} /> {controlled && controlledSrc ? 'Change image' : `Choose image${!controlled && cfg.multiple !== false ? 's' : ''}`}
-          <input type="file" accept={cfg.accept ?? 'image/*'} multiple={!controlled && cfg.multiple !== false}
-            aria-label={contract.label} disabled={disabled} style={{ display: 'none' }} onChange={onPick} />
-        </label>
-        {cfg.camera ? (
-          <button type="button" className="anv-btn" disabled={disabled} onClick={() => void openCamera()}>
-            <Icon name="camera" size={16} color={colors.blue600} /> Take photo
-          </button>
-        ) : null}
-      </div>
+      {/* Upload / capture actions are hidden in read-only mode — show the photo only. */}
+      {!disabled ? (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <label className="anv-btn" style={{ cursor: 'pointer' }}>
+            <Icon name="image" size={16} color={colors.neutral700} /> {controlled && controlledSrc ? 'Change image' : `Choose image${!controlled && cfg.multiple !== false ? 's' : ''}`}
+            <input type="file" accept={cfg.accept ?? 'image/*'} multiple={!controlled && cfg.multiple !== false}
+              aria-label={contract.label} style={{ display: 'none' }} onChange={onPick} />
+          </label>
+          {cfg.camera ? (
+            <button type="button" className="anv-btn" onClick={() => void openCamera()}>
+              <Icon name="camera" size={16} color={colors.blue600} /> Take photo
+            </button>
+          ) : null}
+        </div>
+      ) : (previews.length ? null : <span style={{ fontSize: 12.5, color: colors.neutral500 }}>No photo</span>)}
       {camError ? <span style={{ fontSize: 12.5, color: colors.red600 }}>{camError}</span> : null}
       {blocked.length ? (
         <span style={{ fontSize: 12.5, color: colors.red600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
