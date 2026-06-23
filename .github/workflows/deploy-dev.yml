@@ -1,0 +1,96 @@
+name: Deploy DEV (dev.anvaya.one)
+
+# DEV / STAGING: every push to main auto-deploys a SEPARATE, lightweight stack (web + mono API +
+# isolated dev databases) at dev.anvaya.one / api.dev.anvaya.one — add-only, never touching prod or
+# ShitalEco. Production stays on the manual "Provision & Deploy" gate. Test here, then promote.
+#
+# Prereqs: DNS A records for dev.anvaya.one and api.dev.anvaya.one → the server IP.
+# Secrets: same DEPLOY_USER/DEPLOY_SSH_KEY|DEPLOY_PASSWORD/DEPLOY_HOST/CERTBOT_EMAIL as prod.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-anvaya-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy-dev:
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web (dev API URL) + API
+        run: |
+          NEXT_PUBLIC_GIT_SHA="${{ github.sha }}" \
+          NEXT_PUBLIC_API_URL="https://api.dev.anvaya.one" \
+          pnpm turbo run build --filter=@anvaya/web --filter=@anvaya/api
+
+      - name: Assemble dev package
+        run: |
+          set -euo pipefail
+          rm -rf deploy-pkg && mkdir -p deploy-pkg
+          cp -r apps/web/.next/standalone/. deploy-pkg/
+          mkdir -p deploy-pkg/apps/web/.next
+          cp -r apps/web/.next/static deploy-pkg/apps/web/.next/static
+          [ -d apps/web/public ] && cp -r apps/web/public deploy-pkg/apps/web/public || true
+          pnpm --filter=@anvaya/api deploy --prod deploy-pkg/anvaya-api
+          test -f deploy-pkg/anvaya-api/dist/main.js && echo "api bundle ok"
+          cp -r infra deploy-pkg/infra
+          tar -czf deploy-pkg-dev.tgz -C deploy-pkg .
+
+      - name: Copy package to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          source: "deploy-pkg-dev.tgz"
+          target: "/tmp"
+
+      - name: Unpack dev bundles on server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          script: |
+            set -euo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+            $SUDO rm -rf /var/www/anvaya-dev && $SUDO mkdir -p /var/www/anvaya-dev
+            $SUDO tar -xzf /tmp/deploy-pkg-dev.tgz -C /var/www/anvaya-dev
+            $SUDO test -f /var/www/anvaya-dev/apps/web/server.js && echo "dev web present"
+            $SUDO rm -rf /var/www/anvaya-api-dev
+            $SUDO mv /var/www/anvaya-dev/anvaya-api /var/www/anvaya-api-dev
+            $SUDO test -f /var/www/anvaya-api-dev/dist/main.js && echo "dev api present"
+            $SUDO rm -f /tmp/deploy-pkg-dev.tgz
+
+      - name: Deploy dev stack (add-only) + TLS
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          command_timeout: "20m"
+          envs: CERTBOT_EMAIL
+          script: |
+            set -euo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+            $SUDO env CERTBOT_EMAIL="${CERTBOT_EMAIL:-}" bash /var/www/anvaya-dev/infra/scripts/deploy-dev.sh
+        env:
+          CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
