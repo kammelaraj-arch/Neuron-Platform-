@@ -165,6 +165,61 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
           <button type="button" className="anv-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={16} /></button>
         </div>
         <div className="anv-modal-body">
+          {/* CAPTURE FIRST — photograph each side of the document, then auto-fill the form by OCR. */}
+          <div style={{ background: 'linear-gradient(180deg,#F7F9FF,#FFFFFF)', border: '1px solid #E6ECFF', borderRadius: 14, padding: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <span style={{ width: 30, height: 30, borderRadius: 9, background: 'var(--fam-accent,#4F46E5)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon name="camera" size={17} color="#fff" /></span>
+              <div style={{ lineHeight: 1.3 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 760, color: '#101828' }}>Scan your {label.toLowerCase()}</div>
+                <div style={{ fontSize: 11.5, color: '#667085' }}>Take a clear photo of each side — we’ll read the details and fill the form for you.</div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+              {photoSlots.map((lbl) => {
+                const f = files.find((x) => x.name.toLowerCase().startsWith(lbl.toLowerCase()) && /^image\//i.test(x.mime));
+                return (
+                  <button key={lbl} type="button" onClick={() => { setCaptureLabel(lbl); setCamera(true); }}
+                    style={{ position: 'relative', width: 128, height: 88, borderRadius: 12, cursor: 'pointer', overflow: 'hidden', padding: 0,
+                      border: f ? '1px solid #C7D2FE' : '1.5px dashed #C3CCDE', background: f ? '#0B1220' : '#fff' }}
+                    aria-label={f ? `Retake ${lbl}` : `Take ${lbl}`}>
+                    {f ? (
+                      <>
+                        <img src={`data:${f.mime};base64,${f.dataBase64}`} alt={lbl} style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.94 }} />
+                        <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, background: 'linear-gradient(transparent,rgba(0,0,0,.62))', color: '#fff', fontSize: 11, fontWeight: 600, padding: '12px 7px 4px', display: 'flex', justifyContent: 'space-between' }}>
+                          <span>{lbl}</span><span style={{ opacity: 0.85 }}>Retake</span>
+                        </span>
+                        <span style={{ position: 'absolute', top: 6, right: 6, background: 'rgba(16,185,129,.96)', borderRadius: '50%', width: 18, height: 18, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="check" size={12} color="#fff" /></span>
+                      </>
+                    ) : (
+                      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 5, height: '100%', color: '#5B6577' }}>
+                        <Icon name="camera" size={20} />
+                        <span style={{ fontSize: 11.5, fontWeight: 600 }}>{lbl}</span>
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+              <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none', opacity: imageFile ? 1 : 0.55 }} onClick={autofillFromPhoto} disabled={!imageFile || ocrBusy}>
+                <Icon name="fact_check" size={15} color="#fff" /> {ocrBusy ? 'Reading…' : 'Auto-fill form from photo'}
+              </button>
+              <DocumentUploadControl value={files} onChange={setFiles} label="or upload a file / PDF" />
+            </div>
+            <p style={{ margin: '8px 0 0', fontSize: 10.5, color: '#98A2B3' }}>Images or PDF, up to 8 MB each. Executables and archives are blocked.</p>
+            {ocrMsg && <p style={{ margin: '6px 0 0', fontSize: 11.5, color: ocrMsg.startsWith('Auto-filled') ? '#067647' : '#9A6700' }}>{ocrMsg}</p>}
+            {autofilled && (
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: 10, marginTop: 8, background: verified ? '#ECFDF3' : '#FFF7E6', border: `1px solid ${verified ? '#A6F4C5' : '#FFE6B0'}`, borderRadius: 10, fontSize: 12, color: verified ? '#067647' : '#7A4D00' }}>
+                <span style={{ flex: 1 }}>Auto-filled from your photo — review each field below against the document, then confirm.</span>
+                <button type="button" className="anv-btn" onClick={() => setVerified((v) => !v)} style={verified ? { borderColor: '#067647', color: '#067647' } : undefined}>
+                  <Icon name={verified ? 'check' : 'fact_check'} size={14} color={verified ? '#067647' : undefined} /> {verified ? 'Verified' : 'I’ve verified'}
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="anv-field-grid">
             <div><LibraryField field={TITLE_FIELD} country={country} value={title} onChange={setTitle} /></div>
             <div><LibraryField field={COUNTRY_FIELD} country={country} value={COUNTRY_LABEL(country)} onChange={(v) => setCountry(COUNTRY_FROM_LABEL(v))} /></div>
@@ -228,52 +283,6 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
               </div>
               <button type="button" className="anv-btn" onClick={() => setLocker((l) => !l)} style={locker ? { borderColor: '#6366F1', color: '#3730A3' } : undefined}>
                 {locker ? 'In locker' : 'Add to locker'}
-              </button>
-            </div>
-          )}
-
-          {/* Document scan / photo upload — the library file control + camera */}
-          <div>
-            <span style={{ fontSize: 12, fontWeight: 600, color: '#344054' }}>Document scan or photo</span>
-            <div style={{ marginTop: 6 }}>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
-                <DocumentUploadControl value={files} onChange={setFiles} label="scan or PDF" />
-                {photoSlots.map((lbl) => {
-                  const taken = files.some((f) => f.name.toLowerCase().startsWith(lbl.toLowerCase()));
-                  return (
-                    <button key={lbl} type="button" className="anv-btn" onClick={() => { setCaptureLabel(lbl); setCamera(true); }}>
-                      <Icon name="camera" size={15} /> {taken ? `Retake ${lbl}` : `Take ${lbl}`}
-                    </button>
-                  );
-                })}
-                {imageFile && (
-                  <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={autofillFromPhoto} disabled={ocrBusy}>
-                    <Icon name="fact_check" size={15} color="#fff" /> {ocrBusy ? 'Reading…' : 'Auto-fill from photo'}
-                  </button>
-                )}
-              </div>
-              {/* Show the photo(s) you took/added, so you can see the document before/after auto-fill. */}
-              {files.filter((f) => /^image\//i.test(f.mime)).length > 0 && (
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
-                  {files.filter((f) => /^image\//i.test(f.mime)).map((f, i) => (
-                    <div key={i} style={{ textAlign: 'center' }}>
-                      <img src={`data:${f.mime};base64,${f.dataBase64}`} alt={f.name}
-                        style={{ width: 140, height: 96, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--fam-line,#E4E7EC)' }} />
-                      <div style={{ fontSize: 11, color: '#667085', marginTop: 2 }}>{f.name.replace(/\.[^.]+$/, '')}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            <p style={{ margin: '6px 0 0', fontSize: 11, color: '#98A2B3' }}>Images or PDF, up to 8 MB each. Executables and archives are blocked. Add a photo, then “Auto-fill from photo” to read the details automatically.</p>
-            {ocrMsg && <p style={{ margin: '6px 0 0', fontSize: 11.5, color: ocrMsg.startsWith('Auto-filled') ? '#067647' : '#9A6700' }}>{ocrMsg}</p>}
-          </div>
-
-          {autofilled && (
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: 10, background: verified ? '#ECFDF3' : '#FFF7E6', border: `1px solid ${verified ? '#A6F4C5' : '#FFE6B0'}`, borderRadius: 10, fontSize: 12.5, color: verified ? '#067647' : '#7A4D00' }}>
-              <span style={{ flex: 1 }}>These details were auto-filled from your photo. Please review them against the document, then confirm.</span>
-              <button type="button" className="anv-btn" onClick={() => setVerified((v) => !v)} style={verified ? { borderColor: '#067647', color: '#067647' } : undefined}>
-                <Icon name={verified ? 'check' : 'fact_check'} size={14} color={verified ? '#067647' : undefined} /> {verified ? 'Verified' : 'I’ve verified these'}
               </button>
             </div>
           )}
