@@ -22,6 +22,7 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -94,3 +95,36 @@ jobs:
             $SUDO env CERTBOT_EMAIL="${CERTBOT_EMAIL:-}" bash /var/www/anvaya-dev/infra/scripts/deploy-dev.sh
         env:
           CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
+
+      # On failure, capture server state and file it as a GitHub issue (readable via the API —
+      # the Actions run logs live on storage the maintainer's tooling can't reach).
+      - name: Diagnose dev failure → GitHub issue
+        if: failure()
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          envs: GH_TOKEN
+          script: |
+            set +e
+            {
+              echo "### docker ps (anvaya)"; docker ps -a --format '{{.Names}} | {{.Status}}' | grep anvaya
+              echo "### anvaya-fabric-dev logs"; docker logs --tail 50 anvaya-fabric-dev 2>&1
+              echo "### anvaya-web-dev logs"; docker logs --tail 30 anvaya-web-dev 2>&1
+              echo "### nginx -t"; docker exec shitaleco-nginx-1 nginx -t 2>&1
+              echo "### letsencrypt live"; ls /etc/letsencrypt/live/ 2>&1
+              echo "### dns"; getent hosts dev.anvaya.one api.dev.anvaya.one 2>&1
+            } > /tmp/devdiag.txt 2>&1
+            python3 - "$GH_TOKEN" <<'PY'
+            import json,sys,urllib.request
+            body=open('/tmp/devdiag.txt').read()[:55000]
+            data=json.dumps({"title":"Dev deploy diagnostics","body":"```\n"+body+"\n```"}).encode()
+            req=urllib.request.Request("https://api.github.com/repos/kammelaraj-arch/Anvaya/issues",data=data,
+              headers={"Authorization":"Bearer "+sys.argv[1],"Accept":"application/vnd.github+json","User-Agent":"anvaya-deploy"})
+            try: print("issue:",urllib.request.urlopen(req).status)
+            except Exception as e: print("issue create failed:",e)
+            PY
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

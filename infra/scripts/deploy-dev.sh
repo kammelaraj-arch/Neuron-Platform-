@@ -84,46 +84,52 @@ for ctr in "$API_CTR:$API_PORT/health" "$WEB_CTR:$WEB_PORT/api/health"; do
 done
 
 echo "==> Add dev vhosts (add-only, gated by nginx -t)"
+# Cert-aware vhost: TLS block ONLY when the cert already exists (so a not-yet-issued cert never
+# breaks nginx -t); otherwise serve over HTTP so dev is reachable while the cert is pending.
+cert_exists() { docker exec "$NGINX_CTR" test -f "/etc/letsencrypt/live/$1/fullchain.pem" 2>/dev/null; }
 write_vhost() {
   local domain="$1" target="$2"
-  cat > "$CONFD/anvaya-${domain}.conf" <<NGINX
-server {
-    listen 80; listen [::]:80; server_name ${domain};
-    location /.well-known/acme-challenge/ { root ${WEBROOT}; }
-    location / { return 301 https://\$host\$request_uri; }
-}
-server {
-    listen 443 ssl; listen [::]:443 ssl; server_name ${domain};
-    ssl_certificate     /etc/letsencrypt/live/${domain}/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/${domain}/privkey.pem;
-    add_header X-Robots-Tag "noindex, nofollow" always;
-    client_max_body_size 12m;
-    location / { proxy_pass http://${target}; proxy_set_header Host \$host; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto \$scheme; }
-}
+  local proxy="location / { proxy_pass http://${target}; proxy_set_header Host \$host; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto \$scheme; }"
+  if cert_exists "$domain"; then
+    cat > "$CONFD/anvaya-${domain}.conf" <<NGINX
+server { listen 80; listen [::]:80; server_name ${domain};
+  location /.well-known/acme-challenge/ { root ${WEBROOT}; }
+  location / { return 301 https://\$host\$request_uri; } }
+server { listen 443 ssl; listen [::]:443 ssl; server_name ${domain};
+  ssl_certificate /etc/letsencrypt/live/${domain}/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/${domain}/privkey.pem;
+  add_header X-Robots-Tag "noindex, nofollow" always; client_max_body_size 12m;
+  ${proxy} }
 NGINX
-}
-# Need a cert to exist before the 443 block loads. Issue via webroot first using a temp HTTP-only vhost.
-issue_cert() {
-  local domain="$1"
-  [ -d "/etc/letsencrypt/live/${domain}" ] && return 0
-  cat > "$CONFD/anvaya-${domain}.conf" <<NGINX
-server { listen 80; listen [::]:80; server_name ${domain}; location /.well-known/acme-challenge/ { root ${WEBROOT}; } location / { return 200 'ok'; } }
+  else
+    cat > "$CONFD/anvaya-${domain}.conf" <<NGINX
+server { listen 80; listen [::]:80; server_name ${domain};
+  location /.well-known/acme-challenge/ { root ${WEBROOT}; }
+  add_header X-Robots-Tag "noindex, nofollow" always; client_max_body_size 12m;
+  ${proxy} }
 NGINX
-  docker exec "$NGINX_CTR" nginx -t >/dev/null 2>&1 && docker exec "$NGINX_CTR" nginx -s reload || true
-  docker exec "$CERTBOT_CTR" certbot certonly --webroot -w "$WEBROOT" -d "${domain}" --non-interactive --agree-tos -m "$EMAIL" || echo "    cert for ${domain} pending (DNS must point here)"
+  fi
 }
-
-for d in "$WEB_DOMAIN" "$API_DOMAIN"; do issue_cert "$d"; done
-write_vhost "$WEB_DOMAIN" "${WEB_CTR}:${WEB_PORT}"
-write_vhost "$API_DOMAIN" "${API_CTR}:${API_PORT}"
-
-if docker exec "$NGINX_CTR" nginx -t >/dev/null 2>&1; then
-  docker exec "$NGINX_CTR" nginx -s reload
-  echo "==> dev nginx live: https://${WEB_DOMAIN} + https://${API_DOMAIN}"
-else
+reload_gated() {
+  if docker exec "$NGINX_CTR" nginx -t >/dev/null 2>&1; then docker exec "$NGINX_CTR" nginx -s reload; return 0; fi
   echo "ERROR: nginx -t failed — removing dev vhosts so Shital/prod keep serving"
+  docker exec "$NGINX_CTR" nginx -t 2>&1 | tail -5 || true
   rm -f "$CONFD/anvaya-${WEB_DOMAIN}.conf" "$CONFD/anvaya-${API_DOMAIN}.conf"
   docker exec "$NGINX_CTR" nginx -s reload || true
   exit 1
-fi
+}
+
+# 1) HTTP vhosts first (enables the ACME webroot challenge + immediate reachability).
+write_vhost "$WEB_DOMAIN" "${WEB_CTR}:${WEB_PORT}"
+write_vhost "$API_DOMAIN" "${API_CTR}:${API_PORT}"
+reload_gated
+# 2) Issue/renew certs via the certbot container (best-effort; needs DNS pointing here).
+for d in "$WEB_DOMAIN" "$API_DOMAIN"; do
+  cert_exists "$d" || docker exec "$CERTBOT_CTR" certbot certonly --webroot -w "$WEBROOT" -d "$d" --non-interactive --agree-tos -m "$EMAIL" || echo "    cert pending for $d"
+done
+# 3) Re-write vhosts (now TLS where the cert exists) + reload.
+write_vhost "$WEB_DOMAIN" "${WEB_CTR}:${WEB_PORT}"
+write_vhost "$API_DOMAIN" "${API_CTR}:${API_PORT}"
+reload_gated
+cert_exists "$WEB_DOMAIN" && echo "==> dev live: https://${WEB_DOMAIN}" || echo "==> dev live over HTTP (cert pending): http://${WEB_DOMAIN}"
 echo "==> Dev deploy complete."
