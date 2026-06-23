@@ -25,8 +25,13 @@ export function providerInfo(region: RegionCode, keys: AddressKeys): { provider:
       ? { provider: 'ideal-postcodes', configured: true }
       : { provider: 'postcodes.io', configured: true };
   }
-  if (region === 'IN' || region === 'US') return { provider: 'google', configured: Boolean(keys.googleMapsKey) };
-  return { provider: 'none', configured: false };
+  if (region === 'IN' || region === 'US') {
+    // Google gives the best structured results when keyed; OpenStreetMap/Nominatim is the FREE,
+    // keyless default so address lookup always works out of the box.
+    return keys.googleMapsKey ? { provider: 'google', configured: true } : { provider: 'openstreetmap', configured: true };
+  }
+  // Any other region: free OpenStreetMap by default.
+  return { provider: 'openstreetmap', configured: true };
 }
 
 async function getJson(url: string, headers?: Record<string, string>): Promise<unknown> {
@@ -117,9 +122,38 @@ function mapGoogle(res: GoogleResult, region: RegionCode): AddressCandidate {
   return base;
 }
 
+// Free, keyless worldwide lookup via OpenStreetMap's Nominatim. Their usage policy asks for a
+// descriptive User-Agent and modest volume — fine for interactive, user-triggered address search.
+interface NominatimResult {
+  display_name: string;
+  address?: {
+    house_number?: string; road?: string; neighbourhood?: string; suburb?: string;
+    city?: string; town?: string; village?: string; county?: string; state_district?: string;
+    state?: string; postcode?: string; country?: string;
+  };
+}
+function mapNominatim(r: NominatimResult, region: RegionCode): AddressCandidate {
+  const a = r.address ?? {};
+  const line1 = [a.house_number, a.road].filter(Boolean).join(' ') || undefined;
+  const city = a.city || a.town || a.village;
+  const district = a.county || a.state_district;
+  const base: AddressCandidate = { label: r.display_name, line1, city, district, state: a.state, country: a.country };
+  if (region === 'IN') { base.locality = a.suburb || a.neighbourhood; base.pinCode = a.postcode; }
+  else if (region === 'US') { base.zip = a.postcode; }
+  else { base.postcode = a.postcode; }
+  return base;
+}
+async function lookupNominatim(q: string, region: RegionCode): Promise<AddressCandidate[]> {
+  const cc = region === 'IN' ? '&countrycodes=in' : region === 'US' ? '&countrycodes=us' : region === 'UK' ? '&countrycodes=gb' : '';
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8${cc}&q=${encodeURIComponent(q)}`;
+  const data = await getJson(url, { 'User-Agent': 'Anvaya/1.0 (https://anvaya.one)', 'Accept-Language': 'en' }) as NominatimResult[] | null;
+  return (data ?? []).map((r) => mapNominatim(r, region));
+}
+
 export async function lookupAddress(region: RegionCode, q: string, keys: AddressKeys): Promise<AddressCandidate[]> {
   if (!q || !q.trim()) return [];
   if (region === 'UK') return lookupUK(q, keys.idealKey);
-  if (region === 'IN' || region === 'US') return lookupGoogle(q, region, keys.googleMapsKey);
-  return [];
+  if ((region === 'IN' || region === 'US') && keys.googleMapsKey) return lookupGoogle(q, region, keys.googleMapsKey);
+  // Free default for IN/US (no key) and any other region.
+  return lookupNominatim(q, region);
 }

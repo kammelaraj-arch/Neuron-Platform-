@@ -98,6 +98,15 @@ export const CONNECTION_TYPES: ConnectionTypeDef[] = [
   ] },
 ];
 
+// Record WHICH external account each integration uses (e.g. kammelaraj@gmail.com for Gmail, the
+// Ideal Postcodes account email). Stored against the data source for traceability/management;
+// non-secret. Added to every non-database integration so it's captured consistently. Databases
+// already carry their own user field.
+const ACCOUNT_FIELD: ConfigFieldDef = { key: 'account', label: 'Account used for this integration (email / login)', placeholder: 'name@example.com' };
+for (const t of CONNECTION_TYPES) {
+  if (t.group !== 'Database' && !t.fields.some((f) => f.key === 'account')) t.fields.unshift(ACCOUNT_FIELD);
+}
+
 const BY_KIND = new Map(CONNECTION_TYPES.map((t) => [t.kind, t]));
 export const connectionType = (kind: string): ConnectionTypeDef | undefined => BY_KIND.get(kind);
 export const isConnectionKind = (kind: string): boolean => BY_KIND.has(kind);
