@@ -65,10 +65,11 @@ export const CONNECTION_TYPES: ConnectionTypeDef[] = [
     { key: 'api_key', label: 'API key', type: 'password', secret: true, required: true },
   ] },
   // --- Document OCR / AI vision (auto-fill a record from a photo of the document) ---
+  // Default is FREE in-process Tesseract (no key). Add a key only to switch to a cloud vision model.
   { kind: 'document_ai', label: 'Document OCR / AI vision (auto-fill from a photo)', group: 'AI & OCR', fields: [
-    { key: 'provider', label: 'Provider (openai | anthropic)', required: true, placeholder: 'openai' },
-    { key: 'api_key', label: 'API key', type: 'password', secret: true, required: true },
-    { key: 'model', label: 'Model', placeholder: 'gpt-4o-mini / claude-3-5-sonnet-latest' },
+    { key: 'provider', label: 'Provider (tesseract = free default · openai · anthropic)', placeholder: 'tesseract' },
+    { key: 'api_key', label: 'API key (only for openai / anthropic)', type: 'password', secret: true },
+    { key: 'model', label: 'Model (cloud only)', placeholder: 'gpt-4o-mini / claude-3-5-sonnet-latest' },
     { key: 'endpoint', label: 'API endpoint (optional override)', type: 'url' },
   ] },
   // --- Contacts import (OAuth, per fabric) ---

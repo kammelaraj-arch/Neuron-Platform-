@@ -21,9 +21,12 @@ export class ExtractController {
   async extract(@CurrentUser() p: Principal, @Body() body: ExtractBody) {
     if (!body?.imageBase64 || !body.type) throw new BadRequestException('image and type are required');
     const fabric: Fabric = body.country && isFabric(body.country) ? body.country : p.region;
-    const apiKey = await this.settings.resolveByKind(fabric, 'document_ai', 'api_key');
-    if (!apiKey) return { configured: false, fields: {} as Record<string, string> };
-    const provider = (await this.settings.resolveByKind(fabric, 'document_ai', 'provider')) || 'openai';
+    // Provider defaults to the FREE in-process Tesseract — so auto-fill works out of the box with
+    // no configuration. An admin can switch a fabric to openai/anthropic (with a key) for higher
+    // accuracy; those require a key, Tesseract does not.
+    const provider = ((await this.settings.resolveByKind(fabric, 'document_ai', 'provider')) || 'tesseract').toLowerCase();
+    const apiKey = (await this.settings.resolveByKind(fabric, 'document_ai', 'api_key')) || '';
+    if (provider !== 'tesseract' && !apiKey) return { configured: false, fields: {} as Record<string, string> };
     const model = (await this.settings.resolveByKind(fabric, 'document_ai', 'model')) || '';
     const endpoint = await this.settings.resolveByKind(fabric, 'document_ai', 'endpoint');
     try {
