@@ -78,15 +78,32 @@ if [ "$healthy" != "1" ]; then
   exit 1
 fi
 
+# Preserve the last-good vhost so a failed deploy can never take anvaya.one down.
+# (A prior outage was caused by deleting anvaya.conf on failure: port 443 then fell
+# through to Shital's default_server cert -> ERR_CERT_COMMON_NAME_INVALID.)
+VHOST_BAK=""
+if [ -f "$VHOST" ]; then
+  VHOST_BAK="${VHOST}.lastgood"
+  cp -f "$VHOST" "$VHOST_BAK"
+  echo "==> Backed up existing vhost -> $VHOST_BAK (restored if this deploy fails nginx -t)"
+fi
+
 # Validate INSIDE the container, then reload ONLY if the whole config (Shital's +
-# ours) is valid. On failure, pull our file so Shital's next reload stays clean.
+# ours) is valid. On failure, RESTORE the last-good vhost (keep anvaya.one up) — or,
+# if there was none, remove ours so Shital's next reload stays clean.
 reload_or_rollback() {
   if docker exec "$NGINX_CTR" nginx -t; then
     docker exec "$NGINX_CTR" nginx -s reload
     echo "    reloaded $NGINX_CTR"
   else
-    echo "ERROR: nginx -t failed in $NGINX_CTR — NOT reloading; removing our vhost (Shital untouched)"
-    rm -f "$VHOST"
+    if [ -n "$VHOST_BAK" ] && [ -f "$VHOST_BAK" ]; then
+      echo "ERROR: nginx -t failed in $NGINX_CTR — restoring last-good vhost so anvaya.one stays up (Shital untouched)"
+      cp -f "$VHOST_BAK" "$VHOST"
+      docker exec "$NGINX_CTR" nginx -t && docker exec "$NGINX_CTR" nginx -s reload || true
+    else
+      echo "ERROR: nginx -t failed in $NGINX_CTR — no prior vhost to restore; removing ours (Shital untouched)"
+      rm -f "$VHOST"
+    fi
     return 1
   fi
 }
@@ -180,11 +197,23 @@ echo "    config route OK: anvaya.one -> ${APP_CTR}:${PORT}"
 # selects the anvaya 443 vhost; a Host header alone does not). Confirms the real
 # page comes back over HTTPS, not Shital and not blank.
 if [ -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" ]; then
-  TITLE=$(curl -sk -m 10 --resolve "anvaya.one:443:127.0.0.1" "https://anvaya.one/" | grep -o '<title>[^<]*</title>' | head -1)
+  # First, validate the served certificate's CN/SAN actually covers anvaya.one — this
+  # is the exact failure (ERR_CERT_COMMON_NAME_INVALID) we are guarding against. Pull
+  # the leaf cert that 443 presents for SNI=anvaya.one and assert the subject/SAN.
+  CERT_TXT=$(echo | openssl s_client -connect 127.0.0.1:443 -servername anvaya.one 2>/dev/null \
+               | openssl x509 -noout -subject -ext subjectAltName 2>/dev/null)
+  echo "    served cert: ${CERT_TXT//$'\n'/ | }"
+  echo "$CERT_TXT" | grep -qi 'anvaya\.one' \
+    && echo "VERIFIED: 443 presents a cert for anvaya.one (CN/SAN match)" \
+    || { echo "ERROR: 443 cert does NOT cover anvaya.one (would be ERR_CERT_COMMON_NAME_INVALID)"; exit 1; }
+
+  # Then a full TLS-validating fetch (NO -k): the LE chain must verify against the
+  # system trust store, proving a real browser would accept it.
+  TITLE=$(curl -s -m 10 --resolve "anvaya.one:443:127.0.0.1" "https://anvaya.one/" | grep -o '<title>[^<]*</title>' | head -1)
   echo "    HTTPS title: ${TITLE:-<none>}"
   echo "$TITLE" | grep -qi 'Anvaya' \
-    && echo "VERIFIED: https://anvaya.one returns the Anvaya portal (SNI-correct)" \
-    || { echo "ERROR: https://anvaya.one did not return the Anvaya page"; exit 1; }
+    && echo "VERIFIED: https://anvaya.one returns the Anvaya portal (cert-validated, SNI-correct)" \
+    || { echo "ERROR: https://anvaya.one did not return the Anvaya page (or cert failed to validate)"; exit 1; }
 fi
 
 echo "==> Done. Shital config/containers never edited; only $APP_CTR (on $NET) and $VHOST were added."
