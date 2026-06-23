@@ -165,6 +165,8 @@ export interface PersonPatch {
 export interface ConnectProvider { id: 'google' | 'microsoft'; label: string; configured: boolean; connected: boolean }
 export interface ImportedContact { name?: string; emails: string[]; phones: string[] }
 export interface ImportContactsResult { provider: string; count: number; contacts: ImportedContact[] }
+export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean }
+export interface MailResult { provider: string; count: number; messages: MailMessage[] }
 
 // Per-fabric configuration management (data sources + typed connection config).
 export interface ConfigFieldDef { key: string; label: string; type?: string; secret?: boolean; required?: boolean; placeholder?: string }
@@ -216,6 +218,7 @@ export const api = {
     providers: () => call<ConnectProvider[]>('/connect/providers'),
     start: (provider: string) => call<{ url: string }>(`/connect/${provider}/start`),
     importContacts: (provider: string) => call<ImportContactsResult>(`/connect/${provider}/import-contacts`, { method: 'POST' }),
+    mail: (provider: string) => call<MailResult>(`/connect/${provider}/mail`, { method: 'POST' }),
   },
   // Platform Admin → Configuration management: per-fabric data sources + typed connection
   // config (DB/API/address/OAuth/storage). Platform admin only.

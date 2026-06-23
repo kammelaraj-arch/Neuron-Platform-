@@ -25,18 +25,22 @@ export interface OAuthProviderDef {
 const PROVIDERS: Record<ProviderId, OAuthProviderDef> = {
   google: {
     id: 'google',
-    label: 'Google (Gmail) contacts',
+    label: 'Google (Gmail)',
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
-    scopes: ['https://www.googleapis.com/auth/contacts.readonly'],
+    // Read-only contacts + mailbox; offline access (refresh token) is requested via access_type.
+    scopes: [
+      'https://www.googleapis.com/auth/contacts.readonly',
+      'https://www.googleapis.com/auth/gmail.readonly',
+    ],
     contactsUrl: 'https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers&pageSize=1000',
   },
   microsoft: {
     id: 'microsoft',
-    label: 'Microsoft (Outlook) contacts',
+    label: 'Microsoft (Outlook)',
     authUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
     tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
-    scopes: ['Contacts.Read', 'offline_access', 'User.Read'],
+    scopes: ['Contacts.Read', 'Mail.Read', 'offline_access', 'User.Read'],
     contactsUrl: 'https://graph.microsoft.com/v1.0/me/contacts?$top=500&$select=displayName,emailAddresses,homePhones,mobilePhone,businessPhones',
   },
 };
@@ -165,5 +169,52 @@ function mapMicrosoft(json: unknown): ImportedContact[] {
     ...(c.displayName ? { name: c.displayName } : {}),
     emails: (c.emailAddresses ?? []).map((e) => e.address).filter((v): v is string => !!v),
     phones: [...(c.homePhones ?? []), ...(c.businessPhones ?? []), ...(c.mobilePhone ? [c.mobilePhone] : [])],
+  }));
+}
+
+// --- Mailbox read (recent message metadata only — never the full body) -------------------------
+export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean }
+
+/** Fetch recent message headers + snippet from the connected mailbox. Read-only; metadata only. */
+export async function fetchMail(id: ProviderId, accessToken: string, limit = 25): Promise<MailMessage[]> {
+  try {
+    return id === 'google' ? await fetchGmail(accessToken, limit) : await fetchGraphMail(accessToken, limit);
+  } catch {
+    return [];
+  }
+}
+
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+interface GmailList { messages?: Array<{ id?: string }> }
+interface GmailMsg { id?: string; snippet?: string; labelIds?: string[]; payload?: { headers?: Array<{ name?: string; value?: string }> } }
+async function fetchGmail(token: string, limit: number): Promise<MailMessage[]> {
+  const list = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${limit}&q=newer_than:120d`, { headers: auth(token) });
+  if (!list.ok) return [];
+  const ids = ((await list.json()) as GmailList).messages ?? [];
+  const out = await Promise.all(ids.slice(0, limit).map(async ({ id }) => {
+    if (!id) return null;
+    const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`, { headers: auth(token) });
+    if (!r.ok) return null;
+    const m = (await r.json()) as GmailMsg;
+    const h = (n: string) => m.payload?.headers?.find((x) => x.name?.toLowerCase() === n)?.value ?? '';
+    const d = h('Date');
+    return { id: id, from: h('From'), subject: h('Subject'), date: d ? new Date(d).toISOString() : '', snippet: m.snippet ?? '', unread: (m.labelIds ?? []).includes('UNREAD') } as MailMessage;
+  }));
+  return out.filter((x): x is MailMessage => x !== null);
+}
+
+interface GraphMail { value?: Array<{ id?: string; subject?: string; from?: { emailAddress?: { name?: string; address?: string } }; receivedDateTime?: string; bodyPreview?: string; isRead?: boolean }> }
+async function fetchGraphMail(token: string, limit: number): Promise<MailMessage[]> {
+  const r = await fetch(`https://graph.microsoft.com/v1.0/me/messages?$top=${limit}&$select=subject,from,receivedDateTime,bodyPreview,isRead&$orderby=receivedDateTime desc`, { headers: auth(token) });
+  if (!r.ok) return [];
+  const data = (await r.json()) as GraphMail;
+  return (data.value ?? []).map((m) => ({
+    id: m.id ?? '',
+    from: [m.from?.emailAddress?.name, m.from?.emailAddress?.address].filter(Boolean).join(' ') || m.from?.emailAddress?.address || '',
+    subject: m.subject ?? '',
+    date: m.receivedDateTime ?? '',
+    snippet: m.bodyPreview ?? '',
+    unread: m.isRead === false,
   }));
 }

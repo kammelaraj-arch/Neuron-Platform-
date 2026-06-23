@@ -19,7 +19,7 @@ import { SettingsService } from '../settings/settings.service';
 import * as s from '../db/schema';
 import {
   PROVIDER_IDS, isProviderId, providerDef, buildAuthUrl, signState, verifyState,
-  exchangeCode, refreshAccess, fetchContacts, type ProviderId, type TokenSet, type Creds,
+  exchangeCode, refreshAccess, fetchContacts, fetchMail, type ProviderId, type TokenSet, type Creds,
 } from './oauth.providers';
 
 const COOKIE = 'anv_session';
@@ -147,6 +147,32 @@ export class ConnectController {
     }
     const contacts = await fetchContacts(provider, tokens.accessToken);
     return { provider, count: contacts.length, contacts };
+  }
+
+  // Read recent mailbox messages (metadata + snippet only) from a connected account. Refreshes the
+  // access token when needed. Read-only; nothing is stored — the client renders/scans them live.
+  @Post(':provider/mail')
+  @UseGuards(AuthGuard)
+  async importMail(@CurrentUser() p: Principal, @Param('provider') provider: string) {
+    if (!isProviderId(provider)) throw new BadRequestException('Unknown provider');
+    const messages = await fetchMail(provider, await this.freshAccessToken(provider, p));
+    return { provider, count: messages.length, messages };
+  }
+
+  // Decrypt the stored OAuth token for the caller's connection, refreshing it if near expiry.
+  private async freshAccessToken(provider: ProviderId, p: Principal): Promise<string> {
+    const circleId = this.circleOf(p);
+    const db = this.router.db(p.region);
+    const row = (await db.select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.providerId, provider))))[0];
+    const stored = (row?.config as { token?: EnvelopeEnvelope } | null)?.token;
+    if (!row || !stored) throw new BadRequestException('Account not connected');
+    let tokens = this.crypto.openJson<TokenSet>(stored, this.aad(provider, circleId));
+    if (tokens.expiresAt < Date.now() + 30_000 && tokens.refreshToken) {
+      const creds = await this.credsFor(provider, p.region);
+      const refreshed = creds ? await refreshAccess(provider, tokens.refreshToken, creds) : null;
+      if (refreshed) { tokens = { ...refreshed, refreshToken: refreshed.refreshToken ?? tokens.refreshToken }; await this.persistToken(provider, p.region, circleId, p.userId, tokens); }
+    }
+    return tokens.accessToken;
   }
 
   private async persistToken(provider: ProviderId, region: Principal['region'], circleId: string, userId: string, tokens: TokenSet) {
