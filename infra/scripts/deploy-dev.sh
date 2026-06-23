@@ -89,6 +89,9 @@ echo "==> Add dev vhosts (add-only, gated by nginx -t)"
 cert_exists() { docker exec "$NGINX_CTR" test -f "/etc/letsencrypt/live/$1/fullchain.pem" 2>/dev/null; }
 write_vhost() {
   local domain="$1" target="$2"
+  # Preserve the last-good vhost so a failed deploy can be rolled back to it (keeping
+  # dev up) rather than deleted (which would drop dev to the default_server cert).
+  [ -f "$CONFD/anvaya-${domain}.conf" ] && cp -f "$CONFD/anvaya-${domain}.conf" "$CONFD/anvaya-${domain}.conf.lastgood"
   local proxy="location / { proxy_pass http://${target}; proxy_set_header Host \$host; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto \$scheme; }"
   if cert_exists "$domain"; then
     cat > "$CONFD/anvaya-${domain}.conf" <<NGINX
@@ -112,9 +115,15 @@ NGINX
 }
 reload_gated() {
   if docker exec "$NGINX_CTR" nginx -t >/dev/null 2>&1; then docker exec "$NGINX_CTR" nginx -s reload; return 0; fi
-  echo "ERROR: nginx -t failed — removing dev vhosts so Shital/prod keep serving"
+  echo "ERROR: nginx -t failed — restoring last-good dev vhosts (or removing if none) so Shital/prod keep serving"
   docker exec "$NGINX_CTR" nginx -t 2>&1 | tail -5 || true
-  rm -f "$CONFD/anvaya-${WEB_DOMAIN}.conf" "$CONFD/anvaya-${API_DOMAIN}.conf"
+  for d in "$WEB_DOMAIN" "$API_DOMAIN"; do
+    if [ -f "$CONFD/anvaya-${d}.conf.lastgood" ]; then
+      cp -f "$CONFD/anvaya-${d}.conf.lastgood" "$CONFD/anvaya-${d}.conf"
+    else
+      rm -f "$CONFD/anvaya-${d}.conf"
+    fi
+  done
   docker exec "$NGINX_CTR" nginx -s reload || true
   exit 1
 }
