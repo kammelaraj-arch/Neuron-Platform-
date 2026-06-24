@@ -92,6 +92,7 @@ export function MailCompose({ mode, original, accounts, defaultConnId, inline, o
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
   const [contacts, setContacts] = useState<Suggestion[]>([]);
+  const [showOrig, setShowOrig] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -190,6 +191,16 @@ export function MailCompose({ mode, original, accounts, defaultConnId, inline, o
       </div>
 
       <div ref={body} className="mc-body" contentEditable suppressContentEditableWarning data-util role="textbox" aria-label="Message body" aria-multiline="true" />
+
+      {original && mode !== 'compose' && (
+        <div className="mc-orig">
+          <button type="button" className="mc-orig-toggle" onClick={() => setShowOrig((o) => !o)}>{showOrig ? '▾ Hide previous message' : '▸ Show previous message'}</button>
+          {showOrig && (
+            <iframe title="previous message" sandbox="" className="mc-orig-body"
+              srcDoc={original.bodyHtml || `<!doctype html><meta charset="utf-8"><body style="font-family:system-ui,-apple-system,sans-serif;font-size:13px;color:#475467;white-space:pre-wrap;word-break:break-word;padding:8px">${(original.bodyText || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!))}</body>`} />
+          )}
+        </div>
+      )}
 
       {err && <div className="mc-err">{err}{needsReconnect && provider && <button type="button" className="mc-reconnect" onClick={reconnect}>Reconnect now →</button>}</div>}
       <div className="mc-foot">

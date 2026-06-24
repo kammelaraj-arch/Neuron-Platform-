@@ -5,7 +5,7 @@
 // reading pane (action bar + full body in a sandboxed iframe + attachments). Write actions
 // (reply/forward/compose/delete/move) arrive in the write-enabled phase.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Icon } from '@anvaya/ui-web';
 import { api, apiEnabled, ApiError, type MailMessage, type MailDetail, type MailAttachment } from '@/lib/api';
@@ -55,6 +55,17 @@ export function OutlookInbox() {
   const [note, setNote] = useState('');
   const [compose, setCompose] = useState<ComposeMode | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Load (and refresh) the merged mailbox. Used on mount, on a 60s poll, on manual refresh, and
+  // after sending — so new mail appears without reloading the page. Keeps the current selection.
+  const loadMail = useCallback(async (showSpinner = false) => {
+    if (!apiEnabled()) return;
+    if (showSpinner) setRefreshing(true);
+    try { const mail = await api.connect.mailAll(); setMsgs(mail.messages); setErr(''); }
+    catch { setErr('Could not load your mail just now.'); }
+    finally { if (showSpinner) setRefreshing(false); }
+  }, []);
 
   useEffect(() => {
     if (!apiEnabled()) { setLoading(false); return; }
@@ -66,6 +77,12 @@ export function OutlookInbox() {
       finally { setLoading(false); }
     })();
   }, []);
+
+  // Auto-refresh every 60s (skip while composing so a poll can't disrupt a half-written message).
+  useEffect(() => {
+    const id = setInterval(() => { if (!compose) void loadMail(false); }, 60_000);
+    return () => clearInterval(id);
+  }, [loadMail, compose]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -122,7 +139,7 @@ export function OutlookInbox() {
   };
   const soon = (what: string) => setNote(`${what} arrives in the next update.`);
 
-  const onSent = (msg: string) => { setCompose(null); setNote(msg); };
+  const onSent = (msg: string) => { setCompose(null); setNote(msg); void loadMail(true); };
   const saveSender = async () => {
     if (!detail) return;
     const m = detail.from.match(/<([^>]+)>/);
@@ -155,7 +172,7 @@ export function OutlookInbox() {
   const inlineCompose = compose && compose !== 'compose' ? compose : null;
 
   return (
-    <div className={`mail-shell ${selId ? 'reading' : ''}`}>
+    <div className={`mail-shell ${selId || compose ? 'reading' : ''}`}>
       {/* LIST */}
       <div className="mail-list">
         <div className="mail-pills">
@@ -169,7 +186,8 @@ export function OutlookInbox() {
             <span className={`mail-cbox ${allOnPageChecked ? 'on' : ''}`}>{allOnPageChecked ? <Icon name="check" size={12} color="#fff" /> : null}</span>
           </button>
           <div className="mail-search"><Icon name="search" size={14} color="#8A94A6" /><input data-util type="text" placeholder="Search mail" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
-          <button type="button" className="mail-compose" onClick={() => setCompose('compose')} title="New message"><Icon name="add" size={14} color="#fff" /> <span>New</span></button>
+          <button type="button" className="mail-refresh" onClick={() => loadMail(true)} disabled={refreshing} title="Refresh" aria-label="Refresh">{refreshing ? '…' : '↻'}</button>
+          <button type="button" className="mail-compose" onClick={() => { setSelId(null); setCompose('compose'); }} title="New message"><Icon name="add" size={14} color="#fff" /> <span>New</span></button>
         </div>
         {checked.size > 0 && (
           <div className="mail-bulkbar">
@@ -222,7 +240,10 @@ export function OutlookInbox() {
           <button type="button" className="mail-action" disabled={!detail} onClick={() => soon('Share')}>Share</button>
         </div>
         {note && <div className="mail-note" onClick={() => setNote('')}>{note}</div>}
-        {!selId ? <div className="dash-empty" style={{ margin: 'auto' }}>Select a message to read it.</div>
+        {/* New message composes INLINE in this pane too (same surface as reply/forward — no popup). */}
+        {compose === 'compose' ? (
+          <MailCompose mode="compose" accounts={accounts} inline {...(detail?.connId ? { defaultConnId: detail.connId } : {})} onClose={() => setCompose(null)} onSent={onSent} />
+        ) : !selId ? <div className="dash-empty" style={{ margin: 'auto' }}>Select a message to read it, or hit New to compose.</div>
           : detailLoading ? <div className="dash-empty" style={{ margin: 'auto' }}>Opening…</div>
           : detailErr ? <div className="dash-empty" style={{ margin: 'auto', color: '#B42318' }}>{detailErr}</div>
           : detail ? (
@@ -253,11 +274,6 @@ export function OutlookInbox() {
             </>
           ) : null}
       </div>
-
-      {/* New message opens as a modal (no message context); reply/forward are inline above. */}
-      {compose === 'compose' && (
-        <MailCompose mode="compose" accounts={accounts} {...(detail?.connId ? { defaultConnId: detail.connId } : {})} onClose={() => setCompose(null)} onSent={onSent} />
-      )}
     </div>
   );
 }
