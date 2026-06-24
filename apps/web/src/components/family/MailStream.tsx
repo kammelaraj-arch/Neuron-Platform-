@@ -23,6 +23,7 @@ const when = (iso: string) => { const t = Date.parse(iso); if (Number.isNaN(t)) 
 export function MailStream() {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [anyConnected, setAnyConnected] = useState(false);
+  const [sources, setSources] = useState<Array<{ account: string | null; provider: string; count: number; error?: string }>>([]);
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -34,6 +35,7 @@ export function MailStream() {
         const [accts, mail] = await Promise.all([api.connect.accounts(), api.connect.mailAll()]);
         setAnyConnected(accts.length > 0);
         setMsgs(mail.messages as Msg[]);
+        setSources(mail.sources ?? []);
       } catch { setErr('Could not load your mail just now.'); setMsgs([]); }
       finally { setLoading(false); }
     })();
@@ -49,7 +51,21 @@ export function MailStream() {
     );
   }
   if (err) return <div className="dash-empty">{err}</div>;
-  if (msgs && msgs.length === 0) return <div className="dash-empty">No recent messages found in your connected accounts.</div>;
+  if (msgs && msgs.length === 0) {
+    const failed = sources.filter((s) => s.error);
+    return (
+      <div className="dash-empty">
+        No recent messages found in your connected accounts.
+        {failed.length > 0 && (
+          <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 12.5, color: '#B42318' }}>
+            {failed.map((s, i) => (
+              <li key={i}>{s.provider}{s.account ? ` (${s.account})` : ''}: {s.error}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>

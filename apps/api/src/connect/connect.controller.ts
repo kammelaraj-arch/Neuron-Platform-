@@ -188,22 +188,31 @@ export class ConnectController {
     const circleId = this.circleOf(p);
     const rows = await this.router.db(p.region).select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')));
     const all: Array<MailMessage & { account?: string }> = [];
+    // Per-account outcome so the UI can explain an empty inbox (bad token / scope / network)
+    // instead of silently showing nothing.
+    const sources: Array<{ account: string | null; provider: string; count: number; error?: string }> = [];
     for (const row of rows) {
       const tag = row.account ? { account: row.account } : {};
+      const acct = row.account ?? null;
       if (row.providerId === 'imap') {
         const stored = (row.config as { imap?: EnvelopeEnvelope } | null)?.imap;
-        if (!stored) continue;
+        if (!stored) { sources.push({ account: acct, provider: 'imap', count: 0, error: 'no stored credentials' }); continue; }
         try {
           const creds = this.crypto.openJson<ImapCreds>(stored, this.aad('imap', circleId));
-          for (const m of await fetchMailImap(creds)) all.push({ ...m, ...tag });
-        } catch { /* skip a broken account */ }
+          const msgs = await fetchMailImap(creds);
+          for (const m of msgs) all.push({ ...m, ...tag });
+          sources.push({ account: acct, provider: 'imap', count: msgs.length });
+        } catch (e) { sources.push({ account: acct, provider: 'imap', count: 0, error: e instanceof Error ? e.message : 'IMAP read failed' }); }
       } else if (isProviderId(row.providerId)) {
         const token = await this.tokenForRow(row.providerId, p, row);
-        if (token) for (const m of await fetchMail(row.providerId, token)) all.push({ ...m, ...tag });
+        if (!token) { sources.push({ account: acct, provider: row.providerId, count: 0, error: 'token unavailable (expired — reconnect)' }); continue; }
+        const { messages, error } = await fetchMail(row.providerId, token);
+        for (const m of messages) all.push({ ...m, ...tag });
+        sources.push({ account: acct, provider: row.providerId, count: messages.length, ...(error ? { error } : {}) });
       }
     }
     all.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
-    return { count: all.length, messages: all };
+    return { count: all.length, messages: all, sources };
   }
 
   // Import contacts from ALL connected accounts of a provider, merged. Refreshes tokens as needed.
@@ -232,7 +241,10 @@ export class ConnectController {
     const all: Array<MailMessage & { account?: string }> = [];
     for (const row of rows) {
       const token = await this.tokenForRow(provider, p, row);
-      if (token) for (const m of await fetchMail(provider, token)) all.push({ ...m, ...(row.account ? { account: row.account } : {}) });
+      if (token) {
+        const { messages } = await fetchMail(provider, token);
+        for (const m of messages) all.push({ ...m, ...(row.account ? { account: row.account } : {}) });
+      }
     }
     return { provider, count: all.length, messages: all };
   }
@@ -249,13 +261,14 @@ export class ConnectController {
     const stored = (row.config as { token?: EnvelopeEnvelope } | null)?.token;
     if (!stored) return null;
     let tokens = this.crypto.openJson<TokenSet>(stored, this.aad(provider, circleId));
-    if (tokens.expiresAt < Date.now() + 30_000 && tokens.refreshToken) {
-      const creds = await this.credsFor(provider, p.region);
-      const refreshed = creds ? await refreshAccess(provider, tokens.refreshToken, creds) : null;
-      if (refreshed) {
-        tokens = { ...refreshed, refreshToken: refreshed.refreshToken ?? tokens.refreshToken };
-        await this.persistToken(provider, p.region, circleId, p.userId, tokens, row.account ?? null, row.id);
-      }
+    if (tokens.expiresAt < Date.now() + 30_000) {
+      // Access token expired/expiring — must refresh. If refresh isn't possible, return null so
+      // the caller reports "reconnect" rather than calling the API with a dead token (401).
+      const creds = tokens.refreshToken ? await this.credsFor(provider, p.region) : null;
+      const refreshed = creds && tokens.refreshToken ? await refreshAccess(provider, tokens.refreshToken, creds) : null;
+      if (!refreshed) return null;
+      tokens = { ...refreshed, refreshToken: refreshed.refreshToken ?? tokens.refreshToken };
+      await this.persistToken(provider, p.region, circleId, p.userId, tokens, row.account ?? null, row.id);
     }
     return tokens.accessToken;
   }

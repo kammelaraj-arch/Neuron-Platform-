@@ -222,12 +222,15 @@ export async function fetchAccount(id: ProviderId, accessToken: string): Promise
 // --- Mailbox read (recent message metadata only — never the full body) -------------------------
 export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean }
 
-/** Fetch recent message headers + snippet from the connected mailbox. Read-only; metadata only. */
-export async function fetchMail(id: ProviderId, accessToken: string, limit = 25): Promise<MailMessage[]> {
+/** Fetch recent message headers + snippet from the connected mailbox. Read-only; metadata only.
+ *  Returns the messages plus an error string (null on success) so the caller can report WHY a
+ *  mailbox came back empty (bad token / scope / network) instead of silently showing nothing. */
+export async function fetchMail(id: ProviderId, accessToken: string, limit = 25): Promise<{ messages: MailMessage[]; error: string | null }> {
   try {
-    return id === 'google' ? await fetchGmail(accessToken, limit) : await fetchGraphMail(accessToken, limit);
-  } catch {
-    return [];
+    const messages = id === 'google' ? await fetchGmail(accessToken, limit) : await fetchGraphMail(accessToken, limit);
+    return { messages, error: null };
+  } catch (e) {
+    return { messages: [], error: e instanceof Error ? e.message : 'mail fetch failed' };
   }
 }
 
@@ -237,7 +240,7 @@ interface GmailList { messages?: Array<{ id?: string }> }
 interface GmailMsg { id?: string; snippet?: string; labelIds?: string[]; payload?: { headers?: Array<{ name?: string; value?: string }> } }
 async function fetchGmail(token: string, limit: number): Promise<MailMessage[]> {
   const list = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${limit}&q=newer_than:120d`, { headers: auth(token) });
-  if (!list.ok) return [];
+  if (!list.ok) throw new Error(`Gmail API ${list.status}${list.status === 401 ? ' (token expired — reconnect)' : ''}`);
   const ids = ((await list.json()) as GmailList).messages ?? [];
   const out = await Promise.all(ids.slice(0, limit).map(async ({ id }) => {
     if (!id) return null;
@@ -254,7 +257,11 @@ async function fetchGmail(token: string, limit: number): Promise<MailMessage[]> 
 interface GraphMail { value?: Array<{ id?: string; subject?: string; from?: { emailAddress?: { name?: string; address?: string } }; receivedDateTime?: string; bodyPreview?: string; isRead?: boolean }> }
 async function fetchGraphMail(token: string, limit: number): Promise<MailMessage[]> {
   const r = await fetch(`https://graph.microsoft.com/v1.0/me/messages?$top=${limit}&$select=subject,from,receivedDateTime,bodyPreview,isRead&$orderby=receivedDateTime desc`, { headers: auth(token) });
-  if (!r.ok) return [];
+  if (!r.ok) {
+    let detail = '';
+    try { const j = await r.json() as { error?: { message?: string } }; detail = j.error?.message ? `: ${j.error.message}` : ''; } catch { /* non-JSON */ }
+    throw new Error(`Graph mail ${r.status}${detail}`);
+  }
   const data = (await r.json()) as GraphMail;
   return (data.value ?? []).map((m) => ({
     id: m.id ?? '',
