@@ -583,7 +583,8 @@ button {
 .mc-color { display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 7px; border: 1px solid #E2E9F3; background: #F8FAFD; border-radius: 6px; font-size: 12.5px; color: #3A4763; cursor: pointer; font-weight: 700; }
 .mc-color input { width: 16px; height: 16px; border: none; background: none; padding: 0; cursor: pointer; }
 .mc-body { flex: 1; min-height: 200px; max-height: 46vh; overflow: auto; padding: 14px; font-size: 14px; line-height: 1.55; color: #1F2A3D; outline: none; }
-.mc-err { margin: 0 14px; padding: 8px 10px; background: #FEF2F2; color: #B42318; border-radius: 8px; font-size: 12.5px; }
+.mc-err { margin: 0 14px; padding: 8px 10px; background: #FEF2F2; color: #B42318; border-radius: 8px; font-size: 12.5px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mc-reconnect { border: none; background: #B42318; color: #fff; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 650; cursor: pointer; }
 .mc-foot { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid #EEF1F7; }
 .mc-send { padding: 8px 20px; border: none; border-radius: 8px; background: #2547C8; color: #fff; font-weight: 650; font-size: 13.5px; cursor: pointer; }
 .mc-send:disabled { opacity: .6; cursor: default; }

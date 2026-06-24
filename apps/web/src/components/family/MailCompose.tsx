@@ -128,6 +128,15 @@ export function MailCompose({ mode, original, accounts, defaultConnId, inline, o
     }
   };
 
+  // The provider whose token needs send permission (for the one-click reconnect on a 403).
+  const provider = mode === 'compose' ? (accounts.find((a) => a.id === connId)?.provider ?? '') : (original?.provider ?? '');
+  const needsReconnect = /reconnect|permission|\b403\b/i.test(err);
+  const reconnect = async () => {
+    if (!provider) return;
+    try { const { url } = await api.connect.start(provider); window.location.href = url; }
+    catch { setErr('Could not start reconnect — open Settings → Email config to reconnect.'); }
+  };
+
   const card = (
     <div className={`mc-card ${inline ? 'mc-inline' : ''}`} onClick={(e) => e.stopPropagation()}>
       <div className="mc-head"><b>{title}</b><button type="button" className="mc-x" onClick={onClose} aria-label="Close">✕</button></div>
@@ -182,7 +191,7 @@ export function MailCompose({ mode, original, accounts, defaultConnId, inline, o
 
       <div ref={body} className="mc-body" contentEditable suppressContentEditableWarning data-util role="textbox" aria-label="Message body" aria-multiline="true" />
 
-      {err && <div className="mc-err">{err}</div>}
+      {err && <div className="mc-err">{err}{needsReconnect && provider && <button type="button" className="mc-reconnect" onClick={reconnect}>Reconnect now →</button>}</div>}
       <div className="mc-foot">
         <button type="button" className="mc-send" disabled={sending} onClick={submit}>{sending ? 'Sending…' : 'Send'}</button>
         <button type="button" className="mc-cancel" onClick={onClose} disabled={sending}>Discard</button>
