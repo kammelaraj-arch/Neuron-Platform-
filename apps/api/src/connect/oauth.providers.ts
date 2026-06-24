@@ -38,8 +38,11 @@ const PROVIDERS: Record<ProviderId, OAuthProviderDef> = {
   microsoft: {
     id: 'microsoft',
     label: 'Microsoft (Outlook)',
-    authUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
-    tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+    // /consumers/ = personal Microsoft accounts (Outlook.com/Hotmail/Live/MSN). The app is a
+    // Consumer app and Anvaya connects personal mailboxes, so this matches the app audience and
+    // avoids the /common/ "userAudience must be 'All'" rejection (AADSTS90023).
+    authUrl: 'https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize',
+    tokenUrl: 'https://login.microsoftonline.com/consumers/oauth2/v2.0/token',
     scopes: ['Contacts.Read', 'Mail.Read', 'offline_access', 'User.Read'],
     contactsUrl: 'https://graph.microsoft.com/v1.0/me/contacts?$top=500&$select=displayName,emailAddresses,homePhones,mobilePhone,businessPhones',
   },
