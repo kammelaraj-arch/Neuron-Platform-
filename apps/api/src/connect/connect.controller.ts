@@ -101,13 +101,14 @@ export class ConnectController {
     if (!isProviderId(provider)) return fallback('error');
     const userId = verifySession(req.cookies?.[COOKIE], this.cfg.sessionSecret);
     if (!userId) throw new UnauthorizedException();
-    if (!code || !verifyState(state, provider, userId, this.cfg.sessionSecret)) return fallback('error');
+    if (!code) return fallback('error:nocode');
+    if (!verifyState(state, provider, userId, this.cfg.sessionSecret)) return fallback('error:state');
 
     // Resolve the user's active account (region + circle) from the Common identity store.
     const user = (await this.router.common().select().from(s.users).where(eq(s.users.id, userId)))[0];
     const acct = (await this.router.common().select().from(s.userAccounts).where(and(eq(s.userAccounts.userId, userId), eq(s.userAccounts.isDefault, true))))[0]
       ?? (await this.router.common().select().from(s.userAccounts).where(eq(s.userAccounts.userId, userId)))[0];
-    if (!user || !acct) return fallback('error');
+    if (!user || !acct) return fallback('error:account');
     const region = acct.region as RegionCode;
     const circleId = acct.circleId;
 
@@ -115,13 +116,17 @@ export class ConnectController {
     const go = (status: string) => res.redirect(`${appBase}/app/connections?connect=${status}`);
 
     const creds = await this.credsFor(provider, region);
-    if (!creds) return go('error');
-    const tokens = await exchangeCode(provider, code, creds, await this.redirectBase(provider, region));
-    if (!tokens) return go('error');
+    if (!creds) return go(`error:nocreds:${region}`);
+    const ex = await exchangeCode(provider, code, creds, await this.redirectBase(provider, region));
+    if (!ex.tokens) return go(`error:exchange:${encodeURIComponent(ex.error ?? 'unknown')}`);
 
     // Identify WHICH account this is, so a circle can connect several accounts of one provider.
-    const acct2 = await fetchAccount(provider, tokens.accessToken);
-    await this.persistToken(provider, region, circleId, userId, tokens, acct2?.email ?? null);
+    try {
+      const acct2 = await fetchAccount(provider, ex.tokens.accessToken);
+      await this.persistToken(provider, region, circleId, userId, ex.tokens, acct2?.email ?? null);
+    } catch (e) {
+      return go(`error:store:${encodeURIComponent(e instanceof Error ? e.message : 'persist failed')}`);
+    }
     return go(`ok:${provider}`);
   }
 

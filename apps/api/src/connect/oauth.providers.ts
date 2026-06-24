@@ -105,7 +105,7 @@ export function buildAuthUrl(id: ProviderId, state: string, creds: Creds, base: 
 
 export interface TokenSet { accessToken: string; refreshToken?: string; expiresAt: number }
 
-export async function exchangeCode(id: ProviderId, code: string, creds: Creds, base: string): Promise<TokenSet | null> {
+export async function exchangeCode(id: ProviderId, code: string, creds: Creds, base: string): Promise<TokenResult> {
   const def = providerDef(id);
   const body = new URLSearchParams({
     client_id: creds.clientId,
@@ -125,26 +125,35 @@ export async function refreshAccess(id: ProviderId, refreshToken: string, creds:
     refresh_token: refreshToken,
     grant_type: 'refresh_token',
   });
-  return tokenRequest(def.tokenUrl, body);
+  return (await tokenRequest(def.tokenUrl, body)).tokens;
 }
 
-async function tokenRequest(url: string, body: URLSearchParams): Promise<TokenSet | null> {
+export interface TokenResult { tokens: TokenSet | null; error: string | null }
+
+async function tokenRequest(url: string, body: URLSearchParams): Promise<TokenResult> {
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      let detail = '';
+      try { const j = await res.json() as { error?: string; error_description?: string }; detail = j.error_description || j.error || ''; } catch { /* non-JSON */ }
+      return { tokens: null, error: `token endpoint ${res.status}${detail ? ': ' + detail : ''}` };
+    }
     const json = (await res.json()) as { access_token?: string; refresh_token?: string; expires_in?: number };
-    if (!json.access_token) return null;
+    if (!json.access_token) return { tokens: null, error: 'no access_token in token response' };
     return {
-      accessToken: json.access_token,
-      ...(json.refresh_token ? { refreshToken: json.refresh_token } : {}),
-      expiresAt: Date.now() + (json.expires_in ?? 3600) * 1000,
+      tokens: {
+        accessToken: json.access_token,
+        ...(json.refresh_token ? { refreshToken: json.refresh_token } : {}),
+        expiresAt: Date.now() + (json.expires_in ?? 3600) * 1000,
+      },
+      error: null,
     };
-  } catch {
-    return null;
+  } catch (e) {
+    return { tokens: null, error: `network: ${e instanceof Error ? e.message : 'request failed'}` };
   }
 }
 
