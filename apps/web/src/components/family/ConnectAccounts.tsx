@@ -30,10 +30,11 @@ export function ConnectAccounts() {
   // Returning from the OAuth consent redirect (…?connect=ok:provider | error).
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const m = /[?&]connect=(ok:(?:google|microsoft)|error)/.exec(window.location.search);
+    const m = /[?&]connect=([^&]+)/.exec(window.location.search);
     if (!m) return;
     window.history.replaceState({}, '', window.location.pathname);
-    setMsg(m[1] === 'error' ? 'Connection failed — please try again.' : 'Account connected ✓');
+    const v = decodeURIComponent(m[1]);
+    setMsg(v.startsWith('error') ? `Connection failed — ${v}` : 'Account connected ✓');
     load();
   }, [load]);
 
