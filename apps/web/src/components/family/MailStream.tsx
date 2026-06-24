@@ -24,22 +24,35 @@ export function MailStream() {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [anyConnected, setAnyConnected] = useState(false);
   const [sources, setSources] = useState<Array<{ account: string | null; provider: string; count: number; error?: string }>>([]);
+  const [debug, setDebug] = useState<{ region: string; circleId: string; rowsForCircle: number; rowsInRegion: number; circlesInRegion: string[] } | null>(null);
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!apiEnabled()) { setLoading(false); return; }
     (async () => {
+      // Fetch accounts and mail INDEPENDENTLY, so a mail-fetch error no longer masquerades as
+      // "not connected" (the two used to share one Promise.all).
+      const accts = await api.connect.accounts().catch(() => [] as Array<{ id: string }>);
+      setAnyConnected(accts.length > 0);
       try {
-        // One aggregate call covers every connected account — OAuth (Gmail/Outlook) and IMAP.
-        const [accts, mail] = await Promise.all([api.connect.accounts(), api.connect.mailAll()]);
-        setAnyConnected(accts.length > 0);
+        const mail = await api.connect.mailAll();
         setMsgs(mail.messages as Msg[]);
         setSources(mail.sources ?? []);
+        setDebug(mail.debug ?? null);
       } catch { setErr('Could not load your mail just now.'); setMsgs([]); }
       finally { setLoading(false); }
     })();
   }, []);
+
+  // A small diagnostic line so an unexpected empty/not-connected state reveals where the reader is
+  // looking vs where connections actually live.
+  const diag = debug ? (
+    <p style={{ margin: '8px 0 0', fontSize: 11, color: '#8A94A6' }}>
+      region {debug.region} · circle {debug.circleId || '—'} · here {debug.rowsForCircle} · in-region {debug.rowsInRegion}
+      {debug.rowsInRegion > debug.rowsForCircle && debug.circlesInRegion.length > 0 ? ` · stored under ${debug.circlesInRegion.join(', ')}` : ''}
+    </p>
+  ) : null;
 
   if (loading) return <div className="dash-empty">Loading your messages…</div>;
   if (!anyConnected) {
@@ -47,6 +60,7 @@ export function MailStream() {
       <div className="dash-empty">
         Connect your email so Anvaya can surface bills, renewals and documents here.{' '}
         <Link href="/app/connections">Connect an account →</Link>
+        {diag}
       </div>
     );
   }
@@ -63,6 +77,7 @@ export function MailStream() {
             ))}
           </ul>
         )}
+        {diag}
       </div>
     );
   }

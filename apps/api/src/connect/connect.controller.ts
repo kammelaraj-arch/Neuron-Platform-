@@ -193,8 +193,11 @@ export class ConnectController {
   @Post('mail/all')
   @UseGuards(AuthGuard)
   async mailAll(@CurrentUser() p: Principal) {
-    const circleId = this.circleOf(p);
-    const rows = await this.router.db(p.region).select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')));
+    const circleId = p.circleId ?? '';
+    const db = this.router.db(p.region);
+    const rows = circleId
+      ? await db.select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')))
+      : [];
     const all: Array<MailMessage & { account?: string }> = [];
     // Per-account outcome so the UI can explain an empty inbox (bad token / scope / network)
     // instead of silently showing nothing.
@@ -220,7 +223,17 @@ export class ConnectController {
       }
     }
     all.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
-    return { count: all.length, messages: all, sources };
+    // Diagnostic: where the reader looks (region/circle) vs where connections actually live, so a
+    // "not connected" inbox can reveal a circle/region mismatch instead of looking empty.
+    const allActive = await db.select().from(s.connections).where(eq(s.connections.status, 'active'));
+    const debug = {
+      region: p.region,
+      circleId,
+      rowsForCircle: rows.length,
+      rowsInRegion: allActive.length,
+      circlesInRegion: [...new Set(allActive.map((r) => r.circleId))],
+    };
+    return { count: all.length, messages: all, sources, debug };
   }
 
   // Import contacts from ALL connected accounts of a provider, merged. Refreshes tokens as needed.
