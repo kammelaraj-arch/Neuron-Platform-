@@ -96,9 +96,14 @@ export class ConnectController {
     @Param('provider') provider: string,
     @Query('code') code?: string,
     @Query('state') state?: string,
+    @Query('error') oauthError?: string,
+    @Query('error_description') oauthErrorDesc?: string,
   ) {
     const fallback = (status: string) => res.redirect(`https://anvaya.one/app/connections?connect=${status}`);
     if (!isProviderId(provider)) return fallback('error');
+    // The provider can redirect back with an error (denied consent, bad scope, etc.) instead of a
+    // code — surface it instead of a bare "no code", so the real reason is visible.
+    if (oauthError) return fallback(`error:provider:${encodeURIComponent(oauthError)}:${encodeURIComponent((oauthErrorDesc ?? '').slice(0, 200))}`);
     // verifySession returns the FULL payload (userId:region:circleId); parse out the bare userId
     // so it matches the id the state was signed with at /start (signed via the parsed Principal).
     const parts = parseSessionPayload(verifySession(req.cookies?.[COOKIE], this.cfg.sessionSecret));
