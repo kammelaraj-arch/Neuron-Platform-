@@ -72,6 +72,12 @@ export const CONNECTION_TYPES: ConnectionTypeDef[] = [
     { key: 'model', label: 'Model (cloud only)', placeholder: 'gpt-4o-mini / claude-3-5-sonnet-latest' },
     { key: 'endpoint', label: 'API endpoint (optional override)', type: 'url' },
   ] },
+  // --- LLM (self-hosted Ollama / any OpenAI-compatible chat endpoint), per fabric ---
+  { kind: 'ollama', label: 'Ollama / OpenAI-compatible LLM (self-hosted)', group: 'AI & OCR', fields: [
+    { key: 'endpoint', label: 'Chat completions endpoint', type: 'url', required: true, placeholder: 'https://dslm.shital.org.uk:8443/api/chat/completions' },
+    { key: 'api_key', label: 'Bearer token', type: 'password', secret: true },
+    { key: 'model', label: 'Model', placeholder: 'gemma2:2b' },
+  ] },
   // --- Contacts import (OAuth, per fabric) ---
   { kind: 'google_oauth', label: 'Google OAuth (Gmail contacts)', group: 'Contacts', fields: [
     { key: 'client_id', label: 'Client ID', required: true }, { key: 'client_secret', label: 'Client secret', type: 'password', secret: true, required: true },

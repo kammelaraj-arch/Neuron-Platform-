@@ -16,6 +16,7 @@ import { EncryptionService } from '../crypto/encryption.service';
 import { revealIdentity } from '../auth/identity';
 import { SettingsService, FABRICS, isFabric, type Fabric } from './settings.service';
 import { CONNECTION_TYPES, connectionType, isConnectionKind } from './connection-types';
+import { chatComplete } from '../ai/llm.providers';
 import * as s from '../db/schema';
 
 @Controller('admin')
@@ -355,5 +356,23 @@ export class AdminSettingsController {
     await this.assertAdmin(p);
     await this.settings.deleteTemplate(this.fabric(fabricQ), id);
     return { ok: true };
+  }
+
+  // --- LLM connectivity test (Ollama / any OpenAI-compatible chat endpoint) ---
+  /** Send a tiny prompt through the fabric's configured `ollama` data source and report whether it
+   *  answered. Endpoint/token/model are read (decrypted) from config — nothing is hard-coded and no
+   *  secret is returned. Lets the admin confirm a self-hosted LLM is reachable before relying on it. */
+  @Post('llm/test')
+  async llmTest(@CurrentUser() p: Principal, @Query('fabric') fabricQ: string | undefined, @Body() body: { prompt?: string }) {
+    await this.assertAdmin(p);
+    const fabric = this.fabric(fabricQ);
+    const endpoint = await this.settings.resolveByKind(fabric, 'ollama', 'endpoint');
+    if (!endpoint) throw new BadRequestException('No Ollama / OpenAI-compatible LLM is configured for this fabric — add one under Data Sources first.');
+    const apiKey = (await this.settings.resolveByKind(fabric, 'ollama', 'api_key')) ?? '';
+    const model = (await this.settings.resolveByKind(fabric, 'ollama', 'model')) ?? '';
+    const prompt = (body?.prompt ?? '').trim() || 'Reply with the single word: ok';
+    const { text, error } = await chatComplete({ endpoint, apiKey, model }, [{ role: 'user', content: prompt }]);
+    if (error) return { ok: false, error, model: model || null };
+    return { ok: true, model: model || null, reply: text };
   }
 }

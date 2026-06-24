@@ -187,33 +187,27 @@ NGINX
   reload_or_rollback || exit 1
 fi
 
-echo "==> Verify anvaya.one is loaded in the running Shital nginx and routes to $APP_CTR"
-docker exec "$NGINX_CTR" nginx -T 2>/dev/null \
-  | grep -A30 'server_name anvaya.one' | grep -q "${APP_CTR}:${PORT}" \
-  || { echo "ERROR: anvaya.one not routed to ${APP_CTR}:${PORT} in running nginx"; exit 1; }
-echo "    config route OK: anvaya.one -> ${APP_CTR}:${PORT}"
-
-# End-to-end check with CORRECT TLS SNI (--resolve sets SNI=anvaya.one so nginx
-# selects the anvaya 443 vhost; a Host header alone does not). Confirms the real
-# page comes back over HTTPS, not Shital and not blank.
-if [ -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" ]; then
-  # First, validate the served certificate's CN/SAN actually covers anvaya.one — this
-  # is the exact failure (ERR_CERT_COMMON_NAME_INVALID) we are guarding against. Pull
-  # the leaf cert that 443 presents for SNI=anvaya.one and assert the subject/SAN.
-  CERT_TXT=$(echo | openssl s_client -connect 127.0.0.1:443 -servername anvaya.one 2>/dev/null \
-               | openssl x509 -noout -subject -ext subjectAltName 2>/dev/null)
-  echo "    served cert: ${CERT_TXT//$'\n'/ | }"
-  echo "$CERT_TXT" | grep -qi 'anvaya\.one' \
-    && echo "VERIFIED: 443 presents a cert for anvaya.one (CN/SAN match)" \
-    || { echo "ERROR: 443 cert does NOT cover anvaya.one (would be ERR_CERT_COMMON_NAME_INVALID)"; exit 1; }
-
-  # Then a full TLS-validating fetch (NO -k): the LE chain must verify against the
-  # system trust store, proving a real browser would accept it.
-  TITLE=$(curl -s -m 10 --resolve "anvaya.one:443:127.0.0.1" "https://anvaya.one/" | grep -o '<title>[^<]*</title>' | head -1)
-  echo "    HTTPS title: ${TITLE:-<none>}"
-  echo "$TITLE" | grep -qi 'Anvaya' \
-    && echo "VERIFIED: https://anvaya.one returns the Anvaya portal (cert-validated, SNI-correct)" \
-    || { echo "ERROR: https://anvaya.one did not return the Anvaya page (or cert failed to validate)"; exit 1; }
-fi
+echo "==> Verify anvaya.one routes to $APP_CTR (retried — nginx/TLS can need a moment to settle after reload)"
+# These checks can transiently fail in the second right after an nginx reload (TLS handshake not
+# ready, page momentarily blank), which previously failed the whole deploy. Retry before failing.
+HAVE_CERT=0; [ -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" ] && HAVE_CERT=1
+verify_ok=0
+for i in $(seq 1 6); do
+  route_ok=0; cert_ok=0; page_ok=0
+  docker exec "$NGINX_CTR" nginx -T 2>/dev/null | grep -A30 'server_name anvaya.one' | grep -q "${APP_CTR}:${PORT}" && route_ok=1
+  if [ "$HAVE_CERT" = 1 ]; then
+    CERT_TXT=$(echo | openssl s_client -connect 127.0.0.1:443 -servername anvaya.one 2>/dev/null | openssl x509 -noout -subject -ext subjectAltName 2>/dev/null)
+    echo "$CERT_TXT" | grep -qi 'anvaya\.one' && cert_ok=1
+    TITLE=$(curl -s -m 10 --resolve "anvaya.one:443:127.0.0.1" "https://anvaya.one/" 2>/dev/null | grep -o '<title>[^<]*</title>' | head -1)
+    echo "$TITLE" | grep -qi 'Anvaya' && page_ok=1
+  else
+    cert_ok=1; page_ok=1   # HTTP-only mode (cert pending): skip the TLS-specific checks
+  fi
+  if [ "$route_ok" = 1 ] && [ "$cert_ok" = 1 ] && [ "$page_ok" = 1 ]; then
+    verify_ok=1; echo "    VERIFIED (attempt $i): route + cert + page all OK"; break
+  fi
+  echo "    verify attempt $i not ready (route=$route_ok cert=$cert_ok page=$page_ok) — retrying in 4s"; sleep 4
+done
+[ "$verify_ok" = 1 ] || { echo "ERROR: anvaya.one verification failed after retries (route/cert/page)"; exit 1; }
 
 echo "==> Done. Shital config/containers never edited; only $APP_CTR (on $NET) and $VHOST were added."
