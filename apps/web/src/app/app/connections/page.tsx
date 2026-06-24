@@ -9,7 +9,7 @@ export default function ConnectionsPage() {
   return (
     <div>
       <h1 className="fam-h1">Connected accounts</h1>
-      <p className="fam-lead">Connect your email so Anvaya can organise your contacts, bills and renewals. We only request read-only access, and you can disconnect anytime.</p>
+      <p className="fam-lead">Connect your email so Anvaya can organise your contacts, bills and renewals — and let you read, reply and send in one place. You stay in control: reconnect to grant sending, or disconnect any account anytime.</p>
       <ConnectAccounts />
     </div>
   );

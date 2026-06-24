@@ -4,7 +4,7 @@
 // browser). Gated on operator-supplied OAuth app credentials: unconfigured providers report
 // configured:false and the UI shows a connect-your-keys state — no fake imports.
 
-import { BadRequestException, Body, Controller, Get, Inject, Param, Post, Query, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Inject, Param, Post, Query, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
@@ -345,6 +345,19 @@ export class ConnectController {
       await deleteMessage(provider, token, body.id);
       return { ok: true };
     } catch (e) { throw new BadRequestException(e instanceof Error ? e.message : 'Could not delete.'); }
+  }
+
+  /** Disconnect/remove a connected account (the row + its sealed token are disabled). The mailbox
+   *  itself is untouched; the user can reconnect later. Scoped to the caller's circle. */
+  @Delete('account/:id')
+  @UseGuards(AuthGuard)
+  async disconnect(@CurrentUser() p: Principal, @Param('id') id: string) {
+    const circleId = await this.circleOf(p);
+    const db = this.router.db(p.region);
+    const row = (await db.select().from(s.connections).where(and(eq(s.connections.id, id), eq(s.connections.circleId, circleId))))[0];
+    if (!row) throw new BadRequestException('Account not found');
+    await db.update(s.connections).set({ status: 'disabled', updatedBy: p.userId, updatedAt: Date.now() }).where(eq(s.connections.id, id));
+    return { ok: true };
   }
 
   // Import contacts from ALL connected accounts of a provider, merged. Refreshes tokens as needed.

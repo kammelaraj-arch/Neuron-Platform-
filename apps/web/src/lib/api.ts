@@ -223,6 +223,7 @@ export const api = {
     providers: () => call<ConnectProvider[]>('/connect/providers'),
     start: (provider: string) => call<{ url: string }>(`/connect/${provider}/start`),
     accounts: () => call<ConnectedAccount[]>('/connect/accounts'),
+    disconnect: (id: string) => call<{ ok: true }>(`/connect/account/${id}`, { method: 'DELETE' }),
     importContacts: (provider: string) => call<ImportContactsResult>(`/connect/${provider}/import-contacts`, { method: 'POST' }),
     mail: (provider: string) => call<MailResult>(`/connect/${provider}/mail`, { method: 'POST' }),
     mailAll: () => call<{ count: number; messages: MailMessage[]; sources?: Array<{ account: string | null; provider: string; count: number; error?: string }>; debug?: { region: string; circleId: string; rowsForCircle: number; rowsInRegion: number; circlesInRegion: string[] } }>('/connect/mail/all', { method: 'POST' }),

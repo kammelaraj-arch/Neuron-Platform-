@@ -43,6 +43,13 @@ export function ConnectAccounts() {
     try { const { url } = await api.connect.start(id); window.location.href = url; }
     catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not start sign-in.'); setBusy(null); }
   };
+  const disconnect = async (id: string, label: string) => {
+    if (typeof window !== 'undefined' && !window.confirm(`Disconnect ${label}? Anvaya will stop reading this mailbox. You can reconnect later.`)) return;
+    setBusy(id); setMsg('');
+    try { await api.connect.disconnect(id); setMsg('Account disconnected.'); load(); }
+    catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not disconnect.'); }
+    finally { setBusy(null); }
+  };
   const importContacts = async (id: string) => {
     setBusy(id); setMsg('');
     try { const r = await api.connect.importContacts(id); setMsg(`Imported ${r.count} contact${r.count === 1 ? '' : 's'} — see your profile.`); }
@@ -80,8 +87,8 @@ export function ConnectAccounts() {
                   {!p.configured
                     ? 'Not set up yet — an admin must add the OAuth keys in Configuration management.'
                     : mine.length
-                      ? `${mine.length} account${mine.length === 1 ? '' : 's'} connected — connect more, one per Google account.`
-                      : 'Read your contacts and recent mail (read-only). You stay in control and can disconnect anytime.'}
+                      ? `${mine.length} account${mine.length === 1 ? '' : 's'} connected — add more (one per account), or reconnect to enable sending.`
+                      : 'Read and send mail and import contacts. You stay in control and can disconnect anytime.'}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -98,6 +105,10 @@ export function ConnectAccounts() {
                   <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#344054', padding: '6px 0', borderTop: '1px solid var(--fam-line,#EEF0F4)' }}>
                     <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#1B7A3D' }} />
                     {a.account ?? 'Connected account'}
+                    <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                      <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => connect(p.id)} title="Re-authorise to enable sending">Reconnect</button>
+                      <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => disconnect(a.id, a.account ?? 'this account')} style={{ color: '#B42318' }}>Disconnect</button>
+                    </span>
                   </div>
                 ))}
               </div>
@@ -134,7 +145,10 @@ export function ConnectAccounts() {
               <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#344054', padding: '6px 0', borderTop: '1px solid var(--fam-line,#EEF0F4)' }}>
                 <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#1B7A3D' }} />
                 {a.account ?? 'Connected mailbox'}
-                <Link href="/app/inbox" className="anv-btn" style={{ marginLeft: 'auto', textDecoration: 'none' }}><Icon name="mail" size={14} /> Inbox</Link>
+                <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                  <Link href="/app/inbox" className="anv-btn" style={{ textDecoration: 'none' }}><Icon name="mail" size={14} /> Inbox</Link>
+                  <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => disconnect(a.id, a.account ?? 'this mailbox')} style={{ color: '#B42318' }}>Disconnect</button>
+                </span>
               </div>
             ))}
           </div>
