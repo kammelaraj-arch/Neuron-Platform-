@@ -31,8 +31,8 @@ export const FAMILY_MENU: FamilyMenuItem[] = [
   { id: 'family', label: 'Family members', href: '/app/family', section: 'main', status: 'live', sequence: 7, icon: 'M17 20v-2a4 4 0 00-3-3.9M9 20v-2a4 4 0 00-6 0v2M12 11a3 3 0 100-6 3 3 0 000 6zM19 8a3 3 0 11-3 3' },
   { id: 'bank', label: 'Bank accounts', href: '/app/bank', section: 'finances', status: 'soon', sequence: 8, icon: 'M3 10l9-6 9 6M4 10v9h16v-9M9 14v3M15 14v3' },
   { id: 'assets', label: 'Assets', href: '/app/assets', section: 'finances', status: 'soon', sequence: 9, icon: 'M3 7h18v12H3zM3 7l3-3h12l3 3M9 12h6' },
-  { id: 'connections', label: 'Connected accounts', href: '/app/connections', section: 'connections', status: 'live', sequence: 10, icon: 'M13 7l5 5-5 5M3 12h13' },
+  { id: 'connections', label: 'Email config', href: '/app/connections', section: 'settings', status: 'live', sequence: 10, icon: 'M4 4h16v12H7l-3 3zM4 9h6a2 2 0 004 0h6' },
   { id: 'settings', label: 'Members & settings', href: '/app/settings', section: 'settings', status: 'live', sequence: 11, icon: 'M10.3 4.3a2 2 0 013.4 0l.6 1a2 2 0 002 .9l1.1-.2a2 2 0 012.3 2.3l-.2 1.1a2 2 0 00.9 2l1 .6a2 2 0 010 3.4l-1 .6a2 2 0 00-.9 2l.2 1.1a2 2 0 01-2.3 2.3l-1.1-.2a2 2 0 00-2 .9l-.6 1a2 2 0 01-3.4 0l-.6-1a2 2 0 00-2-.9l-1.1.2a2 2 0 01-2.3-2.3l.2-1.1a2 2 0 00-.9-2l-1-.6a2 2 0 010-3.4l1-.6a2 2 0 00.9-2l-.2-1.1a2 2 0 012.3-2.3l1.1.2a2 2 0 002-.9zM12 12a2.5 2.5 0 100-.01' },
 ];
 
-export const SETTINGS_SECTION_ORDER: FamilySection[] = ['main', 'finances', 'connections', 'settings'];
+export const SETTINGS_SECTION_ORDER: FamilySection[] = ['main', 'finances', 'settings'];

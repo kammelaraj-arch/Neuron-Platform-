@@ -256,7 +256,9 @@ async function fetchGmail(token: string, limit: number): Promise<MailMessage[]> 
 
 interface GraphMail { value?: Array<{ id?: string; subject?: string; from?: { emailAddress?: { name?: string; address?: string } }; receivedDateTime?: string; bodyPreview?: string; isRead?: boolean }> }
 async function fetchGraphMail(token: string, limit: number): Promise<MailMessage[]> {
-  const r = await fetch(`https://graph.microsoft.com/v1.0/me/messages?$top=${limit}&$select=subject,from,receivedDateTime,bodyPreview,isRead&$orderby=receivedDateTime desc`, { headers: auth(token) });
+  // No $orderby: Microsoft Graph rejects $orderby on personal (Outlook.com/MSN) mailboxes with a
+  // 400 InefficientFilter, which returned zero mail. mailAll() sorts everything by date anyway.
+  const r = await fetch(`https://graph.microsoft.com/v1.0/me/messages?$top=${limit}&$select=subject,from,receivedDateTime,bodyPreview,isRead`, { headers: auth(token) });
   if (!r.ok) {
     let detail = '';
     try { const j = await r.json() as { error?: { message?: string } }; detail = j.error?.message ? `: ${j.error.message}` : ''; } catch { /* non-JSON */ }
