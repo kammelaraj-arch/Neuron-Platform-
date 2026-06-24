@@ -247,7 +247,7 @@ async function fetchGmail(token: string, limit: number): Promise<MailMessage[]> 
     const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`, { headers: auth(token) });
     if (!r.ok) return null;
     const m = (await r.json()) as GmailMsg;
-    const h = (n: string) => m.payload?.headers?.find((x) => x.name?.toLowerCase() === n)?.value ?? '';
+    const h = (n: string) => m.payload?.headers?.find((x) => x.name?.toLowerCase() === n.toLowerCase())?.value ?? '';
     const d = h('Date');
     return { id: id, from: h('From'), subject: h('Subject'), date: d ? new Date(d).toISOString() : '', snippet: m.snippet ?? '', unread: (m.labelIds ?? []).includes('UNREAD') } as MailMessage;
   }));
