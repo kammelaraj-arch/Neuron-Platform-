@@ -112,13 +112,21 @@ export class ConnectController {
     if (!code) return fallback('error:nocode');
     if (!verifyState(state, provider, userId, this.cfg.sessionSecret)) return fallback('error:state');
 
-    // Resolve the user's active account (region + circle) from the Common identity store.
+    // Store the connection under the ACTIVE account from the session (region:circleId) — the SAME
+    // place the Inbox reads from (p.region/p.circleId). Using the default account here instead
+    // caused connections to land in a different circle/region than the reader, so the Inbox showed
+    // "not connected". Fall back to the default account only for a legacy 2-part session cookie.
     const user = (await this.router.common().select().from(s.users).where(eq(s.users.id, userId)))[0];
-    const acct = (await this.router.common().select().from(s.userAccounts).where(and(eq(s.userAccounts.userId, userId), eq(s.userAccounts.isDefault, true))))[0]
-      ?? (await this.router.common().select().from(s.userAccounts).where(eq(s.userAccounts.userId, userId)))[0];
-    if (!user || !acct) return fallback('error:account');
-    const region = acct.region as RegionCode;
-    const circleId = acct.circleId;
+    if (!user) return fallback('error:account');
+    let region = parts.region as RegionCode;
+    let circleId = parts.circleId ?? '';
+    if (!circleId) {
+      const acct = (await this.router.common().select().from(s.userAccounts).where(and(eq(s.userAccounts.userId, userId), eq(s.userAccounts.isDefault, true))))[0]
+        ?? (await this.router.common().select().from(s.userAccounts).where(eq(s.userAccounts.userId, userId)))[0];
+      if (!acct) return fallback('error:account');
+      region = acct.region as RegionCode;
+      circleId = acct.circleId;
+    }
 
     const appBase = await this.appBase(provider, region);
     const go = (status: string) => res.redirect(`${appBase}/app/connections?connect=${status}`);
