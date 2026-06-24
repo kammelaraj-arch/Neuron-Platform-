@@ -14,11 +14,13 @@ interface Acct { id: string; account: string | null; provider: string }
 
 const exec = (cmd: string, val?: string) => document.execCommand(cmd, false, val);
 
-export function MailCompose({ mode, original, accounts, defaultConnId, onClose, onSent }: {
+export function MailCompose({ mode, original, accounts, defaultConnId, inline, onClose, onSent }: {
   mode: ComposeMode;
   original?: MailDetail | null;
   accounts: Acct[];
   defaultConnId?: string;
+  /** Render inside the reading pane (Outlook-style) instead of a modal popup. */
+  inline?: boolean;
   onClose: () => void;
   onSent: (msg: string) => void;
 }) {
@@ -55,9 +57,8 @@ export function MailCompose({ mode, original, accounts, defaultConnId, onClose, 
     }
   };
 
-  return (
-    <div className="mc-backdrop" onClick={onClose}>
-      <div className="mc-card" onClick={(e) => e.stopPropagation()}>
+  const card = (
+      <div className={`mc-card ${inline ? 'mc-inline' : ''}`} onClick={(e) => e.stopPropagation()}>
         <div className="mc-head"><b>{title}</b><button type="button" className="mc-x" onClick={onClose} aria-label="Close">✕</button></div>
 
         <div className="mc-fields">
@@ -111,6 +112,7 @@ export function MailCompose({ mode, original, accounts, defaultConnId, onClose, 
           <span className="mc-hint">{isReply || mode === 'forward' ? 'The original message is quoted automatically.' : ''}</span>
         </div>
       </div>
-    </div>
   );
+  // Inline (reply/forward) renders straight into the reading pane; modal (New message) overlays.
+  return inline ? card : <div className="mc-backdrop" onClick={onClose}>{card}</div>;
 }

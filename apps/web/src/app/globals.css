@@ -591,6 +591,11 @@ button {
 .mc-send:disabled { opacity: .6; cursor: default; }
 .mc-cancel { padding: 8px 14px; border: 1px solid #E2E9F3; border-radius: 8px; background: #fff; color: #3A4763; font-size: 13px; cursor: pointer; }
 .mc-hint { color: #8A94A6; font-size: 12px; margin-left: auto; }
+/* Inline composer (reply/forward) — sits in the reading pane, no modal chrome */
+.mc-inline { width: 100%; max-height: none; border-radius: 0; box-shadow: none; border-top: 1px solid #E9EDF5; flex: 1; min-height: 0; }
+.mc-inline .mc-head { background: #F4F7FC; color: #2547C8; }
+.mc-inline .mc-x { color: #2547C8; }
+.mc-inline .mc-body { max-height: none; flex: 1; min-height: 120px; }
 
 @media (max-width: 860px) {
   .mail-shell { grid-template-columns: 1fr; height: auto; min-height: 0; }

@@ -139,6 +139,8 @@ export function OutlookInbox() {
 
   const acctLabel = (a: { account: string | null; provider: string }) => a.account || (a.provider === 'google' ? 'Gmail' : a.provider === 'microsoft' ? 'Outlook' : a.provider);
   const now = new Date();
+  // reply / reply-all / forward render inline in the reading pane; 'compose' (New) is the modal.
+  const inlineCompose = compose && compose !== 'compose' ? compose : null;
 
   return (
     <div className={`mail-shell ${selId ? 'reading' : ''}`}>
@@ -227,20 +229,19 @@ export function OutlookInbox() {
                   </div>
                 )}
               </div>
-              <iframe title="message body" sandbox="" className="mail-body" srcDoc={detail.bodyHtml || `<!doctype html><meta charset="utf-8"><body style="font-family:system-ui,-apple-system,sans-serif;font-size:14px;color:#1F2A3D;white-space:pre-wrap;word-break:break-word;padding:6px">${escapeHtml(detail.bodyText)}</body>`} />
+              {/* Reply / reply-all / forward edit INLINE here (Outlook-style); the message stays above. */}
+              {inlineCompose ? (
+                <MailCompose mode={inlineCompose} original={detail} accounts={accounts} inline {...(detail.connId ? { defaultConnId: detail.connId } : {})} onClose={() => setCompose(null)} onSent={onSent} />
+              ) : (
+                <iframe title="message body" sandbox="" className="mail-body" srcDoc={detail.bodyHtml || `<!doctype html><meta charset="utf-8"><body style="font-family:system-ui,-apple-system,sans-serif;font-size:14px;color:#1F2A3D;white-space:pre-wrap;word-break:break-word;padding:6px">${escapeHtml(detail.bodyText)}</body>`} />
+              )}
             </>
           ) : null}
       </div>
 
-      {compose && (
-        <MailCompose
-          mode={compose}
-          original={compose === 'compose' ? null : detail}
-          accounts={accounts}
-          {...(detail?.connId ? { defaultConnId: detail.connId } : {})}
-          onClose={() => setCompose(null)}
-          onSent={onSent}
-        />
+      {/* New message opens as a modal (no message context); reply/forward are inline above. */}
+      {compose === 'compose' && (
+        <MailCompose mode="compose" accounts={accounts} {...(detail?.connId ? { defaultConnId: detail.connId } : {})} onClose={() => setCompose(null)} onSent={onSent} />
       )}
     </div>
   );

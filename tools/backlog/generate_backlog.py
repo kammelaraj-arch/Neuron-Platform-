@@ -167,6 +167,9 @@ BACKLOG = [
     ("CON-002", "Connectors", "M4 Connectors P1", "Gmail connector", "Phase 1; email attachments as document source.", "P0", "Not started", "OF-002,OF-003", ""),
     ("CON-003", "Connectors", "M4 Connectors P1", "OneDrive connector", "Phase 1.", "P1", "Not started", "OF-002,OF-003", ""),
     ("CON-004", "Connectors", "M4 Connectors P1", "Outlook connector", "Phase 1.", "P1", "Not started", "OF-002,OF-003", ""),
+    ("CON-007", "Connectors", "M4 Connectors P1", "Yahoo Mail connector",
+     "Connect Yahoo Mail to the inbox/contacts the same way as Gmail & Outlook. Yahoo OAuth2 (OIDC) app + scopes (mail-r/-w, profile); reuse the existing connect/oauth provider framework (add a 'yahoo' ProviderId), IMAP fallback as a stopgap. Read + write (reply/forward/compose/delete) + contacts import + Save-contact, mirroring the shipped Gmail/Outlook flows.",
+     "P2", "Not started", "OF-002,OF-003", "Requested by owner; do AFTER the Gmail/Outlook read+write client is settled. Same treatment as the other mail providers."),
     ("CON-005", "Connectors", "Later", "Phase 2 connectors", "Google Photos, Apple Photos, Calendar.", "P3", "Not started", "OF-002", "Later"),
     ("CON-006", "Connectors", "Later", "Phase 3 connectors", "Government, Financial Institutions, Insurance.", "P3", "Not started", "OF-002", "Later"),
 
