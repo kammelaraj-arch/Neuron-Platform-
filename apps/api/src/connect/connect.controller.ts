@@ -19,7 +19,7 @@ import { SettingsService } from '../settings/settings.service';
 import * as s from '../db/schema';
 import {
   PROVIDER_IDS, isProviderId, providerDef, buildAuthUrl, signState, verifyState,
-  exchangeCode, refreshAccess, fetchContacts, fetchMail, fetchAccount,
+  exchangeCode, refreshAccess, fetchContacts, fetchMail, fetchAccount, fetchMessage, fetchAttachment,
   type ProviderId, type TokenSet, type Creds, type ImportedContact, type MailMessage,
 } from './oauth.providers';
 import { testImap, fetchMailImap, defaultImapHost, type ImapCreds } from './imap.providers';
@@ -244,6 +244,42 @@ export class ConnectController {
       circlesInRegion: [...new Set(allActive.map((r) => r.circleId))],
     };
     return { count: all.length, messages: all, sources, debug };
+  }
+
+  // Find the active OAuth connection row for a specific account (or the first OAuth row).
+  private async oauthRowFor(p: Principal, account?: string | null) {
+    const circleId = await this.circleOf(p);
+    const rows = (await this.router.db(p.region).select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active'))))
+      .filter((r) => isProviderId(r.providerId));
+    return (account ? rows.find((r) => r.account === account) : undefined) ?? rows[0] ?? null;
+  }
+
+  // Full message (body + attachment list) for the reading pane. Read-only.
+  @Post('message')
+  @UseGuards(AuthGuard)
+  async message(@CurrentUser() p: Principal, @Body() body: { account?: string; id?: string }) {
+    if (!body?.id) throw new BadRequestException('Message id required');
+    const row = await this.oauthRowFor(p, body.account);
+    if (!row || !isProviderId(row.providerId)) throw new BadRequestException('Account not connected');
+    const token = await this.tokenForRow(row.providerId, p, row);
+    if (!token) throw new BadRequestException('Token unavailable — reconnect the account');
+    const detail = await fetchMessage(row.providerId, token, body.id);
+    if (!detail) throw new BadRequestException('Could not load the message');
+    return { ...detail, account: row.account ?? null, provider: row.providerId };
+  }
+
+  // Download one attachment's bytes (base64) — the browser builds the file. Read-only.
+  @Post('attachment')
+  @UseGuards(AuthGuard)
+  async attachment(@CurrentUser() p: Principal, @Body() body: { account?: string; id?: string; attachmentId?: string }) {
+    if (!body?.id || !body?.attachmentId) throw new BadRequestException('Message id and attachment id required');
+    const row = await this.oauthRowFor(p, body.account);
+    if (!row || !isProviderId(row.providerId)) throw new BadRequestException('Account not connected');
+    const token = await this.tokenForRow(row.providerId, p, row);
+    if (!token) throw new BadRequestException('Token unavailable — reconnect the account');
+    const att = await fetchAttachment(row.providerId, token, body.id, body.attachmentId);
+    if (!att) throw new BadRequestException('Could not download the attachment');
+    return att;
   }
 
   // Import contacts from ALL connected accounts of a provider, merged. Refreshes tokens as needed.

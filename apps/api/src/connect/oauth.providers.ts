@@ -274,3 +274,73 @@ async function fetchGraphMail(token: string, limit: number): Promise<MailMessage
     unread: m.isRead === false,
   }));
 }
+
+// --- Single-message detail (full body + attachment list) — read-only ---------------------------
+export interface MailAttachment { id: string; name: string; mime: string; size: number }
+export interface MailDetail { id: string; from: string; to: string; subject: string; date: string; bodyHtml: string; bodyText: string; attachments: MailAttachment[] }
+
+export async function fetchMessage(id: ProviderId, token: string, messageId: string): Promise<MailDetail | null> {
+  try { return id === 'google' ? await fetchGmailMessage(token, messageId) : await fetchGraphMessage(token, messageId); }
+  catch { return null; }
+}
+
+/** Download one attachment's bytes (base64). Read scope covers this for both providers. */
+export async function fetchAttachment(id: ProviderId, token: string, messageId: string, attachmentId: string): Promise<{ dataBase64: string } | null> {
+  try {
+    if (id === 'google') {
+      const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/attachments/${attachmentId}`, { headers: auth(token) });
+      if (!r.ok) return null;
+      const j = (await r.json()) as { data?: string };
+      return j.data ? { dataBase64: Buffer.from(j.data, 'base64url').toString('base64') } : null;
+    }
+    const r = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${messageId}/attachments/${attachmentId}`, { headers: auth(token) });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { contentBytes?: string };
+    return j.contentBytes ? { dataBase64: j.contentBytes } : null;
+  } catch { return null; }
+}
+
+interface GmailPart { mimeType?: string; filename?: string; headers?: Array<{ name?: string; value?: string }>; body?: { data?: string; attachmentId?: string; size?: number }; parts?: GmailPart[] }
+function walkGmailParts(part: GmailPart | undefined, out: { html: string; text: string; atts: MailAttachment[] }): void {
+  if (!part) return;
+  const mime = (part.mimeType ?? '').toLowerCase();
+  if (part.filename && part.body?.attachmentId) {
+    out.atts.push({ id: part.body.attachmentId, name: part.filename, mime: part.mimeType ?? 'application/octet-stream', size: part.body.size ?? 0 });
+  } else if (mime === 'text/html' && part.body?.data) {
+    out.html += Buffer.from(part.body.data, 'base64url').toString('utf8');
+  } else if (mime === 'text/plain' && part.body?.data) {
+    out.text += Buffer.from(part.body.data, 'base64url').toString('utf8');
+  }
+  for (const p of part.parts ?? []) walkGmailParts(p, out);
+}
+async function fetchGmailMessage(token: string, id: string): Promise<MailDetail | null> {
+  const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: auth(token) });
+  if (!r.ok) return null;
+  const m = (await r.json()) as { payload?: GmailPart };
+  const hdr = (n: string) => m.payload?.headers?.find((x) => x.name?.toLowerCase() === n.toLowerCase())?.value ?? '';
+  const acc = { html: '', text: '', atts: [] as MailAttachment[] };
+  walkGmailParts(m.payload, acc);
+  const d = hdr('date');
+  return { id, from: hdr('from'), to: hdr('to'), subject: hdr('subject'), date: d ? new Date(d).toISOString() : '', bodyHtml: acc.html, bodyText: acc.text, attachments: acc.atts };
+}
+
+interface GraphMsg { id?: string; subject?: string; from?: { emailAddress?: { name?: string; address?: string } }; toRecipients?: Array<{ emailAddress?: { name?: string; address?: string } }>; receivedDateTime?: string; body?: { contentType?: string; content?: string } }
+interface GraphAtts { value?: Array<{ id?: string; name?: string; contentType?: string; size?: number }> }
+async function fetchGraphMessage(token: string, id: string): Promise<MailDetail | null> {
+  const r = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${id}?$select=subject,from,toRecipients,receivedDateTime,body`, { headers: auth(token) });
+  if (!r.ok) return null;
+  const m = (await r.json()) as GraphMsg;
+  const ar = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${id}/attachments?$select=id,name,contentType,size`, { headers: auth(token) });
+  const atts = ar.ok ? (((await ar.json()) as GraphAtts).value ?? []).map((a) => ({ id: a.id ?? '', name: a.name ?? 'attachment', mime: a.contentType ?? 'application/octet-stream', size: a.size ?? 0 })) : [];
+  const isHtml = (m.body?.contentType ?? '').toLowerCase() === 'html';
+  return {
+    id,
+    from: [m.from?.emailAddress?.name, m.from?.emailAddress?.address].filter(Boolean).join(' ') || m.from?.emailAddress?.address || '',
+    to: (m.toRecipients ?? []).map((t) => t.emailAddress?.address).filter(Boolean).join(', '),
+    subject: m.subject ?? '',
+    date: m.receivedDateTime ?? '',
+    bodyHtml: isHtml ? (m.body?.content ?? '') : '',
+    bodyText: isHtml ? '' : (m.body?.content ?? ''),
+    attachments: atts,
+  };
+}

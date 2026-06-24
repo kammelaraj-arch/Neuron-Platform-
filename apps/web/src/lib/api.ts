@@ -166,7 +166,9 @@ export interface ConnectProvider { id: 'google' | 'microsoft'; label: string; co
 export interface ConnectedAccount { id: string; provider: 'google' | 'microsoft' | 'imap'; account: string | null; kind: string }
 export interface ImportedContact { name?: string; emails: string[]; phones: string[] }
 export interface ImportContactsResult { provider: string; count: number; contacts: ImportedContact[] }
-export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean }
+export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean; account?: string | null }
+export interface MailAttachment { id: string; name: string; mime: string; size: number }
+export interface MailDetail { id: string; from: string; to: string; subject: string; date: string; bodyHtml: string; bodyText: string; attachments: MailAttachment[]; account: string | null; provider: string }
 export interface MailResult { provider: string; count: number; messages: MailMessage[] }
 
 // Per-fabric configuration management (data sources + typed connection config).
@@ -224,6 +226,10 @@ export const api = {
     mailAll: () => call<{ count: number; messages: MailMessage[]; sources?: Array<{ account: string | null; provider: string; count: number; error?: string }>; debug?: { region: string; circleId: string; rowsForCircle: number; rowsInRegion: number; circlesInRegion: string[] } }>('/connect/mail/all', { method: 'POST' }),
     addImap: (body: { email: string; password: string; host?: string; port?: number }) =>
       call<{ ok: true; account: string }>('/connect/imap', { method: 'POST', body: JSON.stringify(body) }),
+    message: (body: { account: string | null; id: string }) =>
+      call<MailDetail>('/connect/message', { method: 'POST', body: JSON.stringify(body) }),
+    attachment: (body: { account: string | null; id: string; attachmentId: string }) =>
+      call<{ dataBase64: string }>('/connect/attachment', { method: 'POST', body: JSON.stringify(body) }),
   },
   // Platform Admin → Configuration management: per-fabric data sources + typed connection
   // config (DB/API/address/OAuth/storage). Platform admin only.
