@@ -7,8 +7,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Icon } from '@anvaya/ui-web';
-import { api, apiEnabled, type MailMessage, type MailDetail, type MailAttachment } from '@/lib/api';
+import { api, apiEnabled, ApiError, type MailMessage, type MailDetail, type MailAttachment } from '@/lib/api';
 import { senderName, isRenewalEmail } from '@/lib/mail-insights';
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error(`Timed out after ${Math.round(ms / 1000)}s — the server took too long.`)), ms))]);
+}
 
 const AV_COLORS = ['#6366F1', '#0EA5E9', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6'];
 function avatarColor(s: string): string { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return AV_COLORS[Math.abs(h) % AV_COLORS.length]!; }
@@ -80,9 +84,9 @@ export function OutlookInbox() {
     if (!selId) { setDetail(null); return; }
     const m = (msgs ?? []).find((x) => x.id === selId); if (!m) return;
     let live = true; setDetailLoading(true); setDetailErr(''); setDetail(null);
-    api.connect.message({ account: m.account ?? null, id: m.id })
+    withTimeout(api.connect.message({ account: m.account ?? null, id: m.id }), 30000)
       .then((d) => { if (live) setDetail(d); })
-      .catch(() => { if (live) setDetailErr('Could not open this message.'); })
+      .catch((e) => { if (live) setDetailErr(e instanceof ApiError ? `Couldn’t open: ${e.message}` : (e instanceof Error ? e.message : 'Could not open this message.')); })
       .finally(() => { if (live) setDetailLoading(false); });
     return () => { live = false; };
   }, [selId, msgs]);
