@@ -53,16 +53,26 @@ export class ConnectController {
   private aad(provider: ProviderId | 'imap', circleId: string): string {
     return `connect:${provider}:${circleId}`;
   }
-  private circleOf(p: Principal): string {
-    if (!p.circleId) throw new BadRequestException('No active account selected');
-    return p.circleId;
+  // Resolve the circle to read/write connections under. Prefer the active session circle; if the
+  // session didn't carry one, fall back to the user's account circle (the SAME fallback the OAuth
+  // callback uses), so reads land where writes did. Returns null only if the user has no account.
+  private async resolveCircle(p: Principal): Promise<string | null> {
+    if (p.circleId) return p.circleId;
+    const acct = (await this.router.common().select().from(s.userAccounts).where(and(eq(s.userAccounts.userId, p.userId), eq(s.userAccounts.isDefault, true))))[0]
+      ?? (await this.router.common().select().from(s.userAccounts).where(eq(s.userAccounts.userId, p.userId)))[0];
+    return acct?.circleId ?? null;
+  }
+  private async circleOf(p: Principal): Promise<string> {
+    const c = await this.resolveCircle(p);
+    if (!c) throw new BadRequestException('No active account selected');
+    return c;
   }
 
   // Supported providers, whether each is configured (operator creds present) and connected.
   @Get('providers')
   @UseGuards(AuthGuard)
   async providers(@CurrentUser() p: Principal) {
-    const circleId = p.circleId;
+    const circleId = await this.resolveCircle(p);
     const rows = circleId
       ? await this.router.db(p.region).select().from(s.connections).where(eq(s.connections.circleId, circleId))
       : [];
@@ -150,7 +160,7 @@ export class ConnectController {
   @Get('accounts')
   @UseGuards(AuthGuard)
   async accounts(@CurrentUser() p: Principal) {
-    const circleId = p.circleId;
+    const circleId = await this.resolveCircle(p);
     if (!circleId) return [] as Array<{ id: string; provider: string; account: string | null; kind: string }>;
     const rows = await this.router.db(p.region).select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')));
     return rows.map((r) => ({ id: r.id, provider: r.providerId, account: r.account ?? null, kind: r.kind }));
@@ -169,7 +179,7 @@ export class ConnectController {
     const creds: ImapCreds = { host: (body.host ?? '').trim() || def.host, port: body.port || def.port, user: email, password };
     const test = await testImap(creds);
     if (!test.ok) throw new BadRequestException(`Could not sign in to ${email}: ${test.error ?? 'check the email and app password'}`);
-    const circleId = this.circleOf(p);
+    const circleId = await this.circleOf(p);
     const region = p.region;
     const db = this.router.db(region);
     const sealed = this.crypto.sealJson(creds, region, this.aad('imap', circleId));
@@ -193,7 +203,7 @@ export class ConnectController {
   @Post('mail/all')
   @UseGuards(AuthGuard)
   async mailAll(@CurrentUser() p: Principal) {
-    const circleId = p.circleId ?? '';
+    const circleId = (await this.resolveCircle(p)) ?? '';
     const db = this.router.db(p.region);
     const rows = circleId
       ? await db.select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')))
@@ -271,14 +281,14 @@ export class ConnectController {
   }
 
   private async connectionsFor(provider: ProviderId, p: Principal) {
-    const circleId = this.circleOf(p);
+    const circleId = await this.circleOf(p);
     return this.router.db(p.region).select().from(s.connections)
       .where(and(eq(s.connections.circleId, circleId), eq(s.connections.providerId, provider), eq(s.connections.status, 'active')));
   }
 
   // Decrypt + refresh a single connection row's token; returns its access token (or null).
   private async tokenForRow(provider: ProviderId, p: Principal, row: typeof s.connections.$inferSelect): Promise<string | null> {
-    const circleId = this.circleOf(p);
+    const circleId = await this.circleOf(p);
     const stored = (row.config as { token?: EnvelopeEnvelope } | null)?.token;
     if (!stored) return null;
     let tokens = this.crypto.openJson<TokenSet>(stored, this.aad(provider, circleId));
