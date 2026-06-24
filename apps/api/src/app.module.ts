@@ -13,13 +13,14 @@ import { RecordsController } from './records/records.controller';
 import { OpsController } from './ops/ops.controller';
 import { AddressController } from './address/address.controller';
 import { ConnectController } from './connect/connect.controller';
+import { ContactsController } from './contacts/contacts.controller';
 import { AdminSettingsController } from './settings/admin-settings.controller';
 import { TemplatesController } from './settings/templates.controller';
 import { ExtractController } from './extract/extract.controller';
 
 @Module({
   imports: [CoreModule, AccessModule, AuthModule, AuditModule],
-  controllers: [HealthController, ProfileController, FamilyController, RecordsController, OpsController, AddressController, ConnectController, AdminSettingsController, TemplatesController, ExtractController],
+  controllers: [HealthController, ProfileController, FamilyController, RecordsController, OpsController, AddressController, ConnectController, ContactsController, AdminSettingsController, TemplatesController, ExtractController],
   // Built-in at every level: structured request logging + tamper-evident audit, globally.
   providers: [
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },

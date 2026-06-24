@@ -166,10 +166,12 @@ export interface ConnectProvider { id: 'google' | 'microsoft'; label: string; co
 export interface ConnectedAccount { id: string; provider: 'google' | 'microsoft' | 'imap'; account: string | null; kind: string }
 export interface ImportedContact { name?: string; emails: string[]; phones: string[] }
 export interface ImportContactsResult { provider: string; count: number; contacts: ImportedContact[] }
-export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean; account?: string | null }
+export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean; account?: string | null; connId?: string; provider?: string }
 export interface MailAttachment { id: string; name: string; mime: string; size: number }
-export interface MailDetail { id: string; from: string; to: string; subject: string; date: string; bodyHtml: string; bodyText: string; attachments: MailAttachment[]; account: string | null; provider: string }
+export interface MailDetail { id: string; from: string; to: string; subject: string; date: string; bodyHtml: string; bodyText: string; attachments: MailAttachment[]; account: string | null; provider: string; connId?: string }
 export interface MailResult { provider: string; count: number; messages: MailMessage[] }
+export interface Contact { id: string; name: string; organisation: string; emails: string[]; phones: string[]; notes: string; shared: boolean; ownerPersonId: string; linkedPersonId: string | null; source: string; sourceAccount: string | null; updatedAt: number }
+export interface ContactInput { name?: string; organisation?: string; emails?: string[]; phones?: string[]; notes?: string; shared?: boolean; linkedPersonId?: string | null }
 
 // Per-fabric configuration management (data sources + typed connection config).
 export interface ConfigFieldDef { key: string; label: string; type?: string; secret?: boolean; required?: boolean; placeholder?: string }
@@ -226,10 +228,26 @@ export const api = {
     mailAll: () => call<{ count: number; messages: MailMessage[]; sources?: Array<{ account: string | null; provider: string; count: number; error?: string }>; debug?: { region: string; circleId: string; rowsForCircle: number; rowsInRegion: number; circlesInRegion: string[] } }>('/connect/mail/all', { method: 'POST' }),
     addImap: (body: { email: string; password: string; host?: string; port?: number }) =>
       call<{ ok: true; account: string }>('/connect/imap', { method: 'POST', body: JSON.stringify(body) }),
-    message: (body: { account: string | null; id: string }) =>
+    message: (body: { account: string | null; id: string; connId?: string }) =>
       call<MailDetail>('/connect/message', { method: 'POST', body: JSON.stringify(body) }),
-    attachment: (body: { account: string | null; id: string; attachmentId: string }) =>
+    attachment: (body: { account: string | null; id: string; attachmentId: string; connId?: string }) =>
       call<{ dataBase64: string }>('/connect/attachment', { method: 'POST', body: JSON.stringify(body) }),
+    send: (body: { account?: string | null; connId?: string; to: string; cc?: string; bcc?: string; subject: string; html: string }) =>
+      call<{ ok: true }>('/connect/send', { method: 'POST', body: JSON.stringify(body) }),
+    reply: (body: { account?: string | null; connId?: string; id: string; mode: 'reply' | 'reply_all' | 'forward'; html: string; to?: string }) =>
+      call<{ ok: true }>('/connect/reply', { method: 'POST', body: JSON.stringify(body) }),
+    deleteMail: (body: { account?: string | null; connId?: string; id: string }) =>
+      call<{ ok: true }>('/connect/delete', { method: 'POST', body: JSON.stringify(body) }),
+  },
+  // Contacts — the family address book (external people/orgs). Personal by default, shareable to
+  // the whole family circle. Family MEMBERS are managed under Family, not here.
+  contacts: {
+    list: () => call<{ count: number; contacts: Contact[] }>('/contacts'),
+    create: (body: ContactInput) => call<{ ok: true; id: string }>('/contacts', { method: 'POST', body: JSON.stringify(body) }),
+    update: (id: string, body: Partial<ContactInput>) => call<{ ok: true }>(`/contacts/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    remove: (id: string) => call<{ ok: true }>(`/contacts/${id}`, { method: 'DELETE' }),
+    fromEmail: (body: { name?: string; email: string; account?: string | null; shared?: boolean }) =>
+      call<{ ok: true; id: string; deduped: boolean }>('/contacts/from-email', { method: 'POST', body: JSON.stringify(body) }),
   },
   // Platform Admin → Configuration management: per-fabric data sources + typed connection
   // config (DB/API/address/OAuth/storage). Platform admin only.

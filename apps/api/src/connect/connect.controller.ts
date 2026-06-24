@@ -20,7 +20,8 @@ import * as s from '../db/schema';
 import {
   PROVIDER_IDS, isProviderId, providerDef, buildAuthUrl, signState, verifyState,
   exchangeCode, refreshAccess, fetchContacts, fetchMail, fetchAccount, fetchMessage, fetchAttachment,
-  type ProviderId, type TokenSet, type Creds, type ImportedContact, type MailMessage,
+  sendMessage, replyForward, deleteMessage,
+  type ProviderId, type TokenSet, type Creds, type ImportedContact, type MailMessage, type ReplyMode,
 } from './oauth.providers';
 import { testImap, fetchMailImap, defaultImapHost, type ImapCreds } from './imap.providers';
 
@@ -208,12 +209,14 @@ export class ConnectController {
     const rows = circleId
       ? await db.select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')))
       : [];
-    const all: Array<MailMessage & { account?: string }> = [];
+    const all: Array<MailMessage & { account?: string; connId?: string; provider?: string }> = [];
     // Per-account outcome so the UI can explain an empty inbox (bad token / scope / network)
     // instead of silently showing nothing.
     const sources: Array<{ account: string | null; provider: string; count: number; error?: string }> = [];
     for (const row of rows) {
-      const tag = row.account ? { account: row.account } : {};
+      // Tag every message with its connection id + provider so the reading pane routes the open
+      // request back to THIS exact account (not rows[0]) — see oauthRowFor.
+      const tag = { connId: row.id, provider: row.providerId, ...(row.account ? { account: row.account } : {}) };
       const acct = row.account ?? null;
       if (row.providerId === 'imap') {
         const stored = (row.config as { imap?: EnvelopeEnvelope } | null)?.imap;
@@ -247,39 +250,95 @@ export class ConnectController {
   }
 
   // Find the active OAuth connection row for a specific account (or the first OAuth row).
-  private async oauthRowFor(p: Principal, account?: string | null) {
+  // Resolve WHICH connected account a reading-pane request belongs to. The list tags every message
+  // with its connection id (connId), so we match that EXACTLY first — this is the only reliable key
+  // when several accounts (Gmail + Outlook) are merged in "All inboxes". Matching by id avoids the
+  // old bug where a null/blank account fell back to rows[0] and a Gmail message was queried against
+  // the Outlook token (404 → "could not load"). connId/account → that row; otherwise no fallback.
+  private async oauthRowFor(p: Principal, account?: string | null, connId?: string | null) {
     const circleId = await this.circleOf(p);
     const rows = (await this.router.db(p.region).select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active'))))
       .filter((r) => isProviderId(r.providerId));
-    return (account ? rows.find((r) => r.account === account) : undefined) ?? rows[0] ?? null;
+    if (connId) return rows.find((r) => r.id === connId) ?? null;
+    if (account) return rows.find((r) => r.account === account) ?? null;
+    return rows.length === 1 ? rows[0]! : null;
   }
 
   // Full message (body + attachment list) for the reading pane. Read-only.
   @Post('message')
   @UseGuards(AuthGuard)
-  async message(@CurrentUser() p: Principal, @Body() body: { account?: string; id?: string }) {
+  async message(@CurrentUser() p: Principal, @Body() body: { account?: string; id?: string; connId?: string }) {
     if (!body?.id) throw new BadRequestException('Message id required');
-    const row = await this.oauthRowFor(p, body.account);
-    if (!row || !isProviderId(row.providerId)) throw new BadRequestException('Account not connected');
+    const row = await this.oauthRowFor(p, body.account, body.connId);
+    if (!row || !isProviderId(row.providerId)) throw new BadRequestException('That account is no longer connected — reconnect it under Email config.');
     const token = await this.tokenForRow(row.providerId, p, row);
-    if (!token) throw new BadRequestException('Token unavailable — reconnect the account');
-    const detail = await fetchMessage(row.providerId, token, body.id);
-    if (!detail) throw new BadRequestException('Could not load the message');
-    return { ...detail, account: row.account ?? null, provider: row.providerId };
+    if (!token) throw new BadRequestException('Sign-in for this account has expired — reconnect it under Email config.');
+    const { detail, error } = await fetchMessage(row.providerId, token, body.id);
+    if (!detail) throw new BadRequestException(error ? `Couldn’t open this message — ${error}.` : 'Could not load the message.');
+    return { ...detail, account: row.account ?? null, provider: row.providerId, connId: row.id };
   }
 
   // Download one attachment's bytes (base64) — the browser builds the file. Read-only.
   @Post('attachment')
   @UseGuards(AuthGuard)
-  async attachment(@CurrentUser() p: Principal, @Body() body: { account?: string; id?: string; attachmentId?: string }) {
+  async attachment(@CurrentUser() p: Principal, @Body() body: { account?: string; id?: string; attachmentId?: string; connId?: string }) {
     if (!body?.id || !body?.attachmentId) throw new BadRequestException('Message id and attachment id required');
-    const row = await this.oauthRowFor(p, body.account);
+    const row = await this.oauthRowFor(p, body.account, body.connId);
     if (!row || !isProviderId(row.providerId)) throw new BadRequestException('Account not connected');
     const token = await this.tokenForRow(row.providerId, p, row);
     if (!token) throw new BadRequestException('Token unavailable — reconnect the account');
     const att = await fetchAttachment(row.providerId, token, body.id, body.attachmentId);
     if (!att) throw new BadRequestException('Could not download the attachment');
     return att;
+  }
+
+  // --- Write actions (need send/modify scope; account must have re-consented) ------------------
+  // Resolve the row+token for a write, choosing which account SENDS. For compose the user picks the
+  // sending account (connId); for reply/forward/delete it's the account the message belongs to.
+  private async writeRow(p: Principal, account?: string | null, connId?: string | null) {
+    const row = await this.oauthRowFor(p, account, connId);
+    if (!row || !isProviderId(row.providerId)) throw new BadRequestException('Pick a connected account to send from.');
+    const token = await this.tokenForRow(row.providerId, p, row);
+    if (!token) throw new BadRequestException('Sign-in for this account has expired — reconnect it under Email config.');
+    return { row, token, provider: row.providerId };
+  }
+
+  /** Compose & send a new message from a chosen account. */
+  @Post('send')
+  @UseGuards(AuthGuard)
+  async send(@CurrentUser() p: Principal, @Body() body: { account?: string; connId?: string; to?: string; cc?: string; bcc?: string; subject?: string; html?: string }) {
+    if (!body?.to?.trim()) throw new BadRequestException('Add at least one recipient.');
+    const { token, provider } = await this.writeRow(p, body.account, body.connId);
+    try {
+      await sendMessage(provider, token, { to: body.to.trim(), cc: body.cc?.trim(), bcc: body.bcc?.trim(), subject: (body.subject ?? '').trim(), html: body.html ?? '' });
+      return { ok: true };
+    } catch (e) { throw new BadRequestException(e instanceof Error ? e.message : 'Could not send the message.'); }
+  }
+
+  /** Reply / reply-all / forward an existing message. */
+  @Post('reply')
+  @UseGuards(AuthGuard)
+  async reply(@CurrentUser() p: Principal, @Body() body: { account?: string; connId?: string; id?: string; mode?: ReplyMode; html?: string; to?: string }) {
+    if (!body?.id) throw new BadRequestException('Message id required');
+    const mode: ReplyMode = body.mode === 'reply_all' ? 'reply_all' : body.mode === 'forward' ? 'forward' : 'reply';
+    if (mode === 'forward' && !body.to?.trim()) throw new BadRequestException('Add who to forward to.');
+    const { token, provider } = await this.writeRow(p, body.account, body.connId);
+    try {
+      await replyForward(provider, token, body.id, mode, body.html ?? '', body.to?.trim());
+      return { ok: true };
+    } catch (e) { throw new BadRequestException(e instanceof Error ? e.message : 'Could not send.'); }
+  }
+
+  /** Delete (move to the provider's Trash / Deleted Items). */
+  @Post('delete')
+  @UseGuards(AuthGuard)
+  async deleteMail(@CurrentUser() p: Principal, @Body() body: { account?: string; connId?: string; id?: string }) {
+    if (!body?.id) throw new BadRequestException('Message id required');
+    const { token, provider } = await this.writeRow(p, body.account, body.connId);
+    try {
+      await deleteMessage(provider, token, body.id);
+      return { ok: true };
+    } catch (e) { throw new BadRequestException(e instanceof Error ? e.message : 'Could not delete.'); }
   }
 
   // Import contacts from ALL connected accounts of a provider, merged. Refreshes tokens as needed.
@@ -305,12 +364,12 @@ export class ConnectController {
     if (!isProviderId(provider)) throw new BadRequestException('Unknown provider');
     const rows = await this.connectionsFor(provider, p);
     if (!rows.length) throw new BadRequestException('Account not connected');
-    const all: Array<MailMessage & { account?: string }> = [];
+    const all: Array<MailMessage & { account?: string; connId?: string; provider?: string }> = [];
     for (const row of rows) {
       const token = await this.tokenForRow(provider, p, row);
       if (token) {
         const { messages } = await fetchMail(provider, token);
-        for (const m of messages) all.push({ ...m, ...(row.account ? { account: row.account } : {}) });
+        for (const m of messages) all.push({ ...m, connId: row.id, provider: row.providerId, ...(row.account ? { account: row.account } : {}) });
       }
     }
     return { provider, count: all.length, messages: all };

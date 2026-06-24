@@ -28,10 +28,13 @@ const PROVIDERS: Record<ProviderId, OAuthProviderDef> = {
     label: 'Google (Gmail)',
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
-    // Read-only contacts + mailbox; offline access (refresh token) is requested via access_type.
+    // gmail.modify = read + label/move/trash; gmail.send = send/reply/forward. Together they back
+    // the full read+write mail client. (modify is a superset of readonly for our reads.) Changing
+    // these scopes means existing connections must RE-CONSENT before send/modify works.
     scopes: [
       'https://www.googleapis.com/auth/contacts.readonly',
-      'https://www.googleapis.com/auth/gmail.readonly',
+      'https://www.googleapis.com/auth/gmail.modify',
+      'https://www.googleapis.com/auth/gmail.send',
     ],
     contactsUrl: 'https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers&pageSize=1000',
   },
@@ -43,7 +46,9 @@ const PROVIDERS: Record<ProviderId, OAuthProviderDef> = {
     // avoids the /common/ "userAudience must be 'All'" rejection (AADSTS90023).
     authUrl: 'https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize',
     tokenUrl: 'https://login.microsoftonline.com/consumers/oauth2/v2.0/token',
-    scopes: ['Contacts.Read', 'Mail.Read', 'offline_access', 'User.Read'],
+    // Mail.ReadWrite = read + move/delete; Mail.Send = send/reply/forward. Full mail client.
+    // Changing scopes means existing connections must RE-CONSENT before send/modify works.
+    scopes: ['Contacts.Read', 'Mail.ReadWrite', 'Mail.Send', 'offline_access', 'User.Read'],
     contactsUrl: 'https://graph.microsoft.com/v1.0/me/contacts?$top=500&$select=displayName,emailAddresses,homePhones,mobilePhone,businessPhones',
   },
 };
@@ -139,11 +144,13 @@ export interface TokenResult { tokens: TokenSet | null; error: string | null }
 
 async function tokenRequest(url: string, body: URLSearchParams): Promise<TokenResult> {
   try {
-    const res = await fetch(url, {
+    // Timeout the token refresh too — a stalled refresh would otherwise hang the whole request
+    // (e.g. opening a message) before any mail call even runs. tfetch is hoisted (fn declaration).
+    const res = await tfetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
-    });
+    }, 12000);
     if (!res.ok) {
       let detail = '';
       try { const j = await res.json() as { error?: string; error_description?: string }; detail = j.error_description || j.error || ''; } catch { /* non-JSON */ }
@@ -236,15 +243,27 @@ export async function fetchMail(id: ProviderId, accessToken: string, limit = 25)
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
+// All provider HTTP calls go through this. Node's fetch has NO default timeout, so a stalled
+// upstream (slow Gmail/Graph, half-open socket) would hang the API request forever and leave the
+// reading pane stuck on "Opening…". An AbortController bounds every call and yields a readable
+// error instead of an indefinite hang.
+async function tfetch(url: string, init: RequestInit = {}, ms = 12000): Promise<Response> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, { ...init, signal: ac.signal }); }
+  catch (e) { if ((e as { name?: string })?.name === 'AbortError') throw new Error(`the mail provider did not respond within ${Math.round(ms / 1000)}s`); throw e; }
+  finally { clearTimeout(timer); }
+}
+
 interface GmailList { messages?: Array<{ id?: string }> }
 interface GmailMsg { id?: string; snippet?: string; labelIds?: string[]; payload?: { headers?: Array<{ name?: string; value?: string }> } }
 async function fetchGmail(token: string, limit: number): Promise<MailMessage[]> {
-  const list = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${limit}&q=newer_than:120d`, { headers: auth(token) });
+  const list = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${limit}&q=newer_than:120d`, { headers: auth(token) });
   if (!list.ok) throw new Error(`Gmail API ${list.status}${list.status === 401 ? ' (token expired — reconnect)' : ''}`);
   const ids = ((await list.json()) as GmailList).messages ?? [];
   const out = await Promise.all(ids.slice(0, limit).map(async ({ id }) => {
     if (!id) return null;
-    const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`, { headers: auth(token) });
+    const r = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`, { headers: auth(token) });
     if (!r.ok) return null;
     const m = (await r.json()) as GmailMsg;
     const h = (n: string) => m.payload?.headers?.find((x) => x.name?.toLowerCase() === n.toLowerCase())?.value ?? '';
@@ -258,7 +277,7 @@ interface GraphMail { value?: Array<{ id?: string; subject?: string; from?: { em
 async function fetchGraphMail(token: string, limit: number): Promise<MailMessage[]> {
   // No $orderby: Microsoft Graph rejects $orderby on personal (Outlook.com/MSN) mailboxes with a
   // 400 InefficientFilter, which returned zero mail. mailAll() sorts everything by date anyway.
-  const r = await fetch(`https://graph.microsoft.com/v1.0/me/messages?$top=${limit}&$select=subject,from,receivedDateTime,bodyPreview,isRead`, { headers: auth(token) });
+  const r = await tfetch(`https://graph.microsoft.com/v1.0/me/messages?$top=${limit}&$select=subject,from,receivedDateTime,bodyPreview,isRead`, { headers: auth(token) });
   if (!r.ok) {
     let detail = '';
     try { const j = await r.json() as { error?: { message?: string } }; detail = j.error?.message ? `: ${j.error.message}` : ''; } catch { /* non-JSON */ }
@@ -279,21 +298,28 @@ async function fetchGraphMail(token: string, limit: number): Promise<MailMessage
 export interface MailAttachment { id: string; name: string; mime: string; size: number }
 export interface MailDetail { id: string; from: string; to: string; subject: string; date: string; bodyHtml: string; bodyText: string; attachments: MailAttachment[] }
 
-export async function fetchMessage(id: ProviderId, token: string, messageId: string): Promise<MailDetail | null> {
-  try { return id === 'google' ? await fetchGmailMessage(token, messageId) : await fetchGraphMessage(token, messageId); }
-  catch { return null; }
+/** Full message body + attachments. Returns the detail plus an error string (null on success) so
+ *  the reading pane can show WHY a message wouldn't open (token expired / wrong account / 404 /
+ *  timeout) instead of hanging on "Opening…". */
+export async function fetchMessage(id: ProviderId, token: string, messageId: string): Promise<{ detail: MailDetail | null; error: string | null }> {
+  try {
+    const detail = id === 'google' ? await fetchGmailMessage(token, messageId) : await fetchGraphMessage(token, messageId);
+    return { detail, error: null };
+  } catch (e) {
+    return { detail: null, error: e instanceof Error ? e.message : 'message fetch failed' };
+  }
 }
 
 /** Download one attachment's bytes (base64). Read scope covers this for both providers. */
 export async function fetchAttachment(id: ProviderId, token: string, messageId: string, attachmentId: string): Promise<{ dataBase64: string } | null> {
   try {
     if (id === 'google') {
-      const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/attachments/${attachmentId}`, { headers: auth(token) });
+      const r = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/attachments/${attachmentId}`, { headers: auth(token) });
       if (!r.ok) return null;
       const j = (await r.json()) as { data?: string };
       return j.data ? { dataBase64: Buffer.from(j.data, 'base64url').toString('base64') } : null;
     }
-    const r = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${messageId}/attachments/${attachmentId}`, { headers: auth(token) });
+    const r = await tfetch(`https://graph.microsoft.com/v1.0/me/messages/${messageId}/attachments/${attachmentId}`, { headers: auth(token) });
     if (!r.ok) return null;
     const j = (await r.json()) as { contentBytes?: string };
     return j.contentBytes ? { dataBase64: j.contentBytes } : null;
@@ -314,8 +340,8 @@ function walkGmailParts(part: GmailPart | undefined, out: { html: string; text: 
   for (const p of part.parts ?? []) walkGmailParts(p, out);
 }
 async function fetchGmailMessage(token: string, id: string): Promise<MailDetail | null> {
-  const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: auth(token) });
-  if (!r.ok) return null;
+  const r = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: auth(token) });
+  if (!r.ok) throw new Error(`Gmail message ${r.status}${r.status === 401 ? ' (token expired — reconnect this account)' : r.status === 404 ? ' (not found in this mailbox)' : ''}`);
   const m = (await r.json()) as { payload?: GmailPart };
   const hdr = (n: string) => m.payload?.headers?.find((x) => x.name?.toLowerCase() === n.toLowerCase())?.value ?? '';
   const acc = { html: '', text: '', atts: [] as MailAttachment[] };
@@ -327,10 +353,18 @@ async function fetchGmailMessage(token: string, id: string): Promise<MailDetail 
 interface GraphMsg { id?: string; subject?: string; from?: { emailAddress?: { name?: string; address?: string } }; toRecipients?: Array<{ emailAddress?: { name?: string; address?: string } }>; receivedDateTime?: string; body?: { contentType?: string; content?: string } }
 interface GraphAtts { value?: Array<{ id?: string; name?: string; contentType?: string; size?: number }> }
 async function fetchGraphMessage(token: string, id: string): Promise<MailDetail | null> {
-  const r = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${id}?$select=subject,from,toRecipients,receivedDateTime,body`, { headers: auth(token) });
-  if (!r.ok) return null;
+  // Fetch the message and its attachment list in PARALLEL — sequential calls could exceed the
+  // client's open-timeout on a slow link; together they finish in roughly one round-trip.
+  const [r, ar] = await Promise.all([
+    tfetch(`https://graph.microsoft.com/v1.0/me/messages/${id}?$select=subject,from,toRecipients,receivedDateTime,body`, { headers: auth(token) }, 12000),
+    tfetch(`https://graph.microsoft.com/v1.0/me/messages/${id}/attachments?$select=id,name,contentType,size`, { headers: auth(token) }, 12000),
+  ]);
+  if (!r.ok) {
+    let detail = '';
+    try { const j = await r.json() as { error?: { message?: string } }; detail = j.error?.message ? `: ${j.error.message}` : ''; } catch { /* non-JSON */ }
+    throw new Error(`Outlook message ${r.status}${r.status === 401 ? ' (token expired — reconnect this account)' : r.status === 404 ? ' (not found in this mailbox)' : ''}${detail}`);
+  }
   const m = (await r.json()) as GraphMsg;
-  const ar = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${id}/attachments?$select=id,name,contentType,size`, { headers: auth(token) });
   const atts = ar.ok ? (((await ar.json()) as GraphAtts).value ?? []).map((a) => ({ id: a.id ?? '', name: a.name ?? 'attachment', mime: a.contentType ?? 'application/octet-stream', size: a.size ?? 0 })) : [];
   const isHtml = (m.body?.contentType ?? '').toLowerCase() === 'html';
   return {
@@ -343,4 +377,113 @@ async function fetchGraphMessage(token: string, id: string): Promise<MailDetail 
     bodyText: isHtml ? '' : (m.body?.content ?? ''),
     attachments: atts,
   };
+}
+
+// --- Write actions: compose / reply / reply-all / forward / delete (read+write mail client) -----
+// Gated on the SEND scopes (gmail.send / Mail.Send) granted at re-consent. A call made with an
+// old read-only token fails with a readable "reconnect to enable sending" error rather than a
+// silent 403.
+export type ReplyMode = 'reply' | 'reply_all' | 'forward';
+export interface OutgoingMail { to: string; cc?: string; bcc?: string; subject: string; html: string }
+
+const RECIPS = (s: string | undefined) => (s ?? '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+const scopeErr = (status: number) => status === 401 || status === 403 ? ' — reconnect this account to grant send permission' : '';
+
+/** RFC 2047 encode a header value only if it contains non-ASCII (keeps plain subjects readable). */
+function encHeader(v: string): string {
+  return /[^\x00-\x7F]/.test(v) ? `=?UTF-8?B?${Buffer.from(v, 'utf8').toString('base64')}?=` : v;
+}
+function buildMime(h: { to: string; cc?: string; subject: string; html: string; inReplyTo?: string; references?: string }): string {
+  const lines = [`To: ${h.to}`];
+  if (h.cc) lines.push(`Cc: ${h.cc}`);
+  lines.push(`Subject: ${encHeader(h.subject)}`);
+  if (h.inReplyTo) lines.push(`In-Reply-To: ${h.inReplyTo}`);
+  if (h.references) lines.push(`References: ${h.references}`);
+  lines.push('MIME-Version: 1.0', 'Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: 8bit', '', h.html);
+  return Buffer.from(lines.join('\r\n'), 'utf8').toString('base64url');
+}
+
+async function gmailSendRaw(token: string, raw: string, threadId?: string): Promise<void> {
+  const r = await tfetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'POST', headers: { ...auth(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ raw, ...(threadId ? { threadId } : {}) }),
+  });
+  if (!r.ok) throw new Error(`Gmail send ${r.status}${scopeErr(r.status)}`);
+}
+
+interface GmailReplyCtx { subject: string; from: string; to: string; cc: string; messageId: string; references: string; threadId: string }
+async function gmailReplyContext(token: string, id: string): Promise<GmailReplyCtx> {
+  const r = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Message-ID&metadataHeaders=References`, { headers: auth(token) });
+  if (!r.ok) throw new Error(`Gmail message ${r.status}${scopeErr(r.status)}`);
+  const m = (await r.json()) as { threadId?: string; payload?: { headers?: Array<{ name?: string; value?: string }> } };
+  const h = (n: string) => m.payload?.headers?.find((x) => x.name?.toLowerCase() === n.toLowerCase())?.value ?? '';
+  return { subject: h('subject'), from: h('from'), to: h('to'), cc: h('cc'), messageId: h('message-id'), references: h('references'), threadId: m.threadId ?? '' };
+}
+
+/** Compose & send a brand-new message. */
+export async function sendMessage(id: ProviderId, token: string, mail: OutgoingMail): Promise<void> {
+  if (id === 'google') {
+    await gmailSendRaw(token, buildMime({ to: mail.to, ...(mail.cc ? { cc: mail.cc } : {}), subject: mail.subject, html: mail.html }));
+    return;
+  }
+  const r = await tfetch('https://graph.microsoft.com/v1.0/me/sendMail', {
+    method: 'POST', headers: { ...auth(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: {
+        subject: mail.subject, body: { contentType: 'HTML', content: mail.html },
+        toRecipients: RECIPS(mail.to).map((a) => ({ emailAddress: { address: a } })),
+        ccRecipients: RECIPS(mail.cc).map((a) => ({ emailAddress: { address: a } })),
+        bccRecipients: RECIPS(mail.bcc).map((a) => ({ emailAddress: { address: a } })),
+      },
+      saveToSentItems: true,
+    }),
+  });
+  if (!r.ok) throw new Error(`Outlook send ${r.status}${scopeErr(r.status)}`);
+}
+
+/** Reply / reply-all / forward an existing message. `html` is the user's text; the original is
+ *  quoted underneath (Graph does this natively; for Gmail we thread via In-Reply-To/References). */
+export async function replyForward(id: ProviderId, token: string, messageId: string, mode: ReplyMode, html: string, toOverride?: string): Promise<void> {
+  if (id === 'google') {
+    const ctx = await gmailReplyContext(token, messageId);
+    const subjPrefix = mode === 'forward' ? 'Fwd: ' : 'Re: ';
+    const subject = new RegExp(`^${mode === 'forward' ? 'fwd' : 're'}:`, 'i').test(ctx.subject) ? ctx.subject : subjPrefix + ctx.subject;
+    const replyTo = mode === 'forward' ? (toOverride ?? '') : senderAddress(ctx.from);
+    const cc = mode === 'reply_all' ? [ctx.to, ctx.cc].filter(Boolean).join(', ') : '';
+    if (!replyTo) throw new Error('No recipient — enter who to send to');
+    const refs = [ctx.references, ctx.messageId].filter(Boolean).join(' ');
+    await gmailSendRaw(token, buildMime({ to: replyTo, ...(cc ? { cc } : {}), subject, html, ...(ctx.messageId ? { inReplyTo: ctx.messageId } : {}), ...(refs ? { references: refs } : {}) }), mode === 'forward' ? undefined : ctx.threadId || undefined);
+    return;
+  }
+  // Graph: create a draft reply/forward (original quoted in), set our HTML body (+ recipients for
+  // forward), then send the draft.
+  const action = mode === 'forward' ? 'createForward' : mode === 'reply_all' ? 'createReplyAll' : 'createReply';
+  const cr = await tfetch(`https://graph.microsoft.com/v1.0/me/messages/${messageId}/${action}`, { method: 'POST', headers: { ...auth(token), 'Content-Type': 'application/json' }, body: '{}' });
+  if (!cr.ok) throw new Error(`Outlook ${mode} ${cr.status}${scopeErr(cr.status)}`);
+  const draft = (await cr.json()) as { id?: string; body?: { content?: string } };
+  if (!draft.id) throw new Error('Outlook did not return a draft to send');
+  const quoted = draft.body?.content ?? '';
+  const patch: Record<string, unknown> = { body: { contentType: 'HTML', content: `${html}<br><br>${quoted}` } };
+  if (mode === 'forward') patch.toRecipients = RECIPS(toOverride).map((a) => ({ emailAddress: { address: a } }));
+  const pr = await tfetch(`https://graph.microsoft.com/v1.0/me/messages/${draft.id}`, { method: 'PATCH', headers: { ...auth(token), 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+  if (!pr.ok) throw new Error(`Outlook draft update ${pr.status}`);
+  const sr = await tfetch(`https://graph.microsoft.com/v1.0/me/messages/${draft.id}/send`, { method: 'POST', headers: auth(token) });
+  if (!sr.ok) throw new Error(`Outlook send ${sr.status}${scopeErr(sr.status)}`);
+}
+
+/** Delete (move to trash). Reversible from the provider's Trash/Deleted Items. */
+export async function deleteMessage(id: ProviderId, token: string, messageId: string): Promise<void> {
+  if (id === 'google') {
+    const r = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}/trash`, { method: 'POST', headers: auth(token) });
+    if (!r.ok) throw new Error(`Gmail delete ${r.status}${scopeErr(r.status)}`);
+    return;
+  }
+  const r = await tfetch(`https://graph.microsoft.com/v1.0/me/messages/${messageId}`, { method: 'DELETE', headers: auth(token) });
+  if (!r.ok) throw new Error(`Outlook delete ${r.status}${scopeErr(r.status)}`);
+}
+
+/** Extract a bare address from a "Name <addr>" header value. */
+function senderAddress(from: string): string {
+  const m = from.match(/<([^>]+)>/);
+  return (m ? m[1] : from).trim();
 }

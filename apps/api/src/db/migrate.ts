@@ -132,6 +132,16 @@ CREATE TABLE IF NOT EXISTS record_files (
   data_base64 text NOT NULL, created_by varchar(64) NOT NULL, created_at bigint NOT NULL
 );
 CREATE INDEX IF NOT EXISTS record_files_record_idx ON record_files (record_id);
+-- Contacts: the family address book (external people/orgs). Personal by default, shareable to circle.
+CREATE TABLE IF NOT EXISTS contacts (
+  id varchar(64) PRIMARY KEY, circle_id varchar(64) NOT NULL, region varchar(4) NOT NULL,
+  owner_person_id varchar(64) NOT NULL, owner_scope varchar(16) NOT NULL DEFAULT 'person',
+  linked_person_id varchar(64), name text, organisation text, emails text[], phones text[], notes text,
+  source varchar(24) NOT NULL DEFAULT 'manual', source_account text,
+  status varchar(24) NOT NULL DEFAULT 'active', created_by varchar(64) NOT NULL, updated_by varchar(64) NOT NULL,
+  created_at bigint NOT NULL, updated_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS contacts_circle_idx ON contacts (circle_id);
 -- Standard audit/lifecycle columns on every personal entity table (createdBy/updatedBy +
 -- status to manage old/current). Additive + idempotent.
 ALTER TABLE organisations ADD COLUMN IF NOT EXISTS created_by varchar(64);

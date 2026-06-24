@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { Icon } from '@anvaya/ui-web';
 import { api, apiEnabled, ApiError, type MailMessage, type MailDetail, type MailAttachment } from '@/lib/api';
 import { senderName, isRenewalEmail } from '@/lib/mail-insights';
+import { MailCompose, type ComposeMode } from './MailCompose';
 
 const PAGE = 30;
 const AV_COLORS = ['#6366F1', '#0EA5E9', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6'];
@@ -52,6 +53,8 @@ export function OutlookInbox() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailErr, setDetailErr] = useState('');
   const [note, setNote] = useState('');
+  const [compose, setCompose] = useState<ComposeMode | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!apiEnabled()) { setLoading(false); return; }
@@ -82,7 +85,9 @@ export function OutlookInbox() {
     if (!selId) { setDetail(null); return; }
     const m = (msgs ?? []).find((x) => x.id === selId); if (!m) return;
     let live = true; setDetailLoading(true); setDetailErr(''); setDetail(null);
-    withTimeout(api.connect.message({ account: m.account ?? null, id: m.id }), 30000)
+    // Generous client cap: the server bounds each provider call to ~12s, so a real failure
+    // surfaces as a SPECIFIC server error well before this fires (this is only a last-resort net).
+    withTimeout(api.connect.message({ account: m.account ?? null, id: m.id, ...(m.connId ? { connId: m.connId } : {}) }), 35000)
       .then((d) => { if (live) setDetail(d); })
       .catch((e) => { if (live) setDetailErr(e instanceof ApiError ? `Couldn’t open: ${e.message}` : e instanceof Error ? e.message : 'Could not open this message.'); })
       .finally(() => { if (live) setDetailLoading(false); });
@@ -96,13 +101,36 @@ export function OutlookInbox() {
   const downloadAttachment = async (a: MailAttachment) => {
     if (!detail) return;
     try {
-      const { dataBase64 } = await api.connect.attachment({ account: detail.account, id: detail.id, attachmentId: a.id });
+      const connId = (msgs ?? []).find((x) => x.id === detail.id)?.connId;
+      const { dataBase64 } = await api.connect.attachment({ account: detail.account, id: detail.id, attachmentId: a.id, ...(connId ? { connId } : {}) });
       const bytes = Uint8Array.from(atob(dataBase64), (c) => c.charCodeAt(0));
       const url = URL.createObjectURL(new Blob([bytes], { type: a.mime }));
       const link = document.createElement('a'); link.href = url; link.download = a.name; link.click(); URL.revokeObjectURL(url);
     } catch { setNote('Could not download the attachment.'); }
   };
-  const soon = (what: string) => setNote(`${what} arrives in the next update (it needs send/modify access — we’ll ask you to re-approve once).`);
+  const soon = (what: string) => setNote(`${what} arrives in the next update.`);
+
+  const onSent = (msg: string) => { setCompose(null); setNote(msg); };
+  const saveSender = async () => {
+    if (!detail) return;
+    const m = detail.from.match(/<([^>]+)>/);
+    const email = (m ? m[1]! : detail.from).trim();
+    if (!email) { setNote('No sender email to save.'); return; }
+    try {
+      const r = await api.contacts.fromEmail({ name: senderName(detail.from), email, account: detail.account });
+      setNote(r.deduped ? `${email} is already in your contacts.` : `Saved ${email} to your contacts.`);
+    } catch (e) { setNote(e instanceof ApiError ? e.message : 'Could not save the contact.'); }
+  };
+  const deleteCurrent = async () => {
+    if (!detail || deleting) return;
+    setDeleting(true);
+    try {
+      await api.connect.deleteMail({ connId: detail.connId, account: detail.account, id: detail.id });
+      setMsgs((prev) => (prev ?? []).filter((m) => m.id !== detail.id));
+      setSelId(null); setDetail(null); setNote('Moved to Trash.');
+    } catch (e) { setNote(e instanceof ApiError ? e.message : 'Could not delete — the account may need reconnecting to grant access.'); }
+    finally { setDeleting(false); }
+  };
 
   if (loading) return <div className="dash-empty">Loading your messages…</div>;
   if (!anyConnected) {
@@ -111,7 +139,6 @@ export function OutlookInbox() {
 
   const acctLabel = (a: { account: string | null; provider: string }) => a.account || (a.provider === 'google' ? 'Gmail' : a.provider === 'microsoft' ? 'Outlook' : a.provider);
   const now = new Date();
-  const actions: Array<[string, string]> = [['reply', 'Reply'], ['reply_all', 'Reply all'], ['forward', 'Forward'], ['delete', 'Delete'], ['share', 'Share']];
 
   return (
     <div className={`mail-shell ${selId ? 'reading' : ''}`}>
@@ -128,6 +155,7 @@ export function OutlookInbox() {
             <span className={`mail-cbox ${allOnPageChecked ? 'on' : ''}`}>{allOnPageChecked ? <Icon name="check" size={12} color="#fff" /> : null}</span>
           </button>
           <div className="mail-search"><Icon name="search" size={14} color="#8A94A6" /><input data-util type="text" placeholder="Search mail" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+          <button type="button" className="mail-compose" onClick={() => setCompose('compose')} title="New message"><Icon name="add" size={14} color="#fff" /> <span>New</span></button>
         </div>
         {checked.size > 0 && (
           <div className="mail-bulkbar">
@@ -172,9 +200,12 @@ export function OutlookInbox() {
       <div className="mail-read">
         <div className="mail-actionbar">
           <button type="button" className="mail-back" onClick={() => setSelId(null)} aria-label="Back"><Icon name="expand_more" size={16} /></button>
-          {actions.map(([k, label]) => (
-            <button type="button" key={k} className="mail-action" disabled={!detail} onClick={() => soon(label)}>{label}</button>
-          ))}
+          <button type="button" className="mail-action" disabled={!detail} onClick={() => setCompose('reply')}>Reply</button>
+          <button type="button" className="mail-action" disabled={!detail} onClick={() => setCompose('reply_all')}>Reply all</button>
+          <button type="button" className="mail-action" disabled={!detail} onClick={() => setCompose('forward')}>Forward</button>
+          <button type="button" className="mail-action" disabled={!detail || deleting} onClick={deleteCurrent}>{deleting ? 'Deleting…' : 'Delete'}</button>
+          <button type="button" className="mail-action" disabled={!detail} onClick={saveSender}>Save contact</button>
+          <button type="button" className="mail-action" disabled={!detail} onClick={() => soon('Share')}>Share</button>
         </div>
         {note && <div className="mail-note" onClick={() => setNote('')}>{note}</div>}
         {!selId ? <div className="dash-empty" style={{ margin: 'auto' }}>Select a message to read it.</div>
@@ -200,6 +231,17 @@ export function OutlookInbox() {
             </>
           ) : null}
       </div>
+
+      {compose && (
+        <MailCompose
+          mode={compose}
+          original={compose === 'compose' ? null : detail}
+          accounts={accounts}
+          {...(detail?.connId ? { defaultConnId: detail.connId } : {})}
+          onClose={() => setCompose(null)}
+          onSent={onSent}
+        />
+      )}
     </div>
   );
 }

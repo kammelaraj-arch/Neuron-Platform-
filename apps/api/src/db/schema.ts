@@ -323,6 +323,34 @@ export const recordFiles = pgTable('record_files', {
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
 
+// Contacts — the family's address book of EXTERNAL people/organisations (not family members;
+// those are `persons`). Personal by DEFAULT (ownerScope 'person', owned by ownerPersonId) and
+// optionally shared with the whole family (ownerScope 'circle'). May link to a `persons` row
+// (linkedPersonId) when the contact IS a known family member's external identity, or to none.
+// Pinned to a circle + home region like all personal data. Imported contacts dedupe on email.
+export const contacts = pgTable('contacts', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  /** Who owns/can see this contact when personal. */
+  ownerPersonId: varchar('owner_person_id', { length: 64 }).notNull(),
+  /** 'person' = personal to ownerPersonId (default); 'circle' = shared with the family. */
+  ownerScope: varchar('owner_scope', { length: 16 }).notNull().default('person'),
+  /** Optional link to a family member (persons.id) this contact represents. */
+  linkedPersonId: varchar('linked_person_id', { length: 64 }),
+  name: text('name'),
+  organisation: text('organisation'),
+  emails: text('emails').array(),
+  phones: text('phones').array(),
+  notes: text('notes'),
+  /** How it got here: 'manual' | 'email' (saved from a message) | 'imported' (provider import). */
+  source: varchar('source', { length: 24 }).notNull().default('manual'),
+  sourceAccount: text('source_account'),
+  ...audit,
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
 export const auditLog = pgTable('audit_log', {
   id: varchar('id', { length: 64 }).primaryKey(),
   region: varchar('region', { length: 4 }).notNull(),

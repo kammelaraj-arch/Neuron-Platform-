@@ -11,7 +11,7 @@ export default function InboxPage() {
   return (
     <div>
       <h1 className="fam-h1">Inbox</h1>
-      <p className="fam-lead">Mail from your connected accounts, read in one place. Read-only for now — we never store the full email.</p>
+      <p className="fam-lead">Read, reply, forward and compose across your connected accounts in one place. We never store the full email — actions run directly against your mailbox.</p>
       <section className="anv-card" style={{ padding: 0, marginTop: 12, overflow: 'hidden' }}>
         <OutlookInbox />
       </section>
