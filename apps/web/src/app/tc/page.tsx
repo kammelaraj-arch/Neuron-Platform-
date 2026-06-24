@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <LegalLayout title="Terms & Conditions" updated="23 June 2026">
-      <P>These Terms govern your use of Anvaya (the “Service”), operated by OneNess Technologies. By creating an
+      <P>These Terms govern your use of Anvaya (the “Service”), operated by Nexgen App. By creating an
         account or using the Service, you agree to these Terms. If you do not agree, please do not use Anvaya.</P>
 
       <H2>1. The service</H2>
@@ -58,7 +58,7 @@ export default function TermsPage() {
         details against your original documents.</P>
 
       <H2>9. Limitation of liability</H2>
-      <P>To the maximum extent permitted by law, OneNess Technologies will not be liable for indirect, incidental,
+      <P>To the maximum extent permitted by law, Nexgen App will not be liable for indirect, incidental,
         special or consequential damages, or for loss of data arising from your use of the Service. Nothing limits
         liability that cannot be excluded under applicable law.</P>
 

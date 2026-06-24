@@ -4,7 +4,7 @@ import { RootProviders } from '@/components/RootProviders';
 
 export const metadata: Metadata = {
   title: 'Anvaya — Internal Portal',
-  description: 'OneNess Technologies internal operations hub. Not for public distribution.',
+  description: 'Nexgen App internal operations hub. Not for public distribution.',
   robots: {
     index: false,
     follow: false,

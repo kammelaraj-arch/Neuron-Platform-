@@ -3,7 +3,7 @@ import { AdminSidebar } from '@/components/admin/AdminSidebar';
 
 export const metadata: Metadata = {
   title: 'Anvaya Admin Console',
-  description: 'OneNess Technologies — Anvaya / OneFabric administration. Not for public distribution.',
+  description: 'Nexgen App — Anvaya / OneFabric administration. Not for public distribution.',
   robots: { index: false, follow: false },
 };
 

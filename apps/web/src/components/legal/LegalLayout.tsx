@@ -24,7 +24,7 @@ export function LegalLayout({ title, updated, children }: { title: string; updat
         {' · '}
         <a href="mailto:privacy@anvaya.one" style={{ color: '#4F46E5' }}>privacy@anvaya.one</a>
       </p>
-      <p style={{ fontSize: 12, color: '#94A3B8', marginTop: 8 }}>Anvaya is operated by OneNess Technologies. Anvaya, anvaya.one.</p>
+      <p style={{ fontSize: 12, color: '#94A3B8', marginTop: 8 }}>Anvaya is operated by Nexgen App. Anvaya, anvaya.one.</p>
     </main>
   );
 }

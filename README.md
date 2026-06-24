@@ -1,7 +1,7 @@
 # Anvaya — Family Digital Twin Platform
 
 **Anvaya** is a Family Digital Twin Platform and Family System of Record, built by
-OneNess Technologies and running on **OneFabric** (the shared platform / "Digital
+Nexgen App and running on **OneFabric** (the shared platform / "Digital
 Space" layer). It organises a family's scattered information — across Google Drive,
 Gmail, OneDrive, Outlook, and paper — into a trusted, structured, searchable, and
 shareable system of record.

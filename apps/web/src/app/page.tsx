@@ -127,7 +127,7 @@ export default function PortalPage() {
                 letterSpacing: '0.01em',
               }}
             >
-              OneNess Technologies — Internal Portal
+              Nexgen App — Internal Portal
             </span>
           </div>
 
@@ -267,7 +267,7 @@ export default function PortalPage() {
               color: 'var(--anvaya-muted)',
             }}
           >
-            Anvaya · OneNess Technologies · Built on OneFabric
+            Anvaya · Nexgen App · Built on OneFabric
           </span>
           {gitSha && (
             <span

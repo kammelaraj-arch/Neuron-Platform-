@@ -20,7 +20,7 @@ export default function PublicGlossaryPage() {
           markers, status pills and grid visuals — using the exact same icons you see on screen.
         </p>
         <GlossaryContent />
-        <p style={{ marginTop: 20, fontSize: 12, color: '#98A2B3' }}>Anvaya — Family Digital Twin Platform · OneNess Technologies</p>
+        <p style={{ marginTop: 20, fontSize: 12, color: '#98A2B3' }}>Anvaya — Family Digital Twin Platform · Nexgen App</p>
       </div>
     </main>
   );

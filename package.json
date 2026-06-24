@@ -2,7 +2,7 @@
   "name": "anvaya",
   "private": true,
   "version": "0.0.1",
-  "description": "Anvaya — Family Digital Twin Platform (OneNess Technologies)",
+  "description": "Anvaya — Family Digital Twin Platform (Nexgen App)",
   "engines": { "node": ">=20", "pnpm": ">=9" },
   "packageManager": "pnpm@9.15.0",
   "scripts": {

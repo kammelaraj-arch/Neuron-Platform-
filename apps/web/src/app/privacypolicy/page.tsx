@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function PrivacyPolicyPage() {
   return (
     <LegalLayout title="Privacy Policy" updated="23 June 2026">
-      <P>Anvaya (“we”, “us”), operated by OneNess Technologies, helps a family organise its scattered
+      <P>Anvaya (“we”, “us”), operated by Nexgen App, helps a family organise its scattered
         information into one private, secure system of record. This policy explains what we collect, how we
         use and protect it, who we share it with, and the rights you have. We designed Anvaya privacy-first:
         your data is encrypted, stored in your region, and never sold.</P>
