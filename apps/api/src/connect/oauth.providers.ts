@@ -54,7 +54,11 @@ export const providerDef = (id: ProviderId): OAuthProviderDef => PROVIDERS[id];
 export interface Creds { clientId: string; clientSecret: string }
 
 export function redirectUri(id: ProviderId, base: string): string {
-  return `${base.replace(/\/$/, '')}/connect/${id}/callback`;
+  // Use ONLY the origin of the configured base, so a misconfigured redirect_base that includes a
+  // path (e.g. the full callback URL pasted in) can't double the path -> /connect/x/callback/connect/x/callback.
+  let origin = base.replace(/\/+$/, '');
+  try { origin = new URL(base).origin; } catch { /* not a full URL; keep the trimmed value */ }
+  return `${origin}/connect/${id}/callback`;
 }
 
 // --- CSRF-proof state: signed (HMAC) so the callback can't be forged, and bound to the user. ---

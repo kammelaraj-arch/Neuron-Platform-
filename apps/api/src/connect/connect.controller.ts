@@ -14,7 +14,7 @@ import { EncryptionService } from '../crypto/encryption.service';
 import { APP_CONFIG } from '../core.tokens';
 import type { AppConfig } from '../config';
 import type { Principal } from '../auth/auth.service';
-import { verifySession } from '../auth/session';
+import { verifySession, parseSessionPayload } from '../auth/session';
 import { SettingsService } from '../settings/settings.service';
 import * as s from '../db/schema';
 import {
@@ -99,8 +99,11 @@ export class ConnectController {
   ) {
     const fallback = (status: string) => res.redirect(`https://anvaya.one/app/connections?connect=${status}`);
     if (!isProviderId(provider)) return fallback('error');
-    const userId = verifySession(req.cookies?.[COOKIE], this.cfg.sessionSecret);
-    if (!userId) throw new UnauthorizedException();
+    // verifySession returns the FULL payload (userId:region:circleId); parse out the bare userId
+    // so it matches the id the state was signed with at /start (signed via the parsed Principal).
+    const parts = parseSessionPayload(verifySession(req.cookies?.[COOKIE], this.cfg.sessionSecret));
+    if (!parts) throw new UnauthorizedException();
+    const userId = parts.userId;
     if (!code) return fallback('error:nocode');
     if (!verifyState(state, provider, userId, this.cfg.sessionSecret)) return fallback('error:state');
 
