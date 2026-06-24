@@ -168,7 +168,7 @@ export interface ImportedContact { name?: string; emails: string[]; phones: stri
 export interface ImportContactsResult { provider: string; count: number; contacts: ImportedContact[] }
 export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean; account?: string | null; connId?: string; provider?: string }
 export interface MailAttachment { id: string; name: string; mime: string; size: number }
-export interface MailDetail { id: string; from: string; to: string; subject: string; date: string; bodyHtml: string; bodyText: string; attachments: MailAttachment[]; account: string | null; provider: string; connId?: string }
+export interface MailDetail { id: string; from: string; to: string; cc: string; subject: string; date: string; bodyHtml: string; bodyText: string; attachments: MailAttachment[]; account: string | null; provider: string; connId?: string }
 export interface MailResult { provider: string; count: number; messages: MailMessage[] }
 export interface Contact { id: string; name: string; organisation: string; emails: string[]; phones: string[]; notes: string; shared: boolean; ownerPersonId: string; linkedPersonId: string | null; source: string; sourceAccount: string | null; updatedAt: number }
 export interface ContactInput { name?: string; organisation?: string; emails?: string[]; phones?: string[]; notes?: string; shared?: boolean; linkedPersonId?: string | null }
@@ -234,7 +234,7 @@ export const api = {
       call<{ dataBase64: string }>('/connect/attachment', { method: 'POST', body: JSON.stringify(body) }),
     send: (body: { account?: string | null; connId?: string; to: string; cc?: string; bcc?: string; subject: string; html: string }) =>
       call<{ ok: true }>('/connect/send', { method: 'POST', body: JSON.stringify(body) }),
-    reply: (body: { account?: string | null; connId?: string; id: string; mode: 'reply' | 'reply_all' | 'forward'; html: string; to?: string }) =>
+    reply: (body: { account?: string | null; connId?: string; id: string; mode: 'reply' | 'reply_all' | 'forward'; html: string; to?: string; cc?: string; bcc?: string }) =>
       call<{ ok: true }>('/connect/reply', { method: 'POST', body: JSON.stringify(body) }),
     deleteMail: (body: { account?: string | null; connId?: string; id: string }) =>
       call<{ ok: true }>('/connect/delete', { method: 'POST', body: JSON.stringify(body) }),

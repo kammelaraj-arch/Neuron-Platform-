@@ -318,13 +318,19 @@ export class ConnectController {
   /** Reply / reply-all / forward an existing message. */
   @Post('reply')
   @UseGuards(AuthGuard)
-  async reply(@CurrentUser() p: Principal, @Body() body: { account?: string; connId?: string; id?: string; mode?: ReplyMode; html?: string; to?: string }) {
+  async reply(@CurrentUser() p: Principal, @Body() body: { account?: string; connId?: string; id?: string; mode?: ReplyMode; html?: string; to?: string; cc?: string; bcc?: string }) {
     if (!body?.id) throw new BadRequestException('Message id required');
     const mode: ReplyMode = body.mode === 'reply_all' ? 'reply_all' : body.mode === 'forward' ? 'forward' : 'reply';
-    if (mode === 'forward' && !body.to?.trim()) throw new BadRequestException('Add who to forward to.');
+    // Only forward the recipient fields the client actually sent, so the server keeps its sensible
+    // defaults (reply→sender, reply-all→everyone) for any field the user didn't touch.
+    const recips: { to?: string; cc?: string; bcc?: string } = {};
+    if (body.to !== undefined) recips.to = body.to.trim();
+    if (body.cc !== undefined) recips.cc = body.cc.trim();
+    if (body.bcc !== undefined) recips.bcc = body.bcc.trim();
+    if (mode === 'forward' && !recips.to) throw new BadRequestException('Add who to forward to.');
     const { token, provider } = await this.writeRow(p, body.account, body.connId);
     try {
-      await replyForward(provider, token, body.id, mode, body.html ?? '', body.to?.trim());
+      await replyForward(provider, token, body.id, mode, body.html ?? '', Object.keys(recips).length ? recips : undefined);
       return { ok: true };
     } catch (e) { throw new BadRequestException(e instanceof Error ? e.message : 'Could not send.'); }
   }

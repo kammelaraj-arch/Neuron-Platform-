@@ -296,7 +296,7 @@ async function fetchGraphMail(token: string, limit: number): Promise<MailMessage
 
 // --- Single-message detail (full body + attachment list) — read-only ---------------------------
 export interface MailAttachment { id: string; name: string; mime: string; size: number }
-export interface MailDetail { id: string; from: string; to: string; subject: string; date: string; bodyHtml: string; bodyText: string; attachments: MailAttachment[] }
+export interface MailDetail { id: string; from: string; to: string; cc: string; subject: string; date: string; bodyHtml: string; bodyText: string; attachments: MailAttachment[] }
 
 /** Full message body + attachments. Returns the detail plus an error string (null on success) so
  *  the reading pane can show WHY a message wouldn't open (token expired / wrong account / 404 /
@@ -347,16 +347,18 @@ async function fetchGmailMessage(token: string, id: string): Promise<MailDetail 
   const acc = { html: '', text: '', atts: [] as MailAttachment[] };
   walkGmailParts(m.payload, acc);
   const d = hdr('date');
-  return { id, from: hdr('from'), to: hdr('to'), subject: hdr('subject'), date: d ? new Date(d).toISOString() : '', bodyHtml: acc.html, bodyText: acc.text, attachments: acc.atts };
+  return { id, from: hdr('from'), to: hdr('to'), cc: hdr('cc'), subject: hdr('subject'), date: d ? new Date(d).toISOString() : '', bodyHtml: acc.html, bodyText: acc.text, attachments: acc.atts };
 }
 
-interface GraphMsg { id?: string; subject?: string; from?: { emailAddress?: { name?: string; address?: string } }; toRecipients?: Array<{ emailAddress?: { name?: string; address?: string } }>; receivedDateTime?: string; body?: { contentType?: string; content?: string } }
+interface GraphRecip { emailAddress?: { name?: string; address?: string } }
+interface GraphMsg { id?: string; subject?: string; from?: GraphRecip; toRecipients?: GraphRecip[]; ccRecipients?: GraphRecip[]; receivedDateTime?: string; body?: { contentType?: string; content?: string } }
 interface GraphAtts { value?: Array<{ id?: string; name?: string; contentType?: string; size?: number }> }
+const graphAddrs = (rs?: GraphRecip[]) => (rs ?? []).map((t) => t.emailAddress?.address).filter(Boolean).join(', ');
 async function fetchGraphMessage(token: string, id: string): Promise<MailDetail | null> {
   // Fetch the message and its attachment list in PARALLEL — sequential calls could exceed the
   // client's open-timeout on a slow link; together they finish in roughly one round-trip.
   const [r, ar] = await Promise.all([
-    tfetch(`https://graph.microsoft.com/v1.0/me/messages/${id}?$select=subject,from,toRecipients,receivedDateTime,body`, { headers: auth(token) }, 12000),
+    tfetch(`https://graph.microsoft.com/v1.0/me/messages/${id}?$select=subject,from,toRecipients,ccRecipients,receivedDateTime,body`, { headers: auth(token) }, 12000),
     tfetch(`https://graph.microsoft.com/v1.0/me/messages/${id}/attachments?$select=id,name,contentType,size`, { headers: auth(token) }, 12000),
   ]);
   if (!r.ok) {
@@ -370,7 +372,8 @@ async function fetchGraphMessage(token: string, id: string): Promise<MailDetail 
   return {
     id,
     from: [m.from?.emailAddress?.name, m.from?.emailAddress?.address].filter(Boolean).join(' ') || m.from?.emailAddress?.address || '',
-    to: (m.toRecipients ?? []).map((t) => t.emailAddress?.address).filter(Boolean).join(', '),
+    to: graphAddrs(m.toRecipients),
+    cc: graphAddrs(m.ccRecipients),
     subject: m.subject ?? '',
     date: m.receivedDateTime ?? '',
     bodyHtml: isHtml ? (m.body?.content ?? '') : '',
@@ -393,14 +396,31 @@ const scopeErr = (status: number) => status === 401 || status === 403 ? ' — re
 function encHeader(v: string): string {
   return /[^\x00-\x7F]/.test(v) ? `=?UTF-8?B?${Buffer.from(v, 'utf8').toString('base64')}?=` : v;
 }
-function buildMime(h: { to: string; cc?: string; subject: string; html: string; inReplyTo?: string; references?: string }): string {
-  const lines = [`To: ${h.to}`];
-  if (h.cc) lines.push(`Cc: ${h.cc}`);
-  lines.push(`Subject: ${encHeader(h.subject)}`);
-  if (h.inReplyTo) lines.push(`In-Reply-To: ${h.inReplyTo}`);
-  if (h.references) lines.push(`References: ${h.references}`);
-  lines.push('MIME-Version: 1.0', 'Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: 8bit', '', h.html);
-  return Buffer.from(lines.join('\r\n'), 'utf8').toString('base64url');
+interface MimeAtt { name: string; mime: string; dataBase64: string }
+function buildMime(h: { to: string; cc?: string; bcc?: string; subject: string; html: string; inReplyTo?: string; references?: string; attachments?: MimeAtt[] }): string {
+  const headers = [`To: ${h.to}`];
+  if (h.cc) headers.push(`Cc: ${h.cc}`);
+  if (h.bcc) headers.push(`Bcc: ${h.bcc}`);
+  headers.push(`Subject: ${encHeader(h.subject)}`);
+  if (h.inReplyTo) headers.push(`In-Reply-To: ${h.inReplyTo}`);
+  if (h.references) headers.push(`References: ${h.references}`);
+  headers.push('MIME-Version: 1.0');
+  const atts = h.attachments ?? [];
+  let body: string;
+  if (atts.length) {
+    // multipart/mixed = HTML body + each original attachment (used when forwarding).
+    const b = `anvaya_${Math.random().toString(36).slice(2)}_${atts.length}`;
+    headers.push(`Content-Type: multipart/mixed; boundary="${b}"`);
+    body = [
+      `--${b}`, 'Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: 8bit', '', h.html, '',
+      ...atts.flatMap((a) => [`--${b}`, `Content-Type: ${a.mime}; name="${encHeader(a.name)}"`, `Content-Disposition: attachment; filename="${encHeader(a.name)}"`, 'Content-Transfer-Encoding: base64', '', (a.dataBase64.match(/.{1,76}/g) ?? []).join('\r\n'), '']),
+      `--${b}--`,
+    ].join('\r\n');
+  } else {
+    headers.push('Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: 8bit');
+    body = h.html;
+  }
+  return Buffer.from(`${headers.join('\r\n')}\r\n\r\n${body}`, 'utf8').toString('base64url');
 }
 
 async function gmailSendRaw(token: string, raw: string, threadId?: string): Promise<void> {
@@ -423,7 +443,7 @@ async function gmailReplyContext(token: string, id: string): Promise<GmailReplyC
 /** Compose & send a brand-new message. */
 export async function sendMessage(id: ProviderId, token: string, mail: OutgoingMail): Promise<void> {
   if (id === 'google') {
-    await gmailSendRaw(token, buildMime({ to: mail.to, ...(mail.cc ? { cc: mail.cc } : {}), subject: mail.subject, html: mail.html }));
+    await gmailSendRaw(token, buildMime({ to: mail.to, ...(mail.cc ? { cc: mail.cc } : {}), ...(mail.bcc ? { bcc: mail.bcc } : {}), subject: mail.subject, html: mail.html }));
     return;
   }
   const r = await tfetch('https://graph.microsoft.com/v1.0/me/sendMail', {
@@ -441,22 +461,36 @@ export async function sendMessage(id: ProviderId, token: string, mail: OutgoingM
   if (!r.ok) throw new Error(`Outlook send ${r.status}${scopeErr(r.status)}`);
 }
 
+export interface Recipients { to?: string; cc?: string; bcc?: string }
+
 /** Reply / reply-all / forward an existing message. `html` is the user's text; the original is
- *  quoted underneath (Graph does this natively; for Gmail we thread via In-Reply-To/References). */
-export async function replyForward(id: ProviderId, token: string, messageId: string, mode: ReplyMode, html: string, toOverride?: string): Promise<void> {
+ *  quoted underneath. `recips` (To/Cc/Bcc) override the defaults so the user can edit recipients
+ *  like Outlook; when omitted we fall back to sensible defaults (reply→sender, reply-all→everyone).
+ *  Forwarding carries the original attachments (Graph natively; Gmail via multipart MIME). */
+export async function replyForward(id: ProviderId, token: string, messageId: string, mode: ReplyMode, html: string, recips?: Recipients): Promise<void> {
   if (id === 'google') {
     const ctx = await gmailReplyContext(token, messageId);
     const subjPrefix = mode === 'forward' ? 'Fwd: ' : 'Re: ';
     const subject = new RegExp(`^${mode === 'forward' ? 'fwd' : 're'}:`, 'i').test(ctx.subject) ? ctx.subject : subjPrefix + ctx.subject;
-    const replyTo = mode === 'forward' ? (toOverride ?? '') : senderAddress(ctx.from);
-    const cc = mode === 'reply_all' ? [ctx.to, ctx.cc].filter(Boolean).join(', ') : '';
-    if (!replyTo) throw new Error('No recipient — enter who to send to');
+    const to = recips?.to ?? (mode === 'forward' ? '' : senderAddress(ctx.from));
+    const cc = recips?.cc ?? (mode === 'reply_all' ? [ctx.to, ctx.cc].filter(Boolean).join(', ') : '');
+    const bcc = recips?.bcc ?? '';
+    if (!to.trim()) throw new Error('No recipient — add who to send to');
     const refs = [ctx.references, ctx.messageId].filter(Boolean).join(' ');
-    await gmailSendRaw(token, buildMime({ to: replyTo, ...(cc ? { cc } : {}), subject, html, ...(ctx.messageId ? { inReplyTo: ctx.messageId } : {}), ...(refs ? { references: refs } : {}) }), mode === 'forward' ? undefined : ctx.threadId || undefined);
+    // Forward carries the original attachments: fetch each and embed as multipart.
+    let attachments: MimeAtt[] = [];
+    if (mode === 'forward') {
+      const full = await fetchGmailMessage(token, messageId);
+      attachments = (await Promise.all((full?.attachments ?? []).map(async (a) => {
+        const d = await fetchAttachment('google', token, messageId, a.id);
+        return d ? { name: a.name, mime: a.mime, dataBase64: d.dataBase64 } : null;
+      }))).filter((x): x is MimeAtt => x !== null);
+    }
+    await gmailSendRaw(token, buildMime({ to, ...(cc ? { cc } : {}), ...(bcc ? { bcc } : {}), subject, html, ...(ctx.messageId ? { inReplyTo: ctx.messageId } : {}), ...(refs ? { references: refs } : {}), ...(attachments.length ? { attachments } : {}) }), mode === 'forward' ? undefined : ctx.threadId || undefined);
     return;
   }
-  // Graph: create a draft reply/forward (original quoted in), set our HTML body (+ recipients for
-  // forward), then send the draft.
+  // Graph: create a draft reply/forward (original quoted + forward attachments included natively),
+  // override recipients with the user's edits, set our HTML body, then send the draft.
   const action = mode === 'forward' ? 'createForward' : mode === 'reply_all' ? 'createReplyAll' : 'createReply';
   const cr = await tfetch(`https://graph.microsoft.com/v1.0/me/messages/${messageId}/${action}`, { method: 'POST', headers: { ...auth(token), 'Content-Type': 'application/json' }, body: '{}' });
   if (!cr.ok) throw new Error(`Outlook ${mode} ${cr.status}${scopeErr(cr.status)}`);
@@ -464,7 +498,11 @@ export async function replyForward(id: ProviderId, token: string, messageId: str
   if (!draft.id) throw new Error('Outlook did not return a draft to send');
   const quoted = draft.body?.content ?? '';
   const patch: Record<string, unknown> = { body: { contentType: 'HTML', content: `${html}<br><br>${quoted}` } };
-  if (mode === 'forward') patch.toRecipients = RECIPS(toOverride).map((a) => ({ emailAddress: { address: a } }));
+  // Apply recipient edits when the user supplied them (Outlook keeps draft defaults otherwise).
+  if (recips?.to !== undefined) patch.toRecipients = RECIPS(recips.to).map((a) => ({ emailAddress: { address: a } }));
+  if (recips?.cc !== undefined) patch.ccRecipients = RECIPS(recips.cc).map((a) => ({ emailAddress: { address: a } }));
+  if (recips?.bcc !== undefined) patch.bccRecipients = RECIPS(recips.bcc).map((a) => ({ emailAddress: { address: a } }));
+  if (mode === 'forward' && recips?.to === undefined) throw new Error('No recipient — add who to forward to');
   const pr = await tfetch(`https://graph.microsoft.com/v1.0/me/messages/${draft.id}`, { method: 'PATCH', headers: { ...auth(token), 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
   if (!pr.ok) throw new Error(`Outlook draft update ${pr.status}`);
   const sr = await tfetch(`https://graph.microsoft.com/v1.0/me/messages/${draft.id}/send`, { method: 'POST', headers: auth(token) });

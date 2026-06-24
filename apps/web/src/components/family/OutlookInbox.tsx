@@ -98,15 +98,27 @@ export function OutlookInbox() {
   const allOnPageChecked = pageItems.length > 0 && pageItems.every((m) => checked.has(m.id));
   const toggleAll = () => setChecked((s) => { const n = new Set(s); if (allOnPageChecked) pageItems.forEach((m) => n.delete(m.id)); else pageItems.forEach((m) => n.add(m.id)); return n; });
 
+  // Fetch an attachment's bytes and turn them into a blob URL (the browser builds the file).
+  const attachmentUrl = async (a: MailAttachment): Promise<{ url: string } | null> => {
+    if (!detail) return null;
+    const connId = (msgs ?? []).find((x) => x.id === detail.id)?.connId;
+    const { dataBase64 } = await api.connect.attachment({ account: detail.account, id: detail.id, attachmentId: a.id, ...(connId ? { connId } : {}) });
+    const bytes = Uint8Array.from(atob(dataBase64), (c) => c.charCodeAt(0));
+    return { url: URL.createObjectURL(new Blob([bytes], { type: a.mime })) };
+  };
   const downloadAttachment = async (a: MailAttachment) => {
-    if (!detail) return;
     try {
-      const connId = (msgs ?? []).find((x) => x.id === detail.id)?.connId;
-      const { dataBase64 } = await api.connect.attachment({ account: detail.account, id: detail.id, attachmentId: a.id, ...(connId ? { connId } : {}) });
-      const bytes = Uint8Array.from(atob(dataBase64), (c) => c.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([bytes], { type: a.mime }));
-      const link = document.createElement('a'); link.href = url; link.download = a.name; link.click(); URL.revokeObjectURL(url);
+      const r = await attachmentUrl(a); if (!r) return;
+      const link = document.createElement('a'); link.href = r.url; link.download = a.name; link.click();
+      setTimeout(() => URL.revokeObjectURL(r.url), 10000);
     } catch { setNote('Could not download the attachment.'); }
+  };
+  const openAttachment = async (a: MailAttachment) => {
+    try {
+      const r = await attachmentUrl(a); if (!r) return;
+      window.open(r.url, '_blank', 'noopener');
+      setTimeout(() => URL.revokeObjectURL(r.url), 60000);
+    } catch { setNote('Could not open the attachment.'); }
   };
   const soon = (what: string) => setNote(`${what} arrives in the next update.`);
 
@@ -224,7 +236,10 @@ export function OutlookInbox() {
                 {detail.attachments.length > 0 && (
                   <div className="mail-atts">
                     {detail.attachments.map((a) => (
-                      <button key={a.id} type="button" className="mail-att" onClick={() => downloadAttachment(a)} title={`${a.name} (${fmtSize(a.size)})`}><Icon name="paperclip" size={13} /> <span>{a.name}</span> <span className="mail-att-size">{fmtSize(a.size)}</span></button>
+                      <span key={a.id} className="mail-att" title={`${a.name} (${fmtSize(a.size)})`}>
+                        <button type="button" className="mail-att-open" onClick={() => openAttachment(a)}><Icon name="paperclip" size={13} /> <span>{a.name}</span> <span className="mail-att-size">{fmtSize(a.size)}</span></button>
+                        <button type="button" className="mail-att-dl" onClick={() => downloadAttachment(a)} title="Download" aria-label="Download">⬇</button>
+                      </span>
                     ))}
                   </div>
                 )}
