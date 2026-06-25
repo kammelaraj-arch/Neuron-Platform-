@@ -12,6 +12,12 @@ import { api, apiEnabled, ApiError, type MailMessage, type MailDetail, type Mail
 import { senderName, isRenewalEmail } from '@/lib/mail-insights';
 import { MailCompose, type ComposeMode } from './MailCompose';
 
+type MailFolder = 'inbox' | 'sent' | 'drafts' | 'junk' | 'archive' | 'deleted';
+type FocusFilter = 'all' | 'focused' | 'other';
+const FOLDERS: Array<{ id: MailFolder; label: string }> = [
+  { id: 'inbox', label: 'Inbox' }, { id: 'sent', label: 'Sent' }, { id: 'drafts', label: 'Drafts' },
+  { id: 'junk', label: 'Junk' }, { id: 'archive', label: 'Archive' }, { id: 'deleted', label: 'Deleted' },
+];
 const PAGE = 30;
 const AV_COLORS = ['#6366F1', '#0EA5E9', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6'];
 function avatarColor(s: string): string { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return AV_COLORS[Math.abs(h) % AV_COLORS.length]!; }
@@ -56,27 +62,35 @@ export function OutlookInbox() {
   const [compose, setCompose] = useState<ComposeMode | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [folder, setFolder] = useState<MailFolder>('inbox');
+  const [focus, setFocus] = useState<FocusFilter>('all');
 
-  // Load (and refresh) the merged mailbox. Used on mount, on a 60s poll, on manual refresh, and
-  // after sending — so new mail appears without reloading the page. Keeps the current selection.
+  // Load (and refresh) the current folder. Used on the 60s poll, manual refresh, and after sending —
+  // so new mail appears without reloading the page. Keeps the current selection.
   const loadMail = useCallback(async (showSpinner = false) => {
     if (!apiEnabled()) return;
     if (showSpinner) setRefreshing(true);
-    try { const mail = await api.connect.mailAll(); setMsgs(mail.messages); setErr(''); }
+    try { const mail = await api.connect.mailAll(folder); setMsgs(mail.messages); setErr(''); }
     catch { setErr('Could not load your mail just now.'); }
     finally { if (showSpinner) setRefreshing(false); }
-  }, []);
+  }, [folder]);
 
+  // Accounts once.
   useEffect(() => {
     if (!apiEnabled()) { setLoading(false); return; }
+    api.connect.accounts().then((a) => { setAccounts(a); setAnyConnected(a.length > 0); }).catch(() => { /* none */ });
+  }, []);
+
+  // Load whenever the folder changes (and on mount). Clears the open message when switching folders.
+  useEffect(() => {
+    if (!apiEnabled()) { setLoading(false); return; }
+    setSelId(null); setCompose(null); setPage(1);
     (async () => {
-      const accts = await api.connect.accounts().catch(() => [] as Array<{ id: string; account: string | null; provider: string }>);
-      setAccounts(accts); setAnyConnected(accts.length > 0);
-      try { const mail = await api.connect.mailAll(); setMsgs(mail.messages); }
+      try { const mail = await api.connect.mailAll(folder); setMsgs(mail.messages); setErr(''); }
       catch { setErr('Could not load your mail just now.'); setMsgs([]); }
       finally { setLoading(false); }
     })();
-  }, []);
+  }, [folder]);
 
   // Auto-refresh every 60s (skip while composing so a poll can't disrupt a half-written message).
   useEffect(() => {
@@ -86,8 +100,12 @@ export function OutlookInbox() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return (msgs ?? []).filter((m) => (!filter || (m.account ?? null) === filter) && (!q || `${m.from} ${m.subject} ${m.snippet}`.toLowerCase().includes(q)));
-  }, [msgs, filter, search]);
+    const focusOn = folder === 'inbox' && focus !== 'all';
+    return (msgs ?? []).filter((m) =>
+      (!filter || (m.account ?? null) === filter)
+      && (!focusOn || (m.classification ?? 'focused') === focus)
+      && (!q || `${m.from} ${m.subject} ${m.snippet}`.toLowerCase().includes(q)));
+  }, [msgs, filter, search, folder, focus]);
 
   useEffect(() => { setPage(1); }, [filter, search]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE));
@@ -180,6 +198,18 @@ export function OutlookInbox() {
           {accounts.map((a) => (
             <button key={a.id} type="button" className={`mail-pill ${filter === (a.account ?? null) ? 'on' : ''}`} onClick={() => setFilter(a.account ?? null)} title={acctLabel(a)}><Icon name="mail" size={13} /> <span>{acctLabel(a)}</span></button>
           ))}
+        </div>
+        <div className="mail-folderbar">
+          <select data-util className="mail-folder" value={folder} onChange={(e) => setFolder(e.target.value as MailFolder)} aria-label="Folder">
+            {FOLDERS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+          </select>
+          {folder === 'inbox' && (
+            <div className="mail-focus">
+              {(['focused', 'other', 'all'] as FocusFilter[]).map((f) => (
+                <button type="button" key={f} className={`mail-focus-tab ${focus === f ? 'on' : ''}`} onClick={() => { setFocus(f); setPage(1); }}>{f === 'focused' ? 'Focused' : f === 'other' ? 'Other' : 'All'}</button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="mail-toolbar">
           <button type="button" className="mail-checkall" onClick={toggleAll} title="Select all on this page" aria-label="Select all">

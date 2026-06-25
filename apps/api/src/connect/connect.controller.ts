@@ -20,7 +20,7 @@ import * as s from '../db/schema';
 import {
   PROVIDER_IDS, isProviderId, providerDef, buildAuthUrl, signState, verifyState,
   exchangeCode, refreshAccess, fetchContacts, fetchMail, fetchAccount, fetchMessage, fetchAttachment,
-  sendMessage, replyForward, deleteMessage,
+  sendMessage, replyForward, deleteMessage, isMailFolder,
   type ProviderId, type TokenSet, type Creds, type ImportedContact, type MailMessage, type ReplyMode,
 } from './oauth.providers';
 import { testImap, fetchMailImap, defaultImapHost, type ImapCreds } from './imap.providers';
@@ -203,7 +203,8 @@ export class ConnectController {
   // Aggregate recent mail across ALL connected accounts (OAuth providers + IMAP), newest first.
   @Post('mail/all')
   @UseGuards(AuthGuard)
-  async mailAll(@CurrentUser() p: Principal) {
+  async mailAll(@CurrentUser() p: Principal, @Body() body?: { folder?: string }) {
+    const folder = body?.folder && isMailFolder(body.folder) ? body.folder : 'inbox';
     const circleId = (await this.resolveCircle(p)) ?? '';
     const db = this.router.db(p.region);
     const rows = circleId
@@ -219,6 +220,8 @@ export class ConnectController {
       const tag = { connId: row.id, provider: row.providerId, ...(row.account ? { account: row.account } : {}) };
       const acct = row.account ?? null;
       if (row.providerId === 'imap') {
+        // IMAP currently reads the inbox only; other folders are an OAuth-provider feature for now.
+        if (folder !== 'inbox') { continue; }
         const stored = (row.config as { imap?: EnvelopeEnvelope } | null)?.imap;
         if (!stored) { sources.push({ account: acct, provider: 'imap', count: 0, error: 'no stored credentials' }); continue; }
         try {
@@ -230,7 +233,7 @@ export class ConnectController {
       } else if (isProviderId(row.providerId)) {
         const token = await this.tokenForRow(row.providerId, p, row);
         if (!token) { sources.push({ account: acct, provider: row.providerId, count: 0, error: 'token unavailable (expired — reconnect)' }); continue; }
-        const { messages, error } = await fetchMail(row.providerId, token);
+        const { messages, error } = await fetchMail(row.providerId, token, 25, folder);
         for (const m of messages) all.push({ ...m, ...tag });
         sources.push({ account: acct, provider: row.providerId, count: messages.length, ...(error ? { error } : {}) });
       }

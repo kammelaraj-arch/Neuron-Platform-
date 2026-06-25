@@ -518,6 +518,11 @@ button {
 .mail-pill { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border: 1px solid #E2E9F3; background: #F8FAFD; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: #3A4763; cursor: pointer; max-width: 180px; }
 .mail-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-pill.on { background: #E6EEFC; border-color: #C7D7F5; color: #2547C8; }
+.mail-folderbar { display: flex; align-items: center; gap: 10px; padding: 2px 12px 6px; flex-wrap: wrap; }
+.mail-folder { border: 1px solid #E2E9F3; background: #F8FAFD; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: #2B3650; padding: 5px 8px; }
+.mail-focus { display: inline-flex; gap: 2px; background: #F1F4F9; border-radius: 8px; padding: 2px; }
+.mail-focus-tab { border: none; background: transparent; border-radius: 6px; font-size: 12.5px; font-weight: 600; color: #5B6472; padding: 4px 11px; cursor: pointer; }
+.mail-focus-tab.on { background: #fff; color: #2547C8; box-shadow: 0 1px 3px rgba(15,23,42,.12); }
 .mail-toolbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px 10px; position: sticky; top: 0; background: #fff; z-index: 2; border-bottom: 1px solid #EEF1F7; }
 .mail-checkall { border: none; background: transparent; cursor: pointer; padding: 4px; }
 .mail-cbox { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #B7C2D6; display: inline-flex; align-items: center; justify-content: center; background: #fff; }

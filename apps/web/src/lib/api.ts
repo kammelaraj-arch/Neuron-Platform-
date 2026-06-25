@@ -166,7 +166,7 @@ export interface ConnectProvider { id: 'google' | 'microsoft'; label: string; co
 export interface ConnectedAccount { id: string; provider: 'google' | 'microsoft' | 'imap'; account: string | null; kind: string }
 export interface ImportedContact { name?: string; emails: string[]; phones: string[] }
 export interface ImportContactsResult { provider: string; count: number; contacts: ImportedContact[] }
-export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean; account?: string | null; connId?: string; provider?: string }
+export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean; account?: string | null; connId?: string; provider?: string; classification?: 'focused' | 'other' }
 export interface MailAttachment { id: string; name: string; mime: string; size: number }
 export interface MailDetail { id: string; from: string; to: string; cc: string; subject: string; date: string; bodyHtml: string; bodyText: string; attachments: MailAttachment[]; account: string | null; provider: string; connId?: string }
 export interface MailResult { provider: string; count: number; messages: MailMessage[] }
@@ -226,7 +226,7 @@ export const api = {
     disconnect: (id: string) => call<{ ok: true }>(`/connect/account/${id}`, { method: 'DELETE' }),
     importContacts: (provider: string) => call<ImportContactsResult>(`/connect/${provider}/import-contacts`, { method: 'POST' }),
     mail: (provider: string) => call<MailResult>(`/connect/${provider}/mail`, { method: 'POST' }),
-    mailAll: () => call<{ count: number; messages: MailMessage[]; sources?: Array<{ account: string | null; provider: string; count: number; error?: string }>; debug?: { region: string; circleId: string; rowsForCircle: number; rowsInRegion: number; circlesInRegion: string[] } }>('/connect/mail/all', { method: 'POST' }),
+    mailAll: (folder?: string) => call<{ count: number; messages: MailMessage[]; sources?: Array<{ account: string | null; provider: string; count: number; error?: string }>; debug?: { region: string; circleId: string; rowsForCircle: number; rowsInRegion: number; circlesInRegion: string[] } }>('/connect/mail/all', { method: 'POST', body: JSON.stringify({ folder: folder ?? 'inbox' }) }),
     addImap: (body: { email: string; password: string; host?: string; port?: number }) =>
       call<{ ok: true; account: string }>('/connect/imap', { method: 'POST', body: JSON.stringify(body) }),
     message: (body: { account: string | null; id: string; connId?: string }) =>

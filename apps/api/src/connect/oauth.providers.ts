@@ -227,14 +227,26 @@ export async function fetchAccount(id: ProviderId, accessToken: string): Promise
 }
 
 // --- Mailbox read (recent message metadata only — never the full body) -------------------------
-export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean }
+export interface MailMessage { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean; classification?: 'focused' | 'other' }
 
-/** Fetch recent message headers + snippet from the connected mailbox. Read-only; metadata only.
- *  Returns the messages plus an error string (null on success) so the caller can report WHY a
+// Outlook-style folders, mapped to each provider's own naming.
+export type MailFolder = 'inbox' | 'sent' | 'drafts' | 'junk' | 'archive' | 'deleted';
+export const MAIL_FOLDERS: MailFolder[] = ['inbox', 'sent', 'drafts', 'junk', 'archive', 'deleted'];
+export const isMailFolder = (s: string): s is MailFolder => (MAIL_FOLDERS as string[]).includes(s);
+// Gmail uses search operators / system labels; Graph uses well-known mailFolder names.
+const GMAIL_FOLDER_Q: Record<MailFolder, string> = {
+  inbox: 'in:inbox', sent: 'in:sent', drafts: 'in:drafts', junk: 'in:spam', archive: '-in:inbox -in:sent -in:trash -in:spam -in:drafts', deleted: 'in:trash',
+};
+const GRAPH_FOLDER: Record<MailFolder, string> = {
+  inbox: 'inbox', sent: 'sentitems', drafts: 'drafts', junk: 'junkemail', archive: 'archive', deleted: 'deleteditems',
+};
+
+/** Fetch recent message headers + snippet from the connected mailbox FOLDER. Read-only; metadata
+ *  only. Returns the messages plus an error string (null on success) so the caller can report WHY a
  *  mailbox came back empty (bad token / scope / network) instead of silently showing nothing. */
-export async function fetchMail(id: ProviderId, accessToken: string, limit = 25): Promise<{ messages: MailMessage[]; error: string | null }> {
+export async function fetchMail(id: ProviderId, accessToken: string, limit = 25, folder: MailFolder = 'inbox'): Promise<{ messages: MailMessage[]; error: string | null }> {
   try {
-    const messages = id === 'google' ? await fetchGmail(accessToken, limit) : await fetchGraphMail(accessToken, limit);
+    const messages = id === 'google' ? await fetchGmail(accessToken, limit, folder) : await fetchGraphMail(accessToken, limit, folder);
     return { messages, error: null };
   } catch (e) {
     return { messages: [], error: e instanceof Error ? e.message : 'mail fetch failed' };
@@ -257,8 +269,12 @@ async function tfetch(url: string, init: RequestInit = {}, ms = 12000): Promise<
 
 interface GmailList { messages?: Array<{ id?: string }> }
 interface GmailMsg { id?: string; snippet?: string; labelIds?: string[]; payload?: { headers?: Array<{ name?: string; value?: string }> } }
-async function fetchGmail(token: string, limit: number): Promise<MailMessage[]> {
-  const list = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${limit}&q=newer_than:120d`, { headers: auth(token) });
+// Gmail has no Focused/Other, but its category labels map cleanly: Promotions/Social/Updates/Forums
+// → "Other"; everything else (Primary) → "Focused".
+const OTHER_LABELS = ['CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS'];
+async function fetchGmail(token: string, limit: number, folder: MailFolder): Promise<MailMessage[]> {
+  const q = encodeURIComponent(`${GMAIL_FOLDER_Q[folder]} newer_than:180d`);
+  const list = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${limit}&q=${q}`, { headers: auth(token) });
   if (!list.ok) throw new Error(`Gmail API ${list.status}${list.status === 401 ? ' (token expired — reconnect)' : ''}`);
   const ids = ((await list.json()) as GmailList).messages ?? [];
   const out = await Promise.all(ids.slice(0, limit).map(async ({ id }) => {
@@ -268,16 +284,19 @@ async function fetchGmail(token: string, limit: number): Promise<MailMessage[]> 
     const m = (await r.json()) as GmailMsg;
     const h = (n: string) => m.payload?.headers?.find((x) => x.name?.toLowerCase() === n.toLowerCase())?.value ?? '';
     const d = h('Date');
-    return { id: id, from: h('From'), subject: h('Subject'), date: d ? new Date(d).toISOString() : '', snippet: m.snippet ?? '', unread: (m.labelIds ?? []).includes('UNREAD') } as MailMessage;
+    const labels = m.labelIds ?? [];
+    const classification: 'focused' | 'other' = labels.some((l) => OTHER_LABELS.includes(l)) ? 'other' : 'focused';
+    return { id, from: h('From'), subject: h('Subject'), date: d ? new Date(d).toISOString() : '', snippet: m.snippet ?? '', unread: labels.includes('UNREAD'), classification } as MailMessage;
   }));
   return out.filter((x): x is MailMessage => x !== null);
 }
 
-interface GraphMail { value?: Array<{ id?: string; subject?: string; from?: { emailAddress?: { name?: string; address?: string } }; receivedDateTime?: string; bodyPreview?: string; isRead?: boolean }> }
-async function fetchGraphMail(token: string, limit: number): Promise<MailMessage[]> {
+interface GraphMail { value?: Array<{ id?: string; subject?: string; from?: { emailAddress?: { name?: string; address?: string } }; receivedDateTime?: string; bodyPreview?: string; isRead?: boolean; inferenceClassification?: string }> }
+async function fetchGraphMail(token: string, limit: number, folder: MailFolder): Promise<MailMessage[]> {
   // No $orderby: Microsoft Graph rejects $orderby on personal (Outlook.com/MSN) mailboxes with a
   // 400 InefficientFilter, which returned zero mail. mailAll() sorts everything by date anyway.
-  const r = await tfetch(`https://graph.microsoft.com/v1.0/me/messages?$top=${limit}&$select=subject,from,receivedDateTime,bodyPreview,isRead`, { headers: auth(token) });
+  // Read from the well-known folder so Sent/Drafts/Junk/Archive/Deleted work like Outlook.
+  const r = await tfetch(`https://graph.microsoft.com/v1.0/me/mailFolders/${GRAPH_FOLDER[folder]}/messages?$top=${limit}&$select=subject,from,receivedDateTime,bodyPreview,isRead,inferenceClassification`, { headers: auth(token) });
   if (!r.ok) {
     let detail = '';
     try { const j = await r.json() as { error?: { message?: string } }; detail = j.error?.message ? `: ${j.error.message}` : ''; } catch { /* non-JSON */ }
@@ -291,6 +310,7 @@ async function fetchGraphMail(token: string, limit: number): Promise<MailMessage
     date: m.receivedDateTime ?? '',
     snippet: m.bodyPreview ?? '',
     unread: m.isRead === false,
+    classification: m.inferenceClassification === 'other' ? 'other' : 'focused',
   }));
 }
 
