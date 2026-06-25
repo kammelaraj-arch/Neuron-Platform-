@@ -53,6 +53,12 @@ UPDATE user_accounts SET updated_at=created_at WHERE updated_at IS NULL;
 ALTER TABLE user_accounts ALTER COLUMN created_by SET NOT NULL;
 ALTER TABLE user_accounts ALTER COLUMN updated_by SET NOT NULL;
 ALTER TABLE user_accounts ALTER COLUMN updated_at SET NOT NULL;
+-- Org-platform MOCK: a stand-in for the separate Organisation platform, served over the federation
+-- API so the seam is real now. Repoint to org.Anvaya.one + drop this table when that platform lands.
+CREATE TABLE IF NOT EXISTS org_mock (
+  id varchar(64) PRIMARY KEY, name text NOT NULL, domains text[], sector text, country varchar(4),
+  verified boolean NOT NULL DEFAULT true, created_at bigint NOT NULL
+);
 `;
 
 // --- PER-COUNTRY (region cell): all personal data. Lives only in its home-country DB.
@@ -142,6 +148,33 @@ CREATE TABLE IF NOT EXISTS contacts (
   created_at bigint NOT NULL, updated_at bigint NOT NULL
 );
 CREATE INDEX IF NOT EXISTS contacts_circle_idx ON contacts (circle_id);
+-- People & Contacts golden-record model: persons gains actor/person kind + contact points; a local
+-- company directory; a blind-index dedup store; and the address-book edge. (Org platform stays separate.)
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS actor_kind varchar(16) NOT NULL DEFAULT 'human';
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS person_kind varchar(16) NOT NULL DEFAULT 'member';
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS emails text[];
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS phones text[];
+CREATE TABLE IF NOT EXISTS companies (
+  id varchar(64) PRIMARY KEY, circle_id varchar(64) NOT NULL, region varchar(4) NOT NULL,
+  name text NOT NULL, domains text[], notes text, org_ref text, verified boolean NOT NULL DEFAULT false,
+  source varchar(24) NOT NULL DEFAULT 'manual', status varchar(24) NOT NULL DEFAULT 'active',
+  created_by varchar(64) NOT NULL, updated_by varchar(64) NOT NULL, created_at bigint NOT NULL, updated_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS companies_circle_idx ON companies (circle_id);
+CREATE TABLE IF NOT EXISTS party_identifiers (
+  id_key varchar(80) PRIMARY KEY, party_kind varchar(16) NOT NULL, party_id varchar(64) NOT NULL,
+  kind varchar(16) NOT NULL, circle_id varchar(64) NOT NULL, region varchar(4) NOT NULL, created_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS party_identifiers_party_idx ON party_identifiers (party_id);
+CREATE TABLE IF NOT EXISTS address_book (
+  id varchar(64) PRIMARY KEY, circle_id varchar(64) NOT NULL, region varchar(4) NOT NULL,
+  owner_person_id varchar(64) NOT NULL, party_kind varchar(16) NOT NULL, party_id varchar(64) NOT NULL,
+  scope varchar(16) NOT NULL DEFAULT 'personal', notes text, source varchar(24) NOT NULL DEFAULT 'manual',
+  source_account text, status varchar(24) NOT NULL DEFAULT 'active',
+  created_by varchar(64) NOT NULL, updated_by varchar(64) NOT NULL, created_at bigint NOT NULL, updated_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS address_book_owner_idx ON address_book (owner_person_id);
+CREATE INDEX IF NOT EXISTS address_book_circle_idx ON address_book (circle_id);
 -- Standard audit/lifecycle columns on every personal entity table (createdBy/updatedBy +
 -- status to manage old/current). Additive + idempotent.
 ALTER TABLE organisations ADD COLUMN IF NOT EXISTS created_by varchar(64);
@@ -279,6 +312,79 @@ ON CONFLICT (id) DO NOTHING;
 `;
 }
 
+// Seed the Org-platform MOCK directory — reference stand-ins for the separate Organisation platform,
+// served over the federation API so the seam works before that platform exists. NOT family data;
+// replaced by the real org.Anvaya.one federation later. id = the global org ref the Person platform stores.
+function orgMockSeedSql(): string {
+  const mk = (slug: string, name: string, domains: string[], sector: string, country: string) => ({ id: `org://org.anvaya.one/${slug}`, name, domains, sector, country });
+  const ORGS = [
+    // UK — Banking
+    mk('hsbc', 'HSBC', ['hsbc.co.uk', 'hsbc.com'], 'Banking', 'UK'),
+    mk('barclays', 'Barclays', ['barclays.co.uk'], 'Banking', 'UK'),
+    mk('lloyds', 'Lloyds Bank', ['lloydsbank.com'], 'Banking', 'UK'),
+    mk('natwest', 'NatWest', ['natwest.com'], 'Banking', 'UK'),
+    mk('santander-uk', 'Santander UK', ['santander.co.uk'], 'Banking', 'UK'),
+    mk('nationwide', 'Nationwide Building Society', ['nationwide.co.uk'], 'Banking', 'UK'),
+    mk('monzo', 'Monzo', ['monzo.com'], 'Banking', 'UK'),
+    mk('starling', 'Starling Bank', ['starlingbank.com'], 'Banking', 'UK'),
+    mk('halifax', 'Halifax', ['halifax.co.uk'], 'Banking', 'UK'),
+    // UK — Insurance
+    mk('aviva', 'Aviva', ['aviva.co.uk', 'aviva.com'], 'Insurance', 'UK'),
+    mk('legal-general', 'Legal & General', ['legalandgeneral.com'], 'Insurance', 'UK'),
+    mk('admiral', 'Admiral', ['admiral.com'], 'Insurance', 'UK'),
+    mk('direct-line', 'Direct Line', ['directline.com'], 'Insurance', 'UK'),
+    mk('axa-uk', 'AXA UK', ['axa.co.uk'], 'Insurance', 'UK'),
+    mk('lv', 'LV=', ['lv.com'], 'Insurance', 'UK'),
+    mk('hastings', 'Hastings Direct', ['hastingsdirect.com'], 'Insurance', 'UK'),
+    // UK — Motoring
+    mk('the-aa', 'The AA', ['theaa.com'], 'Breakdown cover', 'UK'),
+    mk('rac', 'RAC', ['rac.co.uk'], 'Breakdown cover', 'UK'),
+    mk('green-flag', 'Green Flag', ['greenflag.com'], 'Breakdown cover', 'UK'),
+    // UK — Utilities & telecom
+    mk('british-gas', 'British Gas', ['britishgas.co.uk'], 'Energy', 'UK'),
+    mk('edf-energy', 'EDF Energy', ['edfenergy.com'], 'Energy', 'UK'),
+    mk('eon-next', 'E.ON Next', ['eonnext.com'], 'Energy', 'UK'),
+    mk('octopus-energy', 'Octopus Energy', ['octopus.energy'], 'Energy', 'UK'),
+    mk('thames-water', 'Thames Water', ['thameswater.co.uk'], 'Water', 'UK'),
+    mk('bt', 'BT', ['bt.com'], 'Telecom', 'UK'),
+    mk('ee', 'EE', ['ee.co.uk'], 'Telecom', 'UK'),
+    mk('vodafone-uk', 'Vodafone UK', ['vodafone.co.uk'], 'Telecom', 'UK'),
+    mk('o2', 'O2', ['o2.co.uk'], 'Telecom', 'UK'),
+    mk('sky', 'Sky', ['sky.com'], 'Telecom', 'UK'),
+    mk('virgin-media', 'Virgin Media', ['virginmedia.com'], 'Telecom', 'UK'),
+    // UK — Retail
+    mk('tesco', 'Tesco', ['tesco.com'], 'Retail', 'UK'),
+    mk('sainsburys', "Sainsbury's", ['sainsburys.co.uk'], 'Retail', 'UK'),
+    mk('john-lewis', 'John Lewis', ['johnlewis.com'], 'Retail', 'UK'),
+    mk('amazon-uk', 'Amazon UK', ['amazon.co.uk'], 'Retail', 'UK'),
+    mk('argos', 'Argos', ['argos.co.uk'], 'Retail', 'UK'),
+    // UK — Government / public
+    mk('hmrc', 'HMRC', ['hmrc.gov.uk', 'tax.service.gov.uk'], 'Government', 'UK'),
+    mk('dvla', 'DVLA', ['dvla.gov.uk'], 'Government', 'UK'),
+    mk('gov-uk', 'GOV.UK', ['gov.uk'], 'Government', 'UK'),
+    mk('nhs', 'NHS', ['nhs.uk'], 'Healthcare', 'UK'),
+    mk('companies-house', 'Companies House', ['companieshouse.gov.uk'], 'Government', 'UK'),
+    // India
+    mk('hdfc-bank', 'HDFC Bank', ['hdfcbank.com'], 'Banking', 'IN'),
+    mk('icici-bank', 'ICICI Bank', ['icicibank.com'], 'Banking', 'IN'),
+    mk('sbi', 'State Bank of India', ['sbi.co.in', 'onlinesbi.sbi'], 'Banking', 'IN'),
+    mk('lic', 'LIC', ['licindia.in'], 'Insurance', 'IN'),
+    mk('airtel', 'Airtel', ['airtel.in'], 'Telecom', 'IN'),
+    mk('jio', 'Jio', ['jio.com'], 'Telecom', 'IN'),
+    // US
+    mk('chase', 'Chase', ['chase.com'], 'Banking', 'US'),
+    mk('bank-of-america', 'Bank of America', ['bankofamerica.com'], 'Banking', 'US'),
+    mk('geico', 'GEICO', ['geico.com'], 'Insurance', 'US'),
+    mk('verizon', 'Verizon', ['verizon.com'], 'Telecom', 'US'),
+    mk('amazon', 'Amazon', ['amazon.com'], 'Retail', 'US'),
+  ];
+  const values = ORGS.map((o) => `('${o.id}','${esc(o.name)}',ARRAY[${o.domains.map((d) => `'${esc(d)}'`).join(',')}],'${esc(o.sector)}','${o.country}',true,0)`).join(',\n ');
+  return `INSERT INTO org_mock (id,name,domains,sector,country,verified,created_at) VALUES
+ ${values}
+ON CONFLICT (id) DO NOTHING;
+`;
+}
+
 async function run(connectionString: string, ddl: string): Promise<void> {
   const client = new pgPkg.Client({ connectionString });
   await client.connect();
@@ -292,7 +398,7 @@ async function run(connectionString: string, ddl: string): Promise<void> {
 /** Control-plane schema (Common DB): global identity + account routing + the Main fabric's
  *  own data-source configuration + shared validation patterns. */
 export async function migrateCommon(connectionString: string): Promise<void> {
-  await run(connectionString, COMMON_DDL + CONFIG_DDL + patternSeedSql('COMMON'));
+  await run(connectionString, COMMON_DDL + CONFIG_DDL + patternSeedSql('COMMON') + orgMockSeedSql());
 }
 
 /** Per-country schema (a region cell DB): personal data + that cell's config + its
@@ -303,7 +409,7 @@ export async function migrateRegion(connectionString: string, region: 'IN' | 'UK
 
 /** Apply ALL schemas to one DB — used by single-DB deployments (shared patterns). */
 export async function migrate(connectionString: string): Promise<void> {
-  await run(connectionString, COMMON_DDL + REGION_DDL + CONFIG_DDL + patternSeedSql('COMMON'));
+  await run(connectionString, COMMON_DDL + REGION_DDL + CONFIG_DDL + patternSeedSql('COMMON') + orgMockSeedSql());
 }
 
 // Direct invocation: migrate the Common DB + every configured region cell. With only

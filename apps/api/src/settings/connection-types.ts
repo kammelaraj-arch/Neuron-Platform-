@@ -18,7 +18,7 @@ export interface ConfigFieldDef {
 export interface ConnectionTypeDef {
   kind: string;
   label: string;
-  group: 'Database' | 'API' | 'Address' | 'Contacts' | 'Storage' | 'Messaging' | 'AI & OCR';
+  group: 'Database' | 'API' | 'Address' | 'Contacts' | 'Storage' | 'Messaging' | 'AI & OCR' | 'Federation';
   /** What the platform uses this kind for internally (resolution), if any. */
   fields: ConfigFieldDef[];
 }
@@ -77,6 +77,19 @@ export const CONNECTION_TYPES: ConnectionTypeDef[] = [
     { key: 'endpoint', label: 'Chat completions endpoint', type: 'url', required: true, placeholder: 'https://dslm.shital.org.uk:8443/api/chat/completions' },
     { key: 'api_key', label: 'Bearer token', type: 'password', secret: true },
     { key: 'model', label: 'Model', placeholder: 'gemma2:2b' },
+  ] },
+  // --- Federation: PRIVILEGED, trusted inter-platform link (NOT an external 3rd-party source) ---
+  // The connection to the separate Organisation platform (org.Anvaya.one). Until its endpoint is
+  // configured here, the fabric serves a built-in org-mock so the federation seam works end-to-end.
+  { kind: 'org_federation', label: 'Organisation platform (federation — privileged)', group: 'Federation', fields: [
+    { key: 'endpoint', label: 'Org platform federation endpoint', type: 'url', placeholder: 'https://api.org.anvaya.one/federation/org' },
+    { key: 'api_key', label: 'Federation bearer token', type: 'password', secret: true },
+  ] },
+  // Companies House — the authoritative UK company registry (free API). Verifies companies by NAME
+  // or number (CH has no website/domain data). Configure the free API key to switch verification on.
+  { kind: 'companies_house', label: 'Companies House (UK registry — federation)', group: 'Federation', fields: [
+    { key: 'api_key', label: 'Companies House REST API key', type: 'password', secret: true, required: true },
+    { key: 'base_url', label: 'API base (optional override)', type: 'url', placeholder: 'https://api.company-information.service.gov.uk' },
   ] },
   // --- Contacts import (OAuth, per fabric) ---
   { kind: 'google_oauth', label: 'Google OAuth (Gmail contacts)', group: 'Contacts', fields: [

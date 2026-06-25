@@ -14,15 +14,20 @@ import { OpsController } from './ops/ops.controller';
 import { AddressController } from './address/address.controller';
 import { ConnectController } from './connect/connect.controller';
 import { ContactsController } from './contacts/contacts.controller';
+import { ContactsService } from './contacts/contacts.service';
+import { FederationController } from './federation/federation.controller';
+import { OrgFederationService } from './federation/org-federation.service';
 import { AdminSettingsController } from './settings/admin-settings.controller';
 import { TemplatesController } from './settings/templates.controller';
 import { ExtractController } from './extract/extract.controller';
 
 @Module({
   imports: [CoreModule, AccessModule, AuthModule, AuditModule],
-  controllers: [HealthController, ProfileController, FamilyController, RecordsController, OpsController, AddressController, ConnectController, ContactsController, AdminSettingsController, TemplatesController, ExtractController],
+  controllers: [HealthController, ProfileController, FamilyController, RecordsController, OpsController, AddressController, ConnectController, ContactsController, FederationController, AdminSettingsController, TemplatesController, ExtractController],
   // Built-in at every level: structured request logging + tamper-evident audit, globally.
   providers: [
+    OrgFederationService,
+    ContactsService,
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],

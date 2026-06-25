@@ -11,6 +11,8 @@ import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { EncryptionService } from '../crypto/encryption.service';
+import { CircleAccess } from '../access/circle-access';
+import { ContactsService } from '../contacts/contacts.service';
 import { APP_CONFIG } from '../core.tokens';
 import type { AppConfig } from '../config';
 import type { Principal } from '../auth/auth.service';
@@ -33,6 +35,8 @@ export class ConnectController {
     private readonly router: RegionRouter,
     private readonly crypto: EncryptionService,
     private readonly settings: SettingsService,
+    private readonly access: CircleAccess,
+    private readonly contacts: ContactsService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -431,12 +435,30 @@ export class ConnectController {
     if (!isProviderId(provider)) throw new BadRequestException('Unknown provider');
     const rows = await this.connectionsFor(provider, p);
     if (!rows.length) throw new BadRequestException('Account not connected');
-    const all: ImportedContact[] = [];
+    // SYNC: pull each connected account, persist into the address book (deduped to ONE golden Person
+    // each — re-syncs grow the record, never duplicate), tag the SOURCE ACCOUNT each contact came
+    // from, and stamp last-synced on that connection. Capped per run to stay within the timeout.
+    const CAP = 600;
+    const circleId = await this.access.callerCircle(p);
+    const me = await this.access.callerPersonId(p);
+    const db = this.router.db(p.region);
+    let fetchedTotal = 0, added = 0, linked = 0, remaining = 0;
     for (const row of rows) {
       const token = await this.tokenForRow(provider, p, row);
-      if (token) all.push(...await fetchContacts(provider, token));
+      if (!token) continue;
+      const fetched = (await fetchContacts(provider, token)).filter((c) => (c.emails?.length || c.phones?.length || c.name));
+      fetchedTotal += fetched.length;
+      remaining += Math.max(0, fetched.length - CAP);
+      for (const c of fetched.slice(0, CAP)) {
+        try {
+          const personId = await this.contacts.resolvePerson(circleId, p, { name: c.name, emails: c.emails, phones: c.phones });
+          const r = await this.contacts.addEdge(circleId, p, me, 'person', personId, { source: 'imported', sourceAccount: row.account ?? null });
+          if (r.deduped) linked++; else added++;
+        } catch { /* skip a bad row, keep syncing */ }
+      }
+      await db.update(s.connections).set({ lastSyncedAt: Date.now(), lastSyncStatus: 'succeeded', updatedBy: p.userId, updatedAt: Date.now() }).where(eq(s.connections.id, row.id));
     }
-    return { provider, count: all.length, contacts: all };
+    return { provider, fetched: fetchedTotal, added, linked, remaining, count: added + linked };
   }
 
   // Read recent mail (metadata + snippet only) from ALL connected accounts of a provider, merged

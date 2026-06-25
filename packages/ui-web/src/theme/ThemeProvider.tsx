@@ -30,6 +30,11 @@ const CONTROL_CSS = `
 .anv-btn:disabled{opacity:.45;cursor:default;box-shadow:none;}
 .anv-btn-primary{background:linear-gradient(180deg,#2B95FF,#0A84FF);border-color:#0A84FF;color:#fff;box-shadow:0 1px 2px rgba(10,132,255,.35),inset 0 1px 0 rgba(255,255,255,.25);}
 .anv-btn-primary:hover{background:linear-gradient(180deg,#1F8AFA,#0671e0);border-color:#0671e0;}
+.anv-seg{display:inline-flex;gap:2px;background:#F1F4F9;border-radius:11px;padding:3px;}
+.anv-seg-tab{display:inline-flex;align-items:center;gap:6px;border:none;background:transparent;border-radius:8px;font-size:13px;font-weight:600;color:#5B6472;padding:7px 14px;cursor:pointer;transition:background .12s ease,color .12s ease;}
+.anv-seg-tab.on{background:#fff;color:#0A84FF;box-shadow:0 1px 3px rgba(16,24,40,.12);}
+.anv-seg-count{font-size:11px;color:#98A2B3;}
+.anv-seg-tab.on .anv-seg-count{color:#0A84FF;}
 .anv-switch{position:relative;display:inline-block;width:48px;height:29px;flex:0 0 auto;}
 .anv-switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1;}
 .anv-switch .track{position:absolute;inset:0;background:#E3E6EB;border-radius:999px;transition:background .25s ease;box-shadow:inset 0 1px 2px rgba(16,24,40,.12);}

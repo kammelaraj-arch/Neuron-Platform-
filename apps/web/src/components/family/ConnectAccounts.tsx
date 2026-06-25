@@ -65,8 +65,11 @@ export function ConnectAccounts() {
   };
   const importContacts = async (id: string) => {
     setBusy(id); setMsg('');
-    try { const r = await api.connect.importContacts(id); setMsg(`Imported ${r.count} contact${r.count === 1 ? '' : 's'} — see your profile.`); }
-    catch (e) { setMsg(e instanceof ApiError ? e.message : 'Import failed.'); }
+    try {
+      const r = await api.connect.importContacts(id);
+      const tail = r.remaining > 0 ? ` (${r.remaining} more — run import again)` : '';
+      setMsg(`Imported into Contacts: ${r.added} new, ${r.linked} already known${tail}. Open Contacts → People to see them.`);
+    } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Import failed.'); }
     finally { setBusy(null); }
   };
   const addImap = async () => {
@@ -111,7 +114,7 @@ export function ConnectAccounts() {
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 {mine.length > 0 && <Link href="/app/inbox" className="anv-btn" style={{ textDecoration: 'none' }}><Icon name="mail" size={15} /> Inbox</Link>}
-                {mine.length > 0 && <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => importContacts(p.id)}>{busy === p.id ? 'Importing…' : 'Import contacts'}</button>}
+                {mine.length > 0 && <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => importContacts(p.id)} title="Sync contacts into your address book (deduped)">{busy === p.id ? 'Syncing…' : 'Sync contacts'}</button>}
                 <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} disabled={!p.configured || busy !== null} onClick={() => connect(p.id)}>
                   {busy === p.id ? 'Starting…' : mine.length ? 'Add account' : `Connect ${LABEL[p.id]?.split(' ')[0] ?? ''}`}
                 </button>

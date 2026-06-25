@@ -89,3 +89,27 @@ export function nameDobKey(name: string | undefined, dob: string | undefined): s
   if (!n || !d) return null;
   return `${n}|${d}`;
 }
+
+/** Normalise an email for de-dup matching: trim + lowercase. Returns '' when not a plausible email. */
+export function normalizeEmail(value: string | undefined): string {
+  const v = (value ?? '').trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : '';
+}
+
+/** Normalise a phone for de-dup matching: keep a leading +, strip all other non-digits. Returns ''
+ *  when too short to be a real number. */
+export function normalizePhone(value: string | undefined): string {
+  const raw = (value ?? '').trim();
+  const plus = raw.startsWith('+') ? '+' : '';
+  const digits = raw.replace(/[^0-9]/g, '');
+  return digits.length >= 7 ? `${plus}${digits}` : '';
+}
+
+/** Normalise a web/email domain for company de-dup: lowercase host, strip scheme/path/www. */
+export function normalizeDomain(value: string | undefined): string {
+  let v = (value ?? '').trim().toLowerCase();
+  if (!v) return '';
+  v = v.replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
+  if (v.includes('@')) v = v.split('@')[1] ?? '';
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(v) ? v : '';
+}

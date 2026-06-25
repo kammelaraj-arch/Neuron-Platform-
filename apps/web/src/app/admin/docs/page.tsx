@@ -10,6 +10,7 @@ const CARDS: DocCard[] = [
   { title: 'Architecture', blurb: 'Apps → Control Library → Anvaya One Fabric → per-country cells (DB India/UK/US) + a Common DB. Data residency, the control plane, and how requests are routed.', href: '/admin/docs/architecture', live: true },
   { title: 'Security model', blurb: 'Defence in depth as deployed: envelope encryption at rest (records, files, profile, identity), PIN + authenticator step-up by sensitivity, the Digital Locker, hardening, residency, audit, and the KMS roadmap.', href: '/admin/docs/security', live: true },
   { title: 'Entity model', blurb: 'Every record type as a catalogued OneFabric entity, with base → per-country inheritance, typed fields and mandatory validation. Browse it live.', href: '/admin/fabric/entities', live: true },
+  { title: 'People & Contacts', blurb: 'The golden-record identity model: one Person per real human (member or external), never duplicated, with the family address book layered on top. How persons and contacts relate and de-duplicate.', href: '/admin/docs/people-contacts', live: true },
   { title: 'OneFabric Catalogue', blurb: 'The data dictionary / vocabulary the whole platform renders from — control types, classifications, jurisdictions.', href: '/admin/catalogue', live: true },
   { title: 'Control Library', blurb: 'The single set of metadata-driven UI controls every app and screen is assembled from. Change a control once → it reflects everywhere.', href: '/admin/library', live: true },
 ];

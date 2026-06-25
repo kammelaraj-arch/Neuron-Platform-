@@ -113,16 +113,6 @@ export default function ProfilePage() {
   const setLanguageRow = (id: string, patch: Partial<KnownLanguage>) => setLanguages((l) => l.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const removeLanguageRow = (id: string) => setLanguages((l) => l.filter((x) => x.id !== id));
 
-  // Merge imported contacts (from phone or a connected email account) into contact points.
-  const mergeImported = useCallback((items: { emails: string[]; phones: string[] }[]) => {
-    const add: ContactPoint[] = [];
-    for (const c of items) {
-      for (const t of c.phones ?? []) add.push({ id: cid(), kind: 'Mobile', value: t });
-      for (const e of c.emails ?? []) add.push({ id: cid(), kind: 'Personal email', value: e });
-    }
-    if (add.length) { setContacts((cur) => [...cur, ...add]); setMsg(`Imported ${add.length} contact point(s) — review and save.`); }
-  }, []);
-
   // Import contacts from a connected email account (production OAuth). Connects first if needed.
   const importFromEmail = async () => {
     if (!apiEnabled()) return;
@@ -132,8 +122,11 @@ export default function ProfilePage() {
       if (configured.length === 0) { setMsg('Email import isn’t configured yet — add Google/Microsoft OAuth credentials to enable it.'); return; }
       const connected = configured.find((p) => p.connected);
       if (connected) {
+        // Email contacts now persist into the family address book (deduped), not your own contact
+        // points — see Contacts → People.
         const r = await api.connect.importContacts(connected.id);
-        mergeImported(r.contacts);
+        const tail = r.remaining > 0 ? ` (${r.remaining} more — import again)` : '';
+        setMsg(`Imported into Contacts: ${r.added} new, ${r.linked} already known${tail}. Open Contacts → People.`);
         return;
       }
       // Not connected yet → start the OAuth consent flow (top-level redirect).
@@ -149,8 +142,8 @@ export default function ProfilePage() {
     if (!m) return;
     const provider = m[1];
     window.history.replaceState({}, '', window.location.pathname);
-    void api.connect.importContacts(provider).then((r) => mergeImported(r.contacts)).catch(() => undefined);
-  }, [mergeImported]);
+    void api.connect.importContacts(provider).then((r) => setMsg(`Imported into Contacts: ${r.added} new, ${r.linked} already known. Open Contacts → People.`)).catch(() => undefined);
+  }, []);
 
   // Import contacts from the phone (Web Contact Picker API — Android Chrome etc.).
   const phonePicker = typeof navigator !== 'undefined' && 'contacts' in navigator;

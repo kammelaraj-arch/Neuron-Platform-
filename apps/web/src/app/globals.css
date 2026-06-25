@@ -518,6 +518,45 @@ button {
 .mail-pill { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border: 1px solid #E2E9F3; background: #F8FAFD; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: #3A4763; cursor: pointer; max-width: 180px; }
 .mail-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-pill.on { background: #E6EEFC; border-color: #C7D7F5; color: #2547C8; }
+/* Contacts page */
+.ct-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 14px; }
+.ct-tabs { display: inline-flex; gap: 2px; background: #F1F4F9; border-radius: 9px; padding: 3px; }
+.ct-tab { border: none; background: transparent; border-radius: 7px; font-size: 13px; font-weight: 600; color: #5B6472; padding: 6px 12px; cursor: pointer; }
+.ct-tab.on { background: #fff; color: #2547C8; box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+.ct-count { font-size: 11px; color: #98A2B3; margin-left: 2px; }
+.ct-search { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 180px; background: #fff; border: 1px solid #E2E9F3; border-radius: 9px; padding: 7px 11px; }
+.ct-search input { border: none; outline: none; flex: 1; font-size: 13.5px; background: transparent; }
+.ct-form { padding: 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px; }
+.ct-form-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ct-form-row .anv-input { flex: 1; min-width: 150px; }
+.ct-share-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #475467; white-space: nowrap; }
+.ct-note { margin-bottom: 12px; padding: 9px 12px; background: #E6F6EC; color: #166534; border-radius: 9px; font-size: 12.5px; cursor: pointer; }
+.ct-note.err { background: #FEF2F2; color: #B42318; }
+.ct-dups { margin-bottom: 14px; border: 1px solid #F5D98B; background: #FEFBF3; border-radius: 10px; overflow: hidden; }
+.ct-dups-head { width: 100%; text-align: left; border: none; background: transparent; padding: 10px 12px; font-size: 12.5px; font-weight: 700; color: #9A6700; cursor: pointer; }
+.ct-dups-list { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.ct-dup-group { background: #fff; border: 1px solid #EEF1F7; border-radius: 9px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.ct-dup-people { display: flex; flex-wrap: wrap; gap: 5px; }
+.ct-dup-chip { font-size: 11.5px; background: #F1F4F9; color: #475467; border-radius: 999px; padding: 2px 9px; }
+.ct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.ct-card { background: #fff; border: 1px solid #E9EDF5; border-radius: 12px; padding: 14px; }
+.ct-card-top { display: flex; align-items: flex-start; gap: 10px; }
+.ct-av { width: 40px; height: 40px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 14px; flex: none; }
+.ct-av.co { background: #334155; border-radius: 11px; }
+.ct-card-id { flex: 1; min-width: 0; }
+.ct-name { font-weight: 700; color: #101828; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.ct-badge { font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px; border: none; cursor: default; }
+.ct-badge.v { background: #E6F6EC; color: #166534; }
+.ct-badge.m { background: #EEF2FF; color: #3538CD; }
+.ct-badge.shared { background: #E6F6EC; color: #166534; cursor: pointer; }
+.ct-badge.private { background: #F1F4F9; color: #5B6472; cursor: pointer; }
+.ct-del { border: none; background: transparent; cursor: pointer; padding: 2px; }
+.ct-card-body { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.ct-line { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #475467; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-line.muted { color: #98A2B3; }
+@media (max-width: 600px) { .ct-grid { grid-template-columns: 1fr; } }
+
 .mail-folderbar { display: flex; align-items: center; gap: 10px; padding: 2px 12px 6px; flex-wrap: wrap; }
 .mail-folder { border: 1px solid #E2E9F3; background: #F8FAFD; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: #2B3650; padding: 5px 8px; }
 .mail-focus { display: inline-flex; gap: 2px; background: #F1F4F9; border-radius: 8px; padding: 2px; }

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   accountReference, profileReference, normalizeIdentifier, extractIdentities, nameDobKey,
+  normalizeEmail, normalizePhone, normalizeDomain,
 } from './identity';
 
 describe('identity references', () => {
@@ -34,5 +35,20 @@ describe('identity matching', () => {
     expect(nameDobKey('Jane  Smith', '1990-01-02')).toBe('JANE SMITH|1990-01-02');
     expect(nameDobKey('Jane Smith', '')).toBeNull();
     expect(nameDobKey('', '1990-01-02')).toBeNull();
+  });
+  it('normalizeEmail lowercases/trims and rejects non-emails', () => {
+    expect(normalizeEmail('  John@Acme.COM ')).toBe('john@acme.com');
+    expect(normalizeEmail('not-an-email')).toBe('');
+    expect(normalizeEmail(undefined)).toBe('');
+  });
+  it('normalizePhone keeps +, strips formatting, needs 7+ digits', () => {
+    expect(normalizePhone('+44 (0)7700 900-123')).toBe('+4407700900123');
+    expect(normalizePhone('020 7946 0000')).toBe('02079460000');
+    expect(normalizePhone('123')).toBe('');
+  });
+  it('normalizeDomain strips scheme/www/path and pulls host from an email', () => {
+    expect(normalizeDomain('https://www.Acme.com/contact')).toBe('acme.com');
+    expect(normalizeDomain('jane@Acme.co.uk')).toBe('acme.co.uk');
+    expect(normalizeDomain('not a domain')).toBe('');
   });
 });

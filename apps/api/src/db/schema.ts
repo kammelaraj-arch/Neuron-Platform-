@@ -52,6 +52,15 @@ export const persons = pgTable('persons', {
   namesEnc: jsonb('names_enc'),
   mobile: varchar('mobile', { length: 32 }),
   preferredLanguage: varchar('preferred_language', { length: 12 }),
+  /** ACTOR kind — what sort of party this is. 'human' for real people (default). 'agent' is
+   *  reserved for AI agents that act on behalf of a human/org (flagged, never mistaken for human). */
+  actorKind: varchar('actor_kind', { length: 16 }).notNull().default('human'),
+  /** PERSON kind — 'member' (a family member, with the rich profile + memberships) or 'external'
+   *  (a lightweight address-book person: a sender, a professional). One identity either way. */
+  personKind: varchar('person_kind', { length: 16 }).notNull().default('member'),
+  /** Contact points for matching/de-dup + the address book (externals carry these). */
+  emails: text('emails').array(),
+  phones: text('phones').array(),
   /** Extended metadata-driven fields (encrypted at rest for sensitive ones). */
   attributes: jsonb('attributes').notNull().default({}),
   /** Data-protection regime(s) this person's data falls under (DPDP / UK-GDPR / CCPA). */
@@ -349,6 +358,74 @@ export const contacts = pgTable('contacts', {
   ...audit,
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
+// Companies — the Person platform's LOCAL, lightweight directory of organisations the family deals
+// with (insurer, bank, AA, employer). NOT the (separate) Organisation platform's record; it can be
+// FEDERATED to org.Anvaya.one later for verification. Distinct from the tenant `organisations` table.
+export const companies = pgTable('companies', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  name: text('name').notNull(),
+  domains: text('domains').array(),
+  notes: text('notes'),
+  /** Federation link to the authoritative org record once the Org platform exists (a global URI). */
+  orgRef: text('org_ref'),
+  /** Whether the company has been verified against the Org platform (federation/assurance). */
+  verified: boolean('verified').notNull().default(false),
+  source: varchar('source', { length: 24 }).notNull().default('manual'),
+  ...audit,
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
+// Party identity index — the DE-DUP guarantee. Each normalised identifier (email / phone / domain)
+// is stored as a region-scoped blind index (HMAC, no plaintext) bound to ONE party, with the key
+// UNIQUE per region so two parties in a cell can never claim the same identifier. Resolved before
+// creating any person/company so the same human/company is never stored twice.
+export const partyIdentifiers = pgTable('party_identifiers', {
+  idKey: varchar('id_key', { length: 80 }).primaryKey(),
+  partyKind: varchar('party_kind', { length: 16 }).notNull(), // 'person' | 'company'
+  partyId: varchar('party_id', { length: 64 }).notNull(),
+  kind: varchar('kind', { length: 16 }).notNull(),            // 'email' | 'phone' | 'domain'
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+});
+
+// Address book — the CONTACT edge. "This party (a Person or a Company) is in my/our address book."
+// Holds NO identity (that lives on persons/companies) — only ownership, sharing scope and notes.
+// Personal by default; shareable to the circle. Same party in two members' books = two rows.
+export const addressBook = pgTable('address_book', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  ownerPersonId: varchar('owner_person_id', { length: 64 }).notNull(),
+  partyKind: varchar('party_kind', { length: 16 }).notNull(), // 'person' | 'company'
+  partyId: varchar('party_id', { length: 64 }).notNull(),
+  /** 'personal' = only the owner; 'circle' = shared with the family. */
+  scope: varchar('scope', { length: 16 }).notNull().default('personal'),
+  notes: text('notes'),
+  source: varchar('source', { length: 24 }).notNull().default('manual'),
+  sourceAccount: text('source_account'),
+  ...audit,
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
+// Org-platform MOCK — a stand-in for the (separate) Organisation platform's authoritative directory,
+// queried over the federation API so the seam is real NOW. When org.Anvaya.one is built we repoint
+// the federation client at it and drop this table. Reference scaffolding, clearly labelled — not
+// family business data. Common-DB scoped (the "other platform" is not per-family).
+export const orgMock = pgTable('org_mock', {
+  id: varchar('id', { length: 64 }).primaryKey(),  // global ref, e.g. org://org.anvaya.one/<id>
+  name: text('name').notNull(),
+  domains: text('domains').array(),
+  sector: text('sector'),
+  country: varchar('country', { length: 4 }),
+  verified: boolean('verified').notNull().default(true),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
 });
 
 export const auditLog = pgTable('audit_log', {

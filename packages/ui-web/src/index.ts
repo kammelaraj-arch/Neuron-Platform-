@@ -48,3 +48,6 @@ export type { PickedDoc } from './controls/media';
 export { TypeaheadControl } from './controls/typeahead';
 // Multi-line text + rich-text editor
 export { MultiLineTextControl, RichTextControl } from './controls/text';
+// Segmented control (tabs / single-select switcher)
+export { SegmentedControl } from './controls/segmented';
+export type { SegmentedControlProps, SegmentOption } from './controls/segmented';
