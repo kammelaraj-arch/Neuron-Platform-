@@ -100,10 +100,16 @@ export function OutlookInbox() {
     })();
   }, [folderSel, mailQuery]);
 
-  // Auto-refresh every 60s (skip while composing so a poll can't disrupt a half-written message).
+  // Keep the list fresh without a manual reload: poll every 25s AND refresh the moment the tab
+  // regains focus / becomes visible (so returning to Anvaya shows new mail at once). Skipped while
+  // composing so a refresh can't disrupt a half-written message.
   useEffect(() => {
-    const id = setInterval(() => { if (!compose) void loadMail(false); }, 60_000);
-    return () => clearInterval(id);
+    const tick = () => { if (!compose && (typeof document === 'undefined' || document.visibilityState !== 'hidden')) void loadMail(false); };
+    const id = setInterval(tick, 25_000);
+    const onVisible = () => { if (document.visibilityState === 'visible') tick(); };
+    window.addEventListener('focus', tick);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(id); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', onVisible); };
   }, [loadMail, compose]);
 
   const filtered = useMemo(() => {
