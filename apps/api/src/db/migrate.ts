@@ -237,6 +237,42 @@ UPDATE record_files SET updated_by=created_by WHERE updated_by IS NULL;
 UPDATE record_files SET updated_at=created_at WHERE updated_at IS NULL;
 ALTER TABLE record_files ALTER COLUMN updated_by SET NOT NULL;
 ALTER TABLE record_files ALTER COLUMN updated_at SET NOT NULL;
+-- Family/Identity: atomic person↔person relationship EDGES (the authoritative graph; labels
+-- like father-in-law/mama are DERIVED, never stored). One row per relationship; edge_key is the
+-- direction-independent identity so the same tie can't be stored twice. Marriage/divorce open/close
+-- via valid_from/valid_to; a second marriage is a NEW edge. spouse_status holds the union's state.
+CREATE TABLE IF NOT EXISTS relationship_edges (
+  id varchar(64) PRIMARY KEY, circle_id varchar(64) NOT NULL, region varchar(4) NOT NULL,
+  from_person_id varchar(64) NOT NULL, to_person_id varchar(64) NOT NULL,
+  type varchar(24) NOT NULL, spouse_status varchar(16),
+  valid_from bigint, valid_to bigint, edge_key varchar(160) NOT NULL,
+  status varchar(24) NOT NULL DEFAULT 'active', created_by varchar(64) NOT NULL, updated_by varchar(64) NOT NULL,
+  created_at bigint NOT NULL, updated_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS relationship_edges_from_idx ON relationship_edges (from_person_id);
+CREATE INDEX IF NOT EXISTS relationship_edges_to_idx ON relationship_edges (to_person_id);
+CREATE INDEX IF NOT EXISTS relationship_edges_circle_idx ON relationship_edges (circle_id);
+-- One active row per direction-independent relationship within a circle (de-dup guarantee).
+CREATE UNIQUE INDEX IF NOT EXISTS relationship_edges_key_uidx ON relationship_edges (circle_id, edge_key) WHERE status = 'active';
+-- Consent-based linking & claim: a request to LINK an existing account, CLAIM a managed person,
+-- or assert a RELATIONSHIP — requires the other party's confirmation. Tokens are stored HASHED,
+-- never plaintext; the invited credential is a blind index. No data is absorbed without consent.
+CREATE TABLE IF NOT EXISTS connection_requests (
+  id varchar(64) PRIMARY KEY, circle_id varchar(64) NOT NULL, region varchar(4) NOT NULL,
+  kind varchar(24) NOT NULL, from_person_id varchar(64) NOT NULL, to_person_id varchar(64),
+  target_credential_key varchar(80), relationship_type varchar(24), token_hash varchar(80),
+  state varchar(16) NOT NULL DEFAULT 'pending', expires_at bigint,
+  status varchar(24) NOT NULL DEFAULT 'active', created_by varchar(64) NOT NULL, updated_by varchar(64) NOT NULL,
+  created_at bigint NOT NULL, updated_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS connection_requests_circle_idx ON connection_requests (circle_id);
+CREATE INDEX IF NOT EXISTS connection_requests_target_idx ON connection_requests (to_person_id);
+-- Person identity-assurance + the attributes kinship/resolution need. gender is server-side (drives
+-- kinship label derivation); DOB / country-of-birth stay SEALED in attributes (only their blind
+-- indexes land in party_identifiers), so no new plaintext PII column is added.
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS assurance_level varchar(24) NOT NULL DEFAULT 'asserted';
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS gender varchar(16) NOT NULL DEFAULT 'unknown';
+ALTER TABLE persons ADD COLUMN IF NOT EXISTS has_account boolean NOT NULL DEFAULT false;
 `;
 
 // --- PER-FABRIC configuration management (data sources + their typed config entries).

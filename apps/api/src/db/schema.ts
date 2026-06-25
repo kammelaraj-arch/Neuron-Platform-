@@ -65,6 +65,59 @@ export const persons = pgTable('persons', {
   attributes: jsonb('attributes').notNull().default({}),
   /** Data-protection regime(s) this person's data falls under (DPDP / UK-GDPR / CCPA). */
   compliance: text('compliance').array(),
+  /** Identity Assurance Level (Principle 0): asserted → contact_verified → identity_verified.
+   *  Only a verified Person with no account may be issued a login. */
+  assuranceLevel: varchar('assurance_level', { length: 24 }).notNull().default('asserted'),
+  /** Sex used ONLY to derive gendered kinship labels (uncle/aunt, mama/mami). Low-sensitivity,
+   *  server-side; DOB/country-of-birth stay sealed in `attributes` (blind-indexed for dedup). */
+  gender: varchar('gender', { length: 16 }).notNull().default('unknown'),
+  /** Whether a login (users row) is bound to this Person. Principle 0: at most one. */
+  hasAccount: boolean('has_account').notNull().default(false),
+  ...audit,
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
+// Atomic person↔person relationship EDGES — the authoritative family graph. ONE row per
+// relationship; `edgeKey` is the direction-independent identity (parent_of(A,B)≡child_of(B,A))
+// so the same tie can't be stored twice. Display labels (father-in-law, mama, cousin) are DERIVED
+// by the kinship engine, never stored. Marriage/divorce open/close via validFrom/validTo; a second
+// marriage is a NEW edge. `spouseStatus` carries a union's state (married/divorced/widowed/separated).
+export const relationshipEdges = pgTable('relationship_edges', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  fromPersonId: varchar('from_person_id', { length: 64 }).notNull(),
+  toPersonId: varchar('to_person_id', { length: 64 }).notNull(),
+  type: varchar('type', { length: 24 }).notNull(),
+  spouseStatus: varchar('spouse_status', { length: 16 }),
+  validFrom: bigint('valid_from', { mode: 'number' }),
+  validTo: bigint('valid_to', { mode: 'number' }),
+  /** Direction-independent identity (domain edgeKey); UNIQUE per circle while active. */
+  edgeKey: varchar('edge_key', { length: 160 }).notNull(),
+  ...audit,
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
+// Consent-based linking & claim. A request to LINK an existing account, CLAIM a managed Person, or
+// assert a RELATIONSHIP — confirmed by the OTHER party, never unilaterally. Tokens stored HASHED
+// (never plaintext); the invited credential is a blind index. Data is linked, never absorbed.
+export const connectionRequests = pgTable('connection_requests', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  circleId: varchar('circle_id', { length: 64 }).notNull(),
+  region: varchar('region', { length: 4 }).notNull(),
+  /** 'link_account' | 'claim_managed' | 'relationship'. */
+  kind: varchar('kind', { length: 24 }).notNull(),
+  fromPersonId: varchar('from_person_id', { length: 64 }).notNull(),
+  toPersonId: varchar('to_person_id', { length: 64 }),
+  /** Blind index of the invited email/phone (HMAC, no plaintext). */
+  targetCredentialKey: varchar('target_credential_key', { length: 80 }),
+  relationshipType: varchar('relationship_type', { length: 24 }),
+  /** Hashed magic-link/claim token — never the plaintext token. */
+  tokenHash: varchar('token_hash', { length: 80 }),
+  state: varchar('state', { length: 16 }).notNull().default('pending'),
+  expiresAt: bigint('expires_at', { mode: 'number' }),
   ...audit,
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
