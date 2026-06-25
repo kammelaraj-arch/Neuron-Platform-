@@ -224,6 +224,7 @@ export const api = {
     start: (provider: string) => call<{ url: string }>(`/connect/${provider}/start`),
     accounts: () => call<ConnectedAccount[]>('/connect/accounts'),
     disconnect: (id: string) => call<{ ok: true }>(`/connect/account/${id}`, { method: 'DELETE' }),
+    accountsHealth: () => call<{ accounts: Array<{ id: string; account: string | null; provider: string; status: string; canSend: boolean; note: string }>; needReconnect: number }>('/connect/accounts/health', { method: 'POST' }),
     importContacts: (provider: string) => call<ImportContactsResult>(`/connect/${provider}/import-contacts`, { method: 'POST' }),
     mail: (provider: string) => call<MailResult>(`/connect/${provider}/mail`, { method: 'POST' }),
     mailAll: (opts?: { folder?: string; connId?: string; folderId?: string }) => call<{ count: number; messages: MailMessage[]; sources?: Array<{ account: string | null; provider: string; count: number; error?: string }>; debug?: { region: string; circleId: string; rowsForCircle: number; rowsInRegion: number; circlesInRegion: string[] } }>('/connect/mail/all', { method: 'POST', body: JSON.stringify({ folder: opts?.folder ?? 'inbox', ...(opts?.connId ? { connId: opts.connId } : {}), ...(opts?.folderId ? { folderId: opts.folderId } : {}) }) }),

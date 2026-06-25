@@ -20,7 +20,7 @@ import * as s from '../db/schema';
 import {
   PROVIDER_IDS, isProviderId, providerDef, buildAuthUrl, signState, verifyState,
   exchangeCode, refreshAccess, fetchContacts, fetchMail, fetchAccount, fetchMessage, fetchAttachment,
-  sendMessage, replyForward, deleteMessage, isMailFolder, listFolders, fetchMailFolderId,
+  sendMessage, replyForward, deleteMessage, isMailFolder, listFolders, fetchMailFolderId, scopeCanSend,
   type ProviderId, type TokenSet, type Creds, type ImportedContact, type MailMessage, type ReplyMode,
 } from './oauth.providers';
 import { testImap, fetchMailImap, defaultImapHost, type ImapCreds } from './imap.providers';
@@ -281,6 +281,38 @@ export class ConnectController {
     return { accounts };
   }
 
+  // Per-mailbox connection status (+ notifications) for the Email config page: is the sign-in
+  // healthy, and can it SEND (the scope check), so the UI can flag accounts that need reconnecting.
+  @Post('accounts/health')
+  @UseGuards(AuthGuard)
+  async health(@CurrentUser() p: Principal) {
+    const circleId = await this.circleOf(p);
+    const rows = circleId
+      ? await this.router.db(p.region).select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')))
+      : [];
+    const accounts = rows.map((row) => {
+      if (row.providerId === 'imap') {
+        const has = !!(row.config as { imap?: unknown } | null)?.imap;
+        return { id: row.id, account: row.account ?? null, provider: 'imap', status: has ? 'read_only' : 'error', canSend: false, note: has ? 'Read-only (IMAP) — receive only.' : 'No stored credentials — re-add this inbox.' };
+      }
+      if (!isProviderId(row.providerId)) return { id: row.id, account: row.account ?? null, provider: row.providerId, status: 'error', canSend: false, note: 'Unknown provider.' };
+      const stored = (row.config as { token?: EnvelopeEnvelope } | null)?.token;
+      if (!stored) return { id: row.id, account: row.account ?? null, provider: row.providerId, status: 'error', canSend: false, note: 'No saved sign-in — reconnect this account.' };
+      let tokens: TokenSet | null = null;
+      try { tokens = this.crypto.openJson<TokenSet>(stored, this.aad(row.providerId, circleId)); } catch { /* unreadable */ }
+      if (!tokens) return { id: row.id, account: row.account ?? null, provider: row.providerId, status: 'error', canSend: false, note: 'Sign-in unreadable — reconnect this account.' };
+      const expired = tokens.expiresAt < Date.now() && !tokens.refreshToken;
+      const canSend = scopeCanSend(row.providerId, tokens.scope);
+      const status = expired ? 'expired' : canSend ? 'connected' : 'read_only';
+      const note = expired ? 'Sign-in expired — reconnect to restore access.'
+        : canSend ? 'Connected · reading and sending enabled.'
+          : 'Connected for reading. Reconnect to enable sending (reply / forward / compose).';
+      return { id: row.id, account: row.account ?? null, provider: row.providerId, status, canSend, note };
+    });
+    const needReconnect = accounts.filter((a) => a.status === 'expired' || (a.status === 'read_only' && a.provider !== 'imap')).length;
+    return { accounts, needReconnect };
+  }
+
   // Find the active OAuth connection row for a specific account (or the first OAuth row).
   // Resolve WHICH connected account a reading-pane request belongs to. The list tags every message
   // with its connection id (connId), so we match that EXACTLY first — this is the only reliable key
@@ -444,7 +476,7 @@ export class ConnectController {
       const creds = tokens.refreshToken ? await this.credsFor(provider, p.region) : null;
       const refreshed = creds && tokens.refreshToken ? await refreshAccess(provider, tokens.refreshToken, creds) : null;
       if (!refreshed) return null;
-      tokens = { ...refreshed, refreshToken: refreshed.refreshToken ?? tokens.refreshToken };
+      tokens = { ...refreshed, refreshToken: refreshed.refreshToken ?? tokens.refreshToken, scope: refreshed.scope ?? tokens.scope };
       await this.persistToken(provider, p.region, circleId, p.userId, tokens, row.account ?? null, row.id);
     }
     return tokens.accessToken;

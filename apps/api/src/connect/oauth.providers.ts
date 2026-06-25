@@ -115,7 +115,14 @@ export function buildAuthUrl(id: ProviderId, state: string, creds: Creds, base: 
   return `${def.authUrl}?${params.toString()}`;
 }
 
-export interface TokenSet { accessToken: string; refreshToken?: string; expiresAt: number }
+export interface TokenSet { accessToken: string; refreshToken?: string; expiresAt: number; scope?: string }
+
+/** Whether a granted scope string includes send permission for the provider (so the UI can show
+ *  "sending enabled" vs "read-only — reconnect"). Unknown/empty scope ⇒ false (old read-only token). */
+export function scopeCanSend(id: ProviderId, scope: string | undefined): boolean {
+  const s = (scope ?? '').toLowerCase();
+  return id === 'google' ? s.includes('gmail.send') : s.includes('mail.send');
+}
 
 export async function exchangeCode(id: ProviderId, code: string, creds: Creds, base: string): Promise<TokenResult> {
   const def = providerDef(id);
@@ -156,13 +163,14 @@ async function tokenRequest(url: string, body: URLSearchParams): Promise<TokenRe
       try { const j = await res.json() as { error?: string; error_description?: string }; detail = j.error_description || j.error || ''; } catch { /* non-JSON */ }
       return { tokens: null, error: `token endpoint ${res.status}${detail ? ': ' + detail : ''}` };
     }
-    const json = (await res.json()) as { access_token?: string; refresh_token?: string; expires_in?: number };
+    const json = (await res.json()) as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string };
     if (!json.access_token) return { tokens: null, error: 'no access_token in token response' };
     return {
       tokens: {
         accessToken: json.access_token,
         ...(json.refresh_token ? { refreshToken: json.refresh_token } : {}),
         expiresAt: Date.now() + (json.expires_in ?? 3600) * 1000,
+        ...(json.scope ? { scope: json.scope } : {}),
       },
       error: null,
     };

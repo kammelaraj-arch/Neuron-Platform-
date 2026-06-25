@@ -11,6 +11,12 @@ import { Icon } from '@anvaya/ui-web';
 import { api, apiEnabled, ApiError, type ConnectProvider, type ConnectedAccount } from '@/lib/api';
 
 const LABEL: Record<string, string> = { google: 'Google (Gmail)', microsoft: 'Microsoft (Outlook)' };
+const STATUS_STYLE: Record<string, { dot: string; bg: string; fg: string; label: string }> = {
+  connected: { dot: '#1B7A3D', bg: '#E6F6EC', fg: '#166534', label: 'Sending enabled' },
+  read_only: { dot: '#D9A400', bg: '#FEF6E7', fg: '#9A6700', label: 'Read-only' },
+  expired: { dot: '#D92D20', bg: '#FEECEC', fg: '#B42318', label: 'Sign-in expired' },
+  error: { dot: '#D92D20', bg: '#FEECEC', fg: '#B42318', label: 'Needs attention' },
+};
 
 export function ConnectAccounts() {
   const [providers, setProviders] = useState<ConnectProvider[] | null>(null);
@@ -20,10 +26,17 @@ export function ConnectAccounts() {
   const [imapOpen, setImapOpen] = useState(false);
   const [imap, setImap] = useState({ email: '', password: '' });
 
+  const [health, setHealth] = useState<Record<string, { status: string; canSend: boolean; note: string }>>({});
+  const [needReconnect, setNeedReconnect] = useState(0);
+
   const load = useCallback(() => {
     if (!apiEnabled()) { setProviders([]); return; }
     api.connect.providers().then(setProviders).catch(() => setProviders([]));
     api.connect.accounts().then(setAccounts).catch(() => setAccounts([]));
+    api.connect.accountsHealth().then((h) => {
+      setHealth(Object.fromEntries(h.accounts.map((a) => [a.id, { status: a.status, canSend: a.canSend, note: a.note }])));
+      setNeedReconnect(h.needReconnect);
+    }).catch(() => { /* status optional */ });
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -73,6 +86,11 @@ export function ConnectAccounts() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {msg && <div style={{ fontSize: 13, fontWeight: 600, color: msg.includes('failed') || msg.includes('Could not') || msg.includes('Import failed') ? '#B42318' : '#067647' }}>{msg}</div>}
+      {needReconnect > 0 && (
+        <div style={{ fontSize: 12.5, color: '#9A6700', background: '#FEF6E7', border: '1px solid #F5D98B', borderRadius: 10, padding: '10px 12px' }}>
+          ⚠ {needReconnect} account{needReconnect === 1 ? '' : 's'} need{needReconnect === 1 ? 's' : ''} reconnecting to enable sending (reply / forward / compose). Use the <b>Reconnect</b> button on each below.
+        </div>
+      )}
       {providers.map((p) => {
         const mine = accounts.filter((a) => a.provider === p.id);
         return (
@@ -101,16 +119,24 @@ export function ConnectAccounts() {
             </div>
             {mine.length > 0 && (
               <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {mine.map((a) => (
-                  <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#344054', padding: '6px 0', borderTop: '1px solid var(--fam-line,#EEF0F4)' }}>
-                    <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#1B7A3D' }} />
-                    {a.account ?? 'Connected account'}
-                    <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-                      <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => connect(p.id)} title="Re-authorise to enable sending">Reconnect</button>
-                      <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => disconnect(a.id, a.account ?? 'this account')} style={{ color: '#B42318' }}>Disconnect</button>
-                    </span>
-                  </div>
-                ))}
+                {mine.map((a) => {
+                  const h = health[a.id];
+                  const st = STATUS_STYLE[h?.status ?? 'connected'] ?? STATUS_STYLE.connected!;
+                  return (
+                    <div key={a.id} style={{ padding: '8px 0', borderTop: '1px solid var(--fam-line,#EEF0F4)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#344054' }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: st.dot }} />
+                        <span style={{ fontWeight: 600 }}>{a.account ?? 'Connected account'}</span>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: st.fg, background: st.bg, borderRadius: 999, padding: '2px 9px' }}>{st.label}</span>
+                        <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                          <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => connect(p.id)} title="Re-authorise to enable sending">Reconnect</button>
+                          <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => disconnect(a.id, a.account ?? 'this account')} style={{ color: '#B42318' }}>Disconnect</button>
+                        </span>
+                      </div>
+                      {h?.note && <div style={{ fontSize: 11.5, color: '#667085', marginLeft: 16, marginTop: 2 }}>{h.note}</div>}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -144,7 +170,8 @@ export function ConnectAccounts() {
             {imapAccts.map((a) => (
               <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#344054', padding: '6px 0', borderTop: '1px solid var(--fam-line,#EEF0F4)' }}>
                 <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#1B7A3D' }} />
-                {a.account ?? 'Connected mailbox'}
+                <span style={{ fontWeight: 600 }}>{a.account ?? 'Connected mailbox'}</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: STATUS_STYLE.read_only!.fg, background: STATUS_STYLE.read_only!.bg, borderRadius: 999, padding: '2px 9px' }}>Read-only</span>
                 <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
                   <Link href="/app/inbox" className="anv-btn" style={{ textDecoration: 'none' }}><Icon name="mail" size={14} /> Inbox</Link>
                   <button type="button" className="anv-btn" disabled={busy !== null} onClick={() => disconnect(a.id, a.account ?? 'this mailbox')} style={{ color: '#B42318' }}>Disconnect</button>
