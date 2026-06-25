@@ -62,23 +62,31 @@ export function OutlookInbox() {
   const [compose, setCompose] = useState<ComposeMode | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [folder, setFolder] = useState<MailFolder>('inbox');
+  // folderSel is either a well-known folder id ('inbox'…) or a custom folder 'cf:<connId>:<folderId>'.
+  const [folderSel, setFolderSel] = useState<string>('inbox');
   const [focus, setFocus] = useState<FocusFilter>('all');
+  const [folderAccounts, setFolderAccounts] = useState<Array<{ connId: string; account: string | null; provider: string; folders: Array<{ id: string; name: string }> }>>([]);
+
+  const mailQuery = useCallback((sel: string) => {
+    if (sel.startsWith('cf:')) { const rest = sel.slice(3); const i = rest.indexOf(':'); return { connId: rest.slice(0, i), folderId: rest.slice(i + 1) }; }
+    return { folder: sel };
+  }, []);
 
   // Load (and refresh) the current folder. Used on the 60s poll, manual refresh, and after sending —
   // so new mail appears without reloading the page. Keeps the current selection.
   const loadMail = useCallback(async (showSpinner = false) => {
     if (!apiEnabled()) return;
     if (showSpinner) setRefreshing(true);
-    try { const mail = await api.connect.mailAll(folder); setMsgs(mail.messages); setErr(''); }
+    try { const mail = await api.connect.mailAll(mailQuery(folderSel)); setMsgs(mail.messages); setErr(''); }
     catch { setErr('Could not load your mail just now.'); }
     finally { if (showSpinner) setRefreshing(false); }
-  }, [folder]);
+  }, [folderSel, mailQuery]);
 
-  // Accounts once.
+  // Accounts + their custom folders, once.
   useEffect(() => {
     if (!apiEnabled()) { setLoading(false); return; }
     api.connect.accounts().then((a) => { setAccounts(a); setAnyConnected(a.length > 0); }).catch(() => { /* none */ });
+    api.connect.folders().then((r) => setFolderAccounts(r.accounts)).catch(() => { /* optional */ });
   }, []);
 
   // Load whenever the folder changes (and on mount). Clears the open message when switching folders.
@@ -86,11 +94,11 @@ export function OutlookInbox() {
     if (!apiEnabled()) { setLoading(false); return; }
     setSelId(null); setCompose(null); setPage(1);
     (async () => {
-      try { const mail = await api.connect.mailAll(folder); setMsgs(mail.messages); setErr(''); }
+      try { const mail = await api.connect.mailAll(mailQuery(folderSel)); setMsgs(mail.messages); setErr(''); }
       catch { setErr('Could not load your mail just now.'); setMsgs([]); }
       finally { setLoading(false); }
     })();
-  }, [folder]);
+  }, [folderSel, mailQuery]);
 
   // Auto-refresh every 60s (skip while composing so a poll can't disrupt a half-written message).
   useEffect(() => {
@@ -100,12 +108,12 @@ export function OutlookInbox() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const focusOn = folder === 'inbox' && focus !== 'all';
+    const focusOn = folderSel === 'inbox' && focus !== 'all';
     return (msgs ?? []).filter((m) =>
       (!filter || (m.account ?? null) === filter)
       && (!focusOn || (m.classification ?? 'focused') === focus)
       && (!q || `${m.from} ${m.subject} ${m.snippet}`.toLowerCase().includes(q)));
-  }, [msgs, filter, search, folder, focus]);
+  }, [msgs, filter, search, folderSel, focus]);
 
   useEffect(() => { setPage(1); }, [filter, search]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE));
@@ -200,10 +208,17 @@ export function OutlookInbox() {
           ))}
         </div>
         <div className="mail-folderbar">
-          <select data-util className="mail-folder" value={folder} onChange={(e) => setFolder(e.target.value as MailFolder)} aria-label="Folder">
-            {FOLDERS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+          <select data-util className="mail-folder" value={folderSel} onChange={(e) => setFolderSel(e.target.value)} aria-label="Folder">
+            <optgroup label="All accounts">
+              {FOLDERS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            </optgroup>
+            {folderAccounts.filter((a) => a.folders.length > 0).map((a) => (
+              <optgroup key={a.connId} label={a.account || (a.provider === 'google' ? 'Gmail' : 'Outlook')}>
+                {a.folders.map((f) => <option key={f.id} value={`cf:${a.connId}:${f.id}`}>{f.name}</option>)}
+              </optgroup>
+            ))}
           </select>
-          {folder === 'inbox' && (
+          {folderSel === 'inbox' && (
             <div className="mail-focus">
               {(['focused', 'other', 'all'] as FocusFilter[]).map((f) => (
                 <button type="button" key={f} className={`mail-focus-tab ${focus === f ? 'on' : ''}`} onClick={() => { setFocus(f); setPage(1); }}>{f === 'focused' ? 'Focused' : f === 'other' ? 'Other' : 'All'}</button>

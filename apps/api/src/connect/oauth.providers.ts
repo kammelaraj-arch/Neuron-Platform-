@@ -273,8 +273,13 @@ interface GmailMsg { id?: string; snippet?: string; labelIds?: string[]; payload
 // → "Other"; everything else (Primary) → "Focused".
 const OTHER_LABELS = ['CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS'];
 async function fetchGmail(token: string, limit: number, folder: MailFolder): Promise<MailMessage[]> {
-  const q = encodeURIComponent(`${GMAIL_FOLDER_Q[folder]} newer_than:180d`);
-  const list = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${limit}&q=${q}`, { headers: auth(token) });
+  const q = `${GMAIL_FOLDER_Q[folder]} newer_than:180d`;
+  return gmailList(token, limit, `q=${encodeURIComponent(q)}`);
+}
+// Fetch a Gmail message list by an arbitrary query/label param (well-known folder OR custom label),
+// then hydrate each id's metadata. Shared by folder + custom-label fetches.
+async function gmailList(token: string, limit: number, paramStr: string): Promise<MailMessage[]> {
+  const list = await tfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${limit}&${paramStr}`, { headers: auth(token) });
   if (!list.ok) throw new Error(`Gmail API ${list.status}${list.status === 401 ? ' (token expired — reconnect)' : ''}`);
   const ids = ((await list.json()) as GmailList).messages ?? [];
   const out = await Promise.all(ids.slice(0, limit).map(async ({ id }) => {
@@ -293,10 +298,12 @@ async function fetchGmail(token: string, limit: number, folder: MailFolder): Pro
 
 interface GraphMail { value?: Array<{ id?: string; subject?: string; from?: { emailAddress?: { name?: string; address?: string } }; receivedDateTime?: string; bodyPreview?: string; isRead?: boolean; inferenceClassification?: string }> }
 async function fetchGraphMail(token: string, limit: number, folder: MailFolder): Promise<MailMessage[]> {
-  // No $orderby: Microsoft Graph rejects $orderby on personal (Outlook.com/MSN) mailboxes with a
-  // 400 InefficientFilter, which returned zero mail. mailAll() sorts everything by date anyway.
-  // Read from the well-known folder so Sent/Drafts/Junk/Archive/Deleted work like Outlook.
-  const r = await tfetch(`https://graph.microsoft.com/v1.0/me/mailFolders/${GRAPH_FOLDER[folder]}/messages?$top=${limit}&$select=subject,from,receivedDateTime,bodyPreview,isRead,inferenceClassification`, { headers: auth(token) });
+  return graphFolderMessages(token, limit, GRAPH_FOLDER[folder]);
+}
+// Read a Graph mail folder by id (well-known name OR a real folder id, for custom folders).
+// No $orderby: Graph rejects it on personal (Outlook.com/MSN) mailboxes; mailAll sorts by date.
+async function graphFolderMessages(token: string, limit: number, folderId: string): Promise<MailMessage[]> {
+  const r = await tfetch(`https://graph.microsoft.com/v1.0/me/mailFolders/${folderId}/messages?$top=${limit}&$select=subject,from,receivedDateTime,bodyPreview,isRead,inferenceClassification`, { headers: auth(token) });
   if (!r.ok) {
     let detail = '';
     try { const j = await r.json() as { error?: { message?: string } }; detail = j.error?.message ? `: ${j.error.message}` : ''; } catch { /* non-JSON */ }
@@ -312,6 +319,46 @@ async function fetchGraphMail(token: string, limit: number, folder: MailFolder):
     unread: m.isRead === false,
     classification: m.inferenceClassification === 'other' ? 'other' : 'focused',
   }));
+}
+
+// --- Custom / user-created folders (Gmail user labels, Outlook custom folders) ----------------
+export interface MailFolderInfo { id: string; name: string }
+const GRAPH_WELLKNOWN_NAMES = new Set(['inbox', 'sent items', 'drafts', 'junk email', 'archive', 'deleted items', 'outbox', 'conversation history', 'clutter', 'rss feeds', 'sync issues']);
+
+/** List a mailbox's CUSTOM folders (excludes the well-known ones already in the folder selector). */
+export async function listFolders(id: ProviderId, token: string): Promise<MailFolderInfo[]> {
+  try {
+    if (id === 'google') {
+      const r = await tfetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', { headers: auth(token) });
+      if (!r.ok) return [];
+      const j = (await r.json()) as { labels?: Array<{ id?: string; name?: string; type?: string }> };
+      return (j.labels ?? []).filter((l) => l.type === 'user' && l.id && l.name).map((l) => ({ id: l.id!, name: l.name! }));
+    }
+    // Graph: top-level folders + one level of children, minus the well-known ones (by name).
+    const top = await tfetch('https://graph.microsoft.com/v1.0/me/mailFolders?$top=100&$select=id,displayName,childFolderCount', { headers: auth(token) });
+    if (!top.ok) return [];
+    const roots = (((await top.json()) as { value?: Array<{ id?: string; displayName?: string; childFolderCount?: number }> }).value ?? []).filter((f) => f.id && f.displayName);
+    const groups = await Promise.all(roots.map(async (f) => {
+      const self = GRAPH_WELLKNOWN_NAMES.has((f.displayName ?? '').toLowerCase()) ? null : { id: f.id!, name: f.displayName! };
+      let children: MailFolderInfo[] = [];
+      if ((f.childFolderCount ?? 0) > 0) {
+        const cr = await tfetch(`https://graph.microsoft.com/v1.0/me/mailFolders/${f.id}/childFolders?$top=100&$select=id,displayName`, { headers: auth(token) });
+        if (cr.ok) children = (((await cr.json()) as { value?: Array<{ id?: string; displayName?: string }> }).value ?? []).filter((c) => c.id && c.displayName).map((c) => ({ id: c.id!, name: `${f.displayName} / ${c.displayName}` }));
+      }
+      return [self, ...children].filter((x): x is MailFolderInfo => x !== null);
+    }));
+    return groups.flat();
+  } catch { return []; }
+}
+
+/** Read a CUSTOM folder's messages by its provider folder/label id. */
+export async function fetchMailFolderId(id: ProviderId, token: string, folderId: string, limit = 25): Promise<{ messages: MailMessage[]; error: string | null }> {
+  try {
+    const messages = id === 'google' ? await gmailList(token, limit, `labelIds=${encodeURIComponent(folderId)}`) : await graphFolderMessages(token, limit, folderId);
+    return { messages, error: null };
+  } catch (e) {
+    return { messages: [], error: e instanceof Error ? e.message : 'mail fetch failed' };
+  }
 }
 
 // --- Single-message detail (full body + attachment list) — read-only ---------------------------

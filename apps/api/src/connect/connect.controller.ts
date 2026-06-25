@@ -20,7 +20,7 @@ import * as s from '../db/schema';
 import {
   PROVIDER_IDS, isProviderId, providerDef, buildAuthUrl, signState, verifyState,
   exchangeCode, refreshAccess, fetchContacts, fetchMail, fetchAccount, fetchMessage, fetchAttachment,
-  sendMessage, replyForward, deleteMessage, isMailFolder,
+  sendMessage, replyForward, deleteMessage, isMailFolder, listFolders, fetchMailFolderId,
   type ProviderId, type TokenSet, type Creds, type ImportedContact, type MailMessage, type ReplyMode,
 } from './oauth.providers';
 import { testImap, fetchMailImap, defaultImapHost, type ImapCreds } from './imap.providers';
@@ -203,13 +203,26 @@ export class ConnectController {
   // Aggregate recent mail across ALL connected accounts (OAuth providers + IMAP), newest first.
   @Post('mail/all')
   @UseGuards(AuthGuard)
-  async mailAll(@CurrentUser() p: Principal, @Body() body?: { folder?: string }) {
+  async mailAll(@CurrentUser() p: Principal, @Body() body?: { folder?: string; connId?: string; folderId?: string }) {
     const folder = body?.folder && isMailFolder(body.folder) ? body.folder : 'inbox';
     const circleId = (await this.resolveCircle(p)) ?? '';
     const db = this.router.db(p.region);
     const rows = circleId
       ? await db.select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')))
       : [];
+    // Custom folder = a single account's user-created folder (account-specific, so not merged):
+    // fetch ONLY that connection's folder by its provider folder/label id.
+    if (body?.connId && body?.folderId) {
+      const row = rows.find((r) => r.id === body.connId);
+      if (!row || !isProviderId(row.providerId)) throw new BadRequestException('Account not connected');
+      const token = await this.tokenForRow(row.providerId, p, row);
+      if (!token) throw new BadRequestException('Sign-in for this account has expired — reconnect it under Email config.');
+      const { messages, error } = await fetchMailFolderId(row.providerId, token, body.folderId);
+      const tag = { connId: row.id, provider: row.providerId, ...(row.account ? { account: row.account } : {}) };
+      const tagged = messages.map((m) => ({ ...m, ...tag }));
+      tagged.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+      return { count: tagged.length, messages: tagged, sources: [{ account: row.account ?? null, provider: row.providerId, count: messages.length, ...(error ? { error } : {}) }] };
+    }
     const all: Array<MailMessage & { account?: string; connId?: string; provider?: string }> = [];
     // Per-account outcome so the UI can explain an empty inbox (bad token / scope / network)
     // instead of silently showing nothing.
@@ -250,6 +263,22 @@ export class ConnectController {
       circlesInRegion: [...new Set(allActive.map((r) => r.circleId))],
     };
     return { count: all.length, messages: all, sources, debug };
+  }
+
+  // The CUSTOM (user-created) folders per connected OAuth account, so the UI can offer them in the
+  // folder selector alongside the well-known ones. Account-specific (a folder lives in one mailbox).
+  @Post('folders')
+  @UseGuards(AuthGuard)
+  async folders(@CurrentUser() p: Principal) {
+    const circleId = (await this.resolveCircle(p)) ?? '';
+    if (!circleId) return { accounts: [] };
+    const rows = await this.router.db(p.region).select().from(s.connections).where(and(eq(s.connections.circleId, circleId), eq(s.connections.status, 'active')));
+    const accounts = await Promise.all(rows.filter((r) => isProviderId(r.providerId)).map(async (row) => {
+      const token = await this.tokenForRow(row.providerId as ProviderId, p, row);
+      const folders = token ? await listFolders(row.providerId as ProviderId, token) : [];
+      return { connId: row.id, account: row.account ?? null, provider: row.providerId, folders };
+    }));
+    return { accounts };
   }
 
   // Find the active OAuth connection row for a specific account (or the first OAuth row).
