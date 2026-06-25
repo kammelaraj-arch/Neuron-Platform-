@@ -7,6 +7,11 @@
 
 export * from './family/temporal';
 export * from './family/versioned-attribute';
+export * from './family/relationship-edges';
+export * from './family/kinship';
+export * from './identity/assurance';
+export * from './identity/phonetic';
+export * from './identity/resolution';
 export * from './secrets/api-key';
 export * from './secrets/envelope';
 export * from './secrets/totp';
