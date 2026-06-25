@@ -370,6 +370,9 @@ export const companies = pgTable('companies', {
   name: text('name').notNull(),
   domains: text('domains').array(),
   notes: text('notes'),
+  /** Rich structured contact details (labelled phones/emails/addresses, sector, reg no, …) —
+   *  metadata-driven enrichment without a migration per field. */
+  attributes: jsonb('attributes').notNull().default({}),
   /** Federation link to the authoritative org record once the Org platform exists (a global URI). */
   orgRef: text('org_ref'),
   /** Whether the company has been verified against the Org platform (federation/assurance). */

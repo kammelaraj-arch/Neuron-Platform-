@@ -38,6 +38,21 @@ export default function PeopleContactsDocPage() {
           plus notes. Edit the party once and it updates everywhere.</p>
       </Section>
 
+      <Section title="The full field set (Outlook/Google-Contacts parity)">
+        <p style={p}>A contact is not a “micro-save” — it holds the complete enrichment field set, grown over time:
+          structured <b>name</b> (first/last/display), <b>many labelled emails</b> (personal/work/…), <b>many labelled
+          phone numbers</b> (mobile/home/work/main/fax), one or more <b>postal addresses</b> (jurisdiction-aware
+          postcode/PIN/ZIP), <b>job title + company</b>, websites, important dates, and notes.</p>
+        <p style={p}><b>Storage:</b> the rich, labelled, multi-valued fields live structured on the party’s
+          <code> attributes.contact</code> (metadata-driven — new fields need no migration), while the flat
+          <code> emails[]</code>/<code>phones[]</code> columns are kept as a <b>normalised projection</b> that powers the
+          blind-index de-dup and search. Enriching a contact therefore grows the <i>one</i> golden record — it can never
+          create a duplicate. Editing is the same path as adding: open a contact, add an email/phone/address, save.</p>
+        <p style={p}><b>Controls:</b> rendered entirely from the control library — single fields via the metadata-driven
+          inputs, and the multi-valued emails/phones via the new <code>ContactPointsControl</code> (label dropdown + value +
+          primary, add/remove rows). No hand-rolled inputs.</p>
+      </Section>
+
       <Section title="Why a contact isn't its own identity">
         <p style={p}>If contacts stored their own name/email, the same human/company would exist twice (member + contact, or once
           per family member who saved them) and drift apart. Instead a contact is a thin <b>edge</b> to the single Person/Org, so

@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS companies (
   created_by varchar(64) NOT NULL, updated_by varchar(64) NOT NULL, created_at bigint NOT NULL, updated_at bigint NOT NULL
 );
 CREATE INDEX IF NOT EXISTS companies_circle_idx ON companies (circle_id);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS attributes jsonb NOT NULL DEFAULT '{}'::jsonb;
 CREATE TABLE IF NOT EXISTS party_identifiers (
   id_key varchar(80) PRIMARY KEY, party_kind varchar(16) NOT NULL, party_id varchar(64) NOT NULL,
   kind varchar(16) NOT NULL, circle_id varchar(64) NOT NULL, region varchar(4) NOT NULL, created_at bigint NOT NULL

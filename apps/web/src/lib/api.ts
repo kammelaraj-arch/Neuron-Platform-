@@ -171,8 +171,18 @@ export interface MailAttachment { id: string; name: string; mime: string; size: 
 export interface MailDetail { id: string; from: string; to: string; cc: string; subject: string; date: string; bodyHtml: string; bodyText: string; attachments: MailAttachment[]; account: string | null; provider: string; connId?: string }
 export interface MailResult { provider: string; count: number; messages: MailMessage[] }
 export interface Contact { id: string; kind: 'person' | 'company'; partyId: string; name: string; organisation: string; emails: string[]; phones: string[]; domains: string[]; notes: string; shared: boolean; source: string; updatedAt: number; isMember: boolean; verified: boolean }
-export interface ContactInput { name?: string; emails?: string[]; phones?: string[]; notes?: string; shared?: boolean }
-export interface CompanyInput { name?: string; domains?: string[]; notes?: string; shared?: boolean }
+// Rich, multi-valued contact fields (Outlook/Google-Contacts shape) — mirrors @anvaya/domain.
+export interface ContactPoint { label: string; value: string; primary?: boolean }
+export interface PostalAddress { label: string; line1?: string; line2?: string; city?: string; state?: string; postcode?: string; country?: string; primary?: boolean }
+export interface ContactDetails {
+  nameParts?: { prefix?: string; first?: string; middle?: string; last?: string; suffix?: string; nickname?: string };
+  emails?: ContactPoint[]; phones?: ContactPoint[]; addresses?: PostalAddress[]; websites?: ContactPoint[]; dates?: ContactPoint[];
+  jobTitle?: string; department?: string; companyName?: string; companyId?: string; notes?: string;
+}
+export interface ContactDetailResponse { id: string; kind: 'person' | 'company'; name: string; shared: boolean; isMember?: boolean; verified?: boolean; domains?: string[]; details: ContactDetails }
+// Create/enrich payload — emails/phones may be labelled points or plain strings; everything optional.
+export interface ContactInput extends Partial<ContactDetails> { name?: string; domains?: string[]; shared?: boolean }
+export type CompanyInput = ContactInput;
 
 // Per-fabric configuration management (data sources + typed connection config).
 export interface ConfigFieldDef { key: string; label: string; type?: string; secret?: boolean; required?: boolean; placeholder?: string }
@@ -247,9 +257,10 @@ export const api = {
   // the whole family circle. Family MEMBERS are managed under Family, not here.
   contacts: {
     list: () => call<{ count: number; contacts: Contact[] }>('/contacts'),
+    get: (id: string) => call<ContactDetailResponse>(`/contacts/${id}`),
     create: (body: ContactInput) => call<{ ok: true; id: string; deduped: boolean }>('/contacts', { method: 'POST', body: JSON.stringify(body) }),
     createCompany: (body: CompanyInput) => call<{ ok: true; id: string; deduped: boolean }>('/contacts/company', { method: 'POST', body: JSON.stringify(body) }),
-    update: (id: string, body: { notes?: string; shared?: boolean }) => call<{ ok: true }>(`/contacts/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    update: (id: string, body: Partial<ContactDetails> & { shared?: boolean }) => call<{ ok: true }>(`/contacts/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
     remove: (id: string) => call<{ ok: true }>(`/contacts/${id}`, { method: 'DELETE' }),
     fromEmail: (body: { name?: string; email: string; account?: string | null; shared?: boolean }) =>
       call<{ ok: true; id: string; deduped: boolean }>('/contacts/from-email', { method: 'POST', body: JSON.stringify(body) }),

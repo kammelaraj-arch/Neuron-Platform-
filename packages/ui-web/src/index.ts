@@ -51,3 +51,6 @@ export { MultiLineTextControl, RichTextControl } from './controls/text';
 // Segmented control (tabs / single-select switcher)
 export { SegmentedControl } from './controls/segmented';
 export type { SegmentedControlProps, SegmentOption } from './controls/segmented';
+// Contact points (repeatable, labelled, multi-valued emails/phones)
+export { ContactPointsControl } from './controls/contact-points';
+export type { ContactPointsControlProps, ContactPoint } from './controls/contact-points';

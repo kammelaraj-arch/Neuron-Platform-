@@ -30,6 +30,8 @@ const CONTROL_CSS = `
 .anv-btn:disabled{opacity:.45;cursor:default;box-shadow:none;}
 .anv-btn-primary{background:linear-gradient(180deg,#2B95FF,#0A84FF);border-color:#0A84FF;color:#fff;box-shadow:0 1px 2px rgba(10,132,255,.35),inset 0 1px 0 rgba(255,255,255,.25);}
 .anv-btn-primary:hover{background:linear-gradient(180deg,#1F8AFA,#0671e0);border-color:#0671e0;}
+.anv-iconbtn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex:0 0 34px;border:1px solid #E3E6EB;border-radius:10px;background:#fff;color:#667085;cursor:pointer;transition:background .12s ease,border-color .12s ease,color .12s ease;}
+.anv-iconbtn:hover{background:#F4F6FA;border-color:#D4D9E0;}
 .anv-seg{display:inline-flex;gap:2px;background:#F1F4F9;border-radius:11px;padding:3px;}
 .anv-seg-tab{display:inline-flex;align-items:center;gap:6px;border:none;background:transparent;border-radius:8px;font-size:13px;font-weight:600;color:#5B6472;padding:7px 14px;cursor:pointer;transition:background .12s ease,color .12s ease;}
 .anv-seg-tab.on{background:#fff;color:#0A84FF;box-shadow:0 1px 3px rgba(16,24,40,.12);}

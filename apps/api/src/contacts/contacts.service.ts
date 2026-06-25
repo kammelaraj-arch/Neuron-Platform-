@@ -3,7 +3,8 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { RegionRouter } from '../db/region-router';
 import { EncryptionService } from '../crypto/encryption.service';
 import { OrgFederationService } from '../federation/org-federation.service';
-import { normalizeEmail, normalizePhone, normalizeDomain, contactNameKey, unionContactPoints, pickGoldenKind, groupDuplicates } from '@anvaya/domain';
+import { normalizeEmail, normalizePhone, normalizeDomain, contactNameKey, unionContactPoints, pickGoldenKind, groupDuplicates,
+  toContactPoints, dedupePoints, projectEmails, projectPhones, type ContactDetails } from '@anvaya/domain';
 import type { Principal } from '../auth/auth.service';
 import type { RegionCode } from '@anvaya/contracts';
 import * as s from '../db/schema';
@@ -152,5 +153,71 @@ export class ContactsService {
       status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
     });
     return { id, deduped: false };
+  }
+
+  // --- Rich contact details (the full Outlook/Google-Contacts field set) -----------------------
+  // Stored structured on the party's `attributes.contact`; the flat emails[]/phones[] columns are
+  // the NORMALISED PROJECTION kept in lockstep for the blind-index de-dup + search. Enriching a
+  // contact never creates a duplicate — it grows the one golden record.
+
+  private composeName(parts: ContactDetails['nameParts']): string {
+    if (!parts) return '';
+    return [parts.prefix, parts.first, parts.middle, parts.last, parts.suffix].map((x) => (x ?? '').trim()).filter(Boolean).join(' ').trim();
+  }
+
+  /** Persist the rich details onto a PERSON, project new emails/phones to columns + index. */
+  async savePersonDetails(p: Principal, personId: string, details: ContactDetails): Promise<void> {
+    const region = p.region;
+    const db = this.router.db(region);
+    const person = (await db.select().from(s.persons).where(eq(s.persons.id, personId)))[0];
+    if (!person) return;
+    const emails = dedupePoints(toContactPoints(details.emails, 'personal'));
+    const phones = dedupePoints(toContactPoints(details.phones, 'mobile'));
+    const websites = dedupePoints(toContactPoints(details.websites, 'website'));
+    const dates = toContactPoints(details.dates, 'date');
+    const contact: ContactDetails = {
+      ...(details.nameParts ? { nameParts: details.nameParts } : {}),
+      emails, phones,
+      ...(details.addresses?.length ? { addresses: details.addresses } : {}),
+      ...(websites.length ? { websites } : {}),
+      ...(dates.length ? { dates } : {}),
+      ...(details.jobTitle?.trim() ? { jobTitle: details.jobTitle.trim() } : {}),
+      ...(details.department?.trim() ? { department: details.department.trim() } : {}),
+      ...(details.companyName?.trim() ? { companyName: details.companyName.trim() } : {}),
+      ...(details.companyId ? { companyId: details.companyId } : {}),
+      ...(details.notes?.trim() ? { notes: details.notes.trim() } : {}),
+    };
+    const attributes = { ...((person.attributes as Record<string, unknown>) ?? {}), contact };
+    const projE = [...new Set([...(person.emails ?? []), ...projectEmails(emails)])];
+    const projP = [...new Set([...(person.phones ?? []), ...projectPhones(phones)])];
+    const composed = this.composeName(details.nameParts);
+    const displayName = person.personKind === 'external' && composed ? composed : person.displayName;
+    await db.update(s.persons).set({ attributes, emails: projE, phones: projP, displayName, updatedBy: p.userId, updatedAt: Date.now() }).where(eq(s.persons.id, personId));
+    for (const e of projectEmails(emails)) await db.insert(s.partyIdentifiers).values({ idKey: this.key(region, 'email', e), partyKind: 'person', partyId: personId, kind: 'email', circleId: person.circleId, region, createdAt: Date.now() }).onConflictDoNothing();
+    for (const ph of projectPhones(phones)) await db.insert(s.partyIdentifiers).values({ idKey: this.key(region, 'phone', ph), partyKind: 'person', partyId: personId, kind: 'phone', circleId: person.circleId, region, createdAt: Date.now() }).onConflictDoNothing();
+  }
+
+  /** Persist the rich details onto a COMPANY (phones/emails/addresses/sector live in attributes). */
+  async saveCompanyDetails(p: Principal, companyId: string, details: ContactDetails): Promise<void> {
+    const db = this.router.db(p.region);
+    const co = (await db.select().from(s.companies).where(eq(s.companies.id, companyId)))[0];
+    if (!co) return;
+    const contact: ContactDetails = {
+      emails: dedupePoints(toContactPoints(details.emails, 'info')),
+      phones: dedupePoints(toContactPoints(details.phones, 'main')),
+      ...(details.addresses?.length ? { addresses: details.addresses } : {}),
+      ...(details.websites?.length ? { websites: dedupePoints(toContactPoints(details.websites, 'website')) } : {}),
+      ...(details.notes?.trim() ? { notes: details.notes.trim() } : {}),
+    };
+    const attributes = { ...((co.attributes as Record<string, unknown>) ?? {}), contact };
+    await db.update(s.companies).set({ attributes, updatedBy: p.userId, updatedAt: Date.now() }).where(eq(s.companies.id, companyId));
+  }
+
+  /** Read the structured details for the editor; synthesise from flat columns if not yet enriched. */
+  contactDetailsOf(row: { attributes?: unknown; emails?: string[] | null; phones?: string[] | null; domains?: string[] | null }, kind: 'person' | 'company'): ContactDetails {
+    const attr = (row.attributes as Record<string, unknown>) ?? {};
+    if (attr.contact) return attr.contact as ContactDetails;
+    if (kind === 'person') return { emails: (row.emails ?? []).map((v) => ({ label: 'personal', value: v })), phones: (row.phones ?? []).map((v) => ({ label: 'mobile', value: v })) };
+    return { websites: (row.domains ?? []).map((v) => ({ label: 'website', value: v })) };
   }
 }

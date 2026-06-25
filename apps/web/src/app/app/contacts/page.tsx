@@ -1,17 +1,17 @@
 'use client';
 
 // Contacts — assembled from the standard control library (no hand-rolled form elements):
-// SegmentedControl (People/Companies/All) + DataGrid (search/sort/paging/row actions) for the
-// lists, and the metadata-driven control-library inputs (via MetadataField) for the add form.
-// Golden-record model: one de-duplicated Person/Company per real entity; personal by default,
-// shareable to the family; companies verified live via federation. Duplicate review + merge inline.
+// SegmentedControl (People/Companies/All) + DataGrid for the lists; the metadata-driven library
+// inputs (MetadataField) for single fields; and ContactPointsControl for the MULTI-VALUED, labelled
+// emails/phones (the Outlook/Google-Contacts shape). One editor serves BOTH add and ENRICH (edit) —
+// enriching grows the single golden record, never a duplicate. Companies verified live via federation.
 
-import { useEffect, useMemo, useState } from 'react';
-import { ThemeProvider, DataGrid, SegmentedControl, Icon } from '@anvaya/ui-web';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ThemeProvider, DataGrid, SegmentedControl, ContactPointsControl, Icon, type ContactPoint } from '@anvaya/ui-web';
 import type { GridDataSource } from '@anvaya/ui-core';
 import { MetadataField, createDefaultRegistry } from '@anvaya/metadata-renderer';
 import { recordFieldContract } from '@/lib/record-contracts';
-import { api, apiEnabled, ApiError, type Contact } from '@/lib/api';
+import { api, apiEnabled, ApiError, type Contact, type ContactDetails, type PostalAddress } from '@/lib/api';
 import { Pill } from '@/components/cells';
 
 type Tab = 'all' | 'person' | 'company';
@@ -20,7 +20,22 @@ const AV = ['#6366F1', '#0EA5E9', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#
 const colorOf = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return AV[Math.abs(h) % AV.length]!; };
 const initials = (n: string) => { const p = (n || '?').trim().split(/\s+/).filter(Boolean); return (p.length >= 2 ? p[0]![0]! + p[1]![0]! : (p[0]?.[0] ?? '?')).toUpperCase(); };
 
-// One add-form field rendered through the control library (metadata-driven, always editable).
+const EMPTY_ADDR: PostalAddress = { label: 'home', line1: '', line2: '', city: '', state: '', postcode: '', country: '' };
+const PHONE_LABELS = ['mobile', 'home', 'work', 'main', 'fax', 'other'];
+const EMAIL_LABELS = ['personal', 'work', 'other'];
+
+interface EditState {
+  edgeId?: string;            // set when ENRICHING an existing contact
+  kind: 'person' | 'company';
+  name: string; first: string; last: string;
+  emails: ContactPoint[]; phones: ContactPoint[];
+  address: PostalAddress;
+  jobTitle: string; companyName: string; domains: string; notes: string;
+  shared: boolean;
+}
+const blank = (kind: 'person' | 'company'): EditState => ({ kind, name: '', first: '', last: '', emails: [], phones: [], address: { ...EMPTY_ADDR }, jobTitle: '', companyName: '', domains: '', notes: '', shared: false });
+
+// One single-value field rendered through the control library (metadata-driven, always editable).
 function FormField({ fieldKey, label, type, value, onChange }: { fieldKey: string; label: string; type: 'text' | 'email' | 'phone'; value: string; onChange: (v: string) => void }) {
   const contract = useMemo(() => recordFieldContract({ key: fieldKey, label, type }, 'UK', value), [fieldKey, label, type, value]);
   return <MetadataField contract={contract} registry={registry} circleId="contacts" mode="edit" value={value} onChange={(v) => onChange(v == null ? '' : String(v))} />;
@@ -29,33 +44,55 @@ function FormField({ fieldKey, label, type, value, onChange }: { fieldKey: strin
 export default function ContactsPage() {
   const [rows, setRows] = useState<Contact[] | null>(null);
   const [tab, setTab] = useState<Tab>('all');
-  const [adding, setAdding] = useState<'person' | 'company' | null>(null);
-  const [form, setForm] = useState({ name: '', email: '', phone: '', domain: '', shared: false });
+  const [edit, setEdit] = useState<EditState | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [err, setErr] = useState('');
   const [dups, setDups] = useState<Array<{ name: string; people: Array<{ id: string; name: string; emails: string[]; phones: string[]; isMember: boolean }> }>>([]);
   const [showDups, setShowDups] = useState(false);
 
-  const load = async () => { if (!apiEnabled()) { setRows([]); return; } try { const r = await api.contacts.list(); setRows(r.contacts); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not load your contacts.'); setRows([]); } };
-  const loadDups = async () => { if (!apiEnabled()) return; try { const r = await api.contacts.duplicates(); setDups(r.groups); } catch { /* optional */ } };
-  useEffect(() => { void load(); void loadDups(); }, []);
+  const load = useCallback(async () => { if (!apiEnabled()) { setRows([]); return; } try { const r = await api.contacts.list(); setRows(r.contacts); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not load your contacts.'); setRows([]); } }, []);
+  const loadDups = useCallback(async () => { if (!apiEnabled()) return; try { const r = await api.contacts.duplicates(); setDups(r.groups); } catch { /* optional */ } }, []);
+  useEffect(() => { void load(); void loadDups(); }, [load, loadDups]);
 
-  const reset = () => { setForm({ name: '', email: '', phone: '', domain: '', shared: false }); setAdding(null); };
-  const addPerson = async () => {
-    if (!form.name.trim() && !form.email.trim() && !form.phone.trim()) return;
-    setBusy(true); setErr('');
-    try { const r = await api.contacts.create({ name: form.name.trim(), emails: form.email.trim() ? [form.email.trim()] : [], phones: form.phone.trim() ? [form.phone.trim()] : [], shared: form.shared });
-      setNote(r.deduped ? 'Already in your contacts — linked to the existing person.' : 'Person added.'); reset(); await load(); await loadDups();
-    } catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not save.'); } finally { setBusy(false); }
+  const openEdit = async (c: Contact) => {
+    setErr(''); setNote('');
+    try {
+      const r = await api.contacts.get(c.id);
+      const d = r.details ?? {};
+      setEdit({
+        edgeId: c.id, kind: r.kind, name: r.name, first: d.nameParts?.first ?? '', last: d.nameParts?.last ?? '',
+        emails: d.emails ?? [], phones: d.phones ?? [], address: d.addresses?.[0] ?? { ...EMPTY_ADDR },
+        jobTitle: d.jobTitle ?? '', companyName: d.companyName ?? '', domains: (r.domains ?? []).join(', '), notes: d.notes ?? '', shared: r.shared,
+      });
+    } catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not open the contact.'); }
   };
-  const addCompany = async () => {
-    if (!form.name.trim() && !form.domain.trim()) return;
+
+  const addrFilled = (a: PostalAddress) => Boolean((a.line1 || a.city || a.postcode || '').trim());
+  const payload = (e: EditState): ContactDetails & { name?: string; domains?: string[]; shared?: boolean } => ({
+    name: e.name.trim() || [e.first, e.last].filter(Boolean).join(' ').trim(),
+    nameParts: e.kind === 'person' ? { first: e.first.trim(), last: e.last.trim() } : undefined,
+    emails: e.emails, phones: e.phones,
+    addresses: addrFilled(e.address) ? [e.address] : [],
+    jobTitle: e.jobTitle.trim(), companyName: e.companyName.trim(), notes: e.notes.trim(),
+    domains: e.domains.split(',').map((d) => d.trim()).filter(Boolean),
+    shared: e.shared,
+  });
+
+  const save = async () => {
+    if (!edit) return;
+    const e = edit;
+    if (e.kind === 'person' && !e.name.trim() && !e.first.trim() && !e.emails.length && !e.phones.length) { setErr('Give the contact a name, email or phone.'); return; }
+    if (e.kind === 'company' && !e.name.trim() && !e.domains.trim()) { setErr('Give the company a name or a domain.'); return; }
     setBusy(true); setErr('');
-    try { const r = await api.contacts.createCompany({ name: form.name.trim(), domains: form.domain.trim() ? [form.domain.trim()] : [], shared: form.shared });
-      setNote(r.deduped ? 'Already in your contacts.' : 'Company added.'); reset(); await load();
-    } catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not save.'); } finally { setBusy(false); }
+    try {
+      if (e.edgeId) { await api.contacts.update(e.edgeId, payload(e)); setNote('Saved.'); }
+      else if (e.kind === 'person') { const r = await api.contacts.create(payload(e)); setNote(r.deduped ? 'Already in your contacts — enriched the existing person.' : 'Person added.'); }
+      else { const r = await api.contacts.createCompany(payload(e)); setNote(r.deduped ? 'Already in your contacts — details updated.' : 'Company added.'); }
+      setEdit(null); await load(); await loadDups();
+    } catch (er) { setErr(er instanceof ApiError ? er.message : 'Could not save.'); } finally { setBusy(false); }
   };
+
   const toggleShare = async (c: Contact) => { try { await api.contacts.update(c.id, { shared: !c.shared }); await load(); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not update.'); } };
   const remove = async (c: Contact) => { try { await api.contacts.remove(c.id); await load(); await loadDups(); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not delete.'); } };
   const mergeGroup = async (g: { people: Array<{ id: string; isMember: boolean }> }) => {
@@ -76,42 +113,84 @@ export default function ContactsPage() {
     rows: (rows ?? []).filter((c) => tab === 'all' || c.kind === tab),
   }), [rows, tab]);
 
+  const isPerson = edit?.kind === 'person';
+
   return (
     <ThemeProvider>
       <h1 className="fam-h1">Contacts</h1>
-      <p className="fam-lead">People and companies your family deals with. Each is stored once — no duplicates — private to you until you share it with the family.</p>
+      <p className="fam-lead">People and companies your family deals with. Each is stored once — no duplicates — private to you until you share it with the family. Add as many emails, phone numbers and an address as you like; enrich a contact any time.</p>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '10px 0 14px' }}>
         <SegmentedControl ariaLabel="Filter contacts" value={tab} onChange={(v) => setTab(v as Tab)}
           options={[{ value: 'all', label: 'All', count: counts.all }, { value: 'person', label: 'People', count: counts.person }, { value: 'company', label: 'Companies', count: counts.company }]} />
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-          <button type="button" className="anv-btn" onClick={() => { setAdding('person'); setForm({ name: '', email: '', phone: '', domain: '', shared: false }); }}><Icon name="add" size={14} /> Person</button>
-          <button type="button" className="anv-btn anv-btn-primary" onClick={() => { setAdding('company'); setForm({ name: '', email: '', phone: '', domain: '', shared: false }); }}><Icon name="add" size={14} /> Company</button>
+          <button type="button" className="anv-btn" onClick={() => { setErr(''); setEdit(blank('person')); }}><Icon name="add" size={14} /> Person</button>
+          <button type="button" className="anv-btn anv-btn-primary" onClick={() => { setErr(''); setEdit(blank('company')); }}><Icon name="add" size={14} /> Company</button>
         </span>
       </div>
 
-      {adding && (
-        <div className="anv-card" style={{ padding: 16, marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <b style={{ fontSize: 13.5 }}>{adding === 'person' ? 'Add a person' : 'Add a company'}</b>
+      {edit && (
+        <div className="anv-card" style={{ padding: 16, marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <b style={{ fontSize: 13.5 }}>{edit.edgeId ? 'Edit contact' : isPerson ? 'Add a person' : 'Add a company'}</b>
+
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
-            <FormField fieldKey="name" label={adding === 'person' ? 'Name' : 'Company name'} type="text" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} />
-            {adding === 'person' ? (
+            {isPerson ? (
               <>
-                <FormField fieldKey="email" label="Email" type="email" value={form.email} onChange={(v) => setForm((f) => ({ ...f, email: v }))} />
-                <FormField fieldKey="phone" label="Phone" type="phone" value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} />
+                <FormField fieldKey="first" label="First name" type="text" value={edit.first} onChange={(v) => setEdit((s) => s && { ...s, first: v })} />
+                <FormField fieldKey="last" label="Last name" type="text" value={edit.last} onChange={(v) => setEdit((s) => s && { ...s, last: v })} />
+                <FormField fieldKey="name" label="Display name (optional)" type="text" value={edit.name} onChange={(v) => setEdit((s) => s && { ...s, name: v })} />
               </>
             ) : (
-              <FormField fieldKey="domain" label="Website / email domain" type="text" value={form.domain} onChange={(v) => setForm((f) => ({ ...f, domain: v }))} />
+              <>
+                <FormField fieldKey="name" label="Company name" type="text" value={edit.name} onChange={(v) => setEdit((s) => s && { ...s, name: v })} />
+                <FormField fieldKey="domains" label="Website / email domains (comma-separated)" type="text" value={edit.domains} onChange={(v) => setEdit((s) => s && { ...s, domains: v })} />
+              </>
             )}
           </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+            <div>
+              <div className="ct-flabel">Emails</div>
+              <ContactPointsControl ariaLabel="Emails" type="email" addLabel="Add email" placeholder="name@example.com" labels={isPerson ? EMAIL_LABELS : ['info', 'support', 'sales', 'other']}
+                value={edit.emails} onChange={(v) => setEdit((s) => s && { ...s, emails: v })} />
+            </div>
+            <div>
+              <div className="ct-flabel">Phone numbers</div>
+              <ContactPointsControl ariaLabel="Phone numbers" type="tel" addLabel="Add phone" placeholder="+44 …" labels={PHONE_LABELS}
+                value={edit.phones} onChange={(v) => setEdit((s) => s && { ...s, phones: v })} />
+            </div>
+          </div>
+
+          {isPerson && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+              <FormField fieldKey="jobTitle" label="Job title" type="text" value={edit.jobTitle} onChange={(v) => setEdit((s) => s && { ...s, jobTitle: v })} />
+              <FormField fieldKey="companyName" label="Company" type="text" value={edit.companyName} onChange={(v) => setEdit((s) => s && { ...s, companyName: v })} />
+            </div>
+          )}
+
+          <div>
+            <div className="ct-flabel">Address</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+              <FormField fieldKey="a_line1" label="Address line 1" type="text" value={edit.address.line1 ?? ''} onChange={(v) => setEdit((s) => s && { ...s, address: { ...s.address, line1: v } })} />
+              <FormField fieldKey="a_line2" label="Address line 2" type="text" value={edit.address.line2 ?? ''} onChange={(v) => setEdit((s) => s && { ...s, address: { ...s.address, line2: v } })} />
+              <FormField fieldKey="a_city" label="City / town" type="text" value={edit.address.city ?? ''} onChange={(v) => setEdit((s) => s && { ...s, address: { ...s.address, city: v } })} />
+              <FormField fieldKey="a_state" label="County / state" type="text" value={edit.address.state ?? ''} onChange={(v) => setEdit((s) => s && { ...s, address: { ...s.address, state: v } })} />
+              <FormField fieldKey="a_post" label="Postcode / ZIP / PIN" type="text" value={edit.address.postcode ?? ''} onChange={(v) => setEdit((s) => s && { ...s, address: { ...s.address, postcode: v } })} />
+              <FormField fieldKey="a_country" label="Country" type="text" value={edit.address.country ?? ''} onChange={(v) => setEdit((s) => s && { ...s, address: { ...s.address, country: v } })} />
+            </div>
+          </div>
+
+          <FormField fieldKey="notes" label="Notes" type="text" value={edit.notes} onChange={(v) => setEdit((s) => s && { ...s, notes: v })} />
+
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 13, color: '#475467' }}>
             Visibility
-            <SegmentedControl ariaLabel="Visibility" value={form.shared ? 'family' : 'private'} onChange={(v) => setForm((f) => ({ ...f, shared: v === 'family' }))}
+            <SegmentedControl ariaLabel="Visibility" value={edit.shared ? 'family' : 'private'} onChange={(v) => setEdit((s) => s && { ...s, shared: v === 'family' })}
               options={[{ value: 'private', label: 'Private' }, { value: 'family', label: 'Family' }]} />
           </label>
+
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="anv-btn anv-btn-primary" disabled={busy} onClick={adding === 'person' ? addPerson : addCompany}>{busy ? 'Saving…' : 'Save'}</button>
-            <button type="button" className="anv-btn" onClick={reset}>Cancel</button>
+            <button type="button" className="anv-btn anv-btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
+            <button type="button" className="anv-btn" onClick={() => setEdit(null)}>Cancel</button>
           </div>
         </div>
       )}
@@ -161,7 +240,10 @@ export default function ContactsPage() {
               detail: (c) => <span style={{ color: '#475467' }}>{c.kind === 'person' ? ([...c.emails, ...c.phones].join(', ') || '—') : (c.domains.join(', ') || '—')}</span>,
               visibility: (c) => <button type="button" className="anv-btn" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => toggleShare(c)}>{c.shared ? 'Family' : 'Private'}</button>,
             }}
-            rowActions={[{ label: 'Delete', icon: 'delete', onClick: (c) => remove(c) }]}
+            rowActions={[
+              { label: 'Edit', icon: 'edit', onClick: (c) => { void openEdit(c); } },
+              { label: 'Delete', icon: 'delete', onClick: (c) => remove(c) },
+            ]}
           />
         )}
     </ThemeProvider>

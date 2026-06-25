@@ -4,7 +4,7 @@ import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { CircleAccess } from '../access/circle-access';
 import { ContactsService } from './contacts.service';
-import { normalizeEmail } from '@anvaya/domain';
+import { normalizeEmail, toContactPoints, type ContactDetails } from '@anvaya/domain';
 import type { Principal } from '../auth/auth.service';
 import * as s from '../db/schema';
 
@@ -13,6 +13,26 @@ import * as s from '../db/schema';
 // Identity lives on persons/companies ONCE and is de-duplicated via the party_identifiers blind
 // index. Personal by default; shareable to the circle. The dedup/edge writes go through ContactsService.
 const clean = (xs: unknown): string[] => (Array.isArray(xs) ? xs.map((x) => String(x).trim()).filter(Boolean) : []);
+
+// Rich contact payload (Outlook/Google-Contacts shape). Emails/phones/websites may arrive as plain
+// strings OR labelled {label,value,primary}; addresses/dates are structured. All optional so a
+// contact can start minimal and be enriched.
+interface ContactBody {
+  name?: string;
+  nameParts?: ContactDetails['nameParts'];
+  emails?: unknown[];
+  phones?: unknown[];
+  websites?: unknown[];
+  addresses?: ContactDetails['addresses'];
+  dates?: ContactDetails['dates'];
+  jobTitle?: string;
+  department?: string;
+  companyName?: string;
+  companyId?: string;
+  domains?: string[];
+  notes?: string;
+  shared?: boolean;
+}
 
 @Controller('contacts')
 @UseGuards(AuthGuard)
@@ -49,24 +69,29 @@ export class ContactsController {
     return { count: contacts.length, contacts };
   }
 
-  /** Create / save a PERSON contact (de-duplicated to one Person). */
+  /** Create / save a PERSON contact (de-duplicated to one Person) with the full field set. */
   @Post()
-  async create(@CurrentUser() p: Principal, @Body() body: { name?: string; emails?: string[]; phones?: string[]; notes?: string; shared?: boolean }) {
+  async create(@CurrentUser() p: Principal, @Body() body: ContactBody) {
     const circleId = await this.access.callerCircle(p);
     const me = await this.access.callerPersonId(p);
-    if (!body?.name?.trim() && !clean(body?.emails).length && !clean(body?.phones).length) throw new BadRequestException('Give the contact a name, email or phone.');
-    const personId = await this.svc.resolvePerson(circleId, p, body);
+    const emails = toContactPoints(body?.emails, 'personal');
+    const phones = toContactPoints(body?.phones, 'mobile');
+    const name = (body?.name ?? '').trim();
+    if (!name && !emails.length && !phones.length) throw new BadRequestException('Give the contact a name, email or phone.');
+    const personId = await this.svc.resolvePerson(circleId, p, { name, emails: emails.map((x) => x.value), phones: phones.map((x) => x.value) });
+    await this.svc.savePersonDetails(p, personId, this.detailsFrom(body, emails, phones));
     const r = await this.svc.addEdge(circleId, p, me, 'person', personId, { shared: body.shared, notes: body.notes });
     return { ok: true, id: r.id, deduped: r.deduped };
   }
 
-  /** Create / save a COMPANY contact (de-duplicated + verified via federation). */
+  /** Create / save a COMPANY contact (de-duplicated + verified via federation) with rich fields. */
   @Post('company')
-  async createCompany(@CurrentUser() p: Principal, @Body() body: { name?: string; domains?: string[]; notes?: string; shared?: boolean }) {
+  async createCompany(@CurrentUser() p: Principal, @Body() body: ContactBody) {
     const circleId = await this.access.callerCircle(p);
     const me = await this.access.callerPersonId(p);
     if (!body?.name?.trim() && !clean(body?.domains).length) throw new BadRequestException('Give the company a name or a domain.');
-    const companyId = await this.svc.resolveCompany(circleId, p, body);
+    const companyId = await this.svc.resolveCompany(circleId, p, { name: body.name, domains: clean(body.domains), notes: body.notes });
+    await this.svc.saveCompanyDetails(p, companyId, this.detailsFrom(body, toContactPoints(body?.emails, 'info'), toContactPoints(body?.phones, 'main')));
     const r = await this.svc.addEdge(circleId, p, me, 'company', companyId, { shared: body.shared, notes: body.notes });
     return { ok: true, id: r.id, deduped: r.deduped };
   }
@@ -101,18 +126,59 @@ export class ContactsController {
     catch (e) { throw new BadRequestException(e instanceof Error ? e.message : 'Could not merge.'); }
   }
 
-  @Patch(':id')
-  async update(@CurrentUser() p: Principal, @Param('id') id: string, @Body() body: { notes?: string; shared?: boolean }) {
+  /** Full structured details for the edit form (the list endpoint only returns a summary). */
+  @Get(':id')
+  async detail(@CurrentUser() p: Principal, @Param('id') id: string) {
     const circleId = await this.access.callerCircle(p);
     const me = await this.access.callerPersonId(p);
     const db = this.router.db(p.region);
     const row = (await db.select().from(s.addressBook).where(and(eq(s.addressBook.id, id), eq(s.addressBook.circleId, circleId))))[0];
     if (!row || (row.scope === 'personal' && row.ownerPersonId !== me)) throw new NotFoundException('Contact not found');
+    if (row.partyKind === 'person') {
+      const pr = (await db.select().from(s.persons).where(eq(s.persons.id, row.partyId)))[0];
+      return { id: row.id, kind: 'person', name: pr?.displayName ?? '', shared: row.scope === 'circle', isMember: pr?.personKind === 'member', details: this.svc.contactDetailsOf(pr ?? {}, 'person') };
+    }
+    const co = (await db.select().from(s.companies).where(eq(s.companies.id, row.partyId)))[0];
+    return { id: row.id, kind: 'company', name: co?.name ?? '', shared: row.scope === 'circle', verified: co?.verified ?? false, domains: co?.domains ?? [], details: this.svc.contactDetailsOf(co ?? {}, 'company') };
+  }
+
+  @Patch(':id')
+  async update(@CurrentUser() p: Principal, @Param('id') id: string, @Body() body: ContactBody) {
+    const circleId = await this.access.callerCircle(p);
+    const me = await this.access.callerPersonId(p);
+    const db = this.router.db(p.region);
+    const row = (await db.select().from(s.addressBook).where(and(eq(s.addressBook.id, id), eq(s.addressBook.circleId, circleId))))[0];
+    if (!row || (row.scope === 'personal' && row.ownerPersonId !== me)) throw new NotFoundException('Contact not found');
+    // Enrich the underlying golden record when rich fields are supplied (no duplicate is created).
+    const hasDetails = body.emails || body.phones || body.addresses || body.websites || body.dates || body.nameParts || body.jobTitle !== undefined || body.companyName !== undefined || body.notes !== undefined;
+    if (hasDetails) {
+      const emailLabel = row.partyKind === 'company' ? 'info' : 'personal';
+      const phoneLabel = row.partyKind === 'company' ? 'main' : 'mobile';
+      const details = this.detailsFrom(body, toContactPoints(body.emails, emailLabel), toContactPoints(body.phones, phoneLabel));
+      if (row.partyKind === 'person') await this.svc.savePersonDetails(p, row.partyId, details);
+      else await this.svc.saveCompanyDetails(p, row.partyId, details);
+    }
     const patch: Partial<typeof s.addressBook.$inferInsert> = { updatedBy: p.userId, updatedAt: Date.now() };
     if (body.notes !== undefined) patch.notes = body.notes.trim() || null;
     if (body.shared !== undefined) patch.scope = body.shared ? 'circle' : 'personal';
     await db.update(s.addressBook).set(patch).where(eq(s.addressBook.id, id));
     return { ok: true };
+  }
+
+  /** Assemble a ContactDetails from the rich body + already-parsed email/phone points. */
+  private detailsFrom(body: ContactBody, emails: ContactDetails['emails'], phones: ContactDetails['phones']): ContactDetails {
+    return {
+      ...(body.nameParts ? { nameParts: body.nameParts } : {}),
+      emails, phones,
+      ...(Array.isArray(body.websites) ? { websites: toContactPoints(body.websites, 'website') } : {}),
+      ...(body.addresses ? { addresses: body.addresses } : {}),
+      ...(body.dates ? { dates: body.dates } : {}),
+      ...(body.jobTitle !== undefined ? { jobTitle: body.jobTitle } : {}),
+      ...(body.department !== undefined ? { department: body.department } : {}),
+      ...(body.companyName !== undefined ? { companyName: body.companyName } : {}),
+      ...(body.companyId ? { companyId: body.companyId } : {}),
+      ...(body.notes !== undefined ? { notes: body.notes } : {}),
+    };
   }
 
   @Delete(':id')
