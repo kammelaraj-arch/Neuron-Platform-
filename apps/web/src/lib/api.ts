@@ -249,6 +249,7 @@ export interface FieldInput {
 export const api = {
   profile: {
     me: () => call<ProfileMe>('/me'),
+    person: (personId: string) => call<PersonRecord>(`/persons/${personId}`),
     update: (personId: string, patch: PersonPatch) =>
       call<{ ok: true; duplicateWarning?: string }>(`/persons/${personId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   },
