@@ -184,6 +184,24 @@ export interface ContactDetailResponse { id: string; kind: 'person' | 'company';
 export interface ContactInput extends Partial<ContactDetails> { name?: string; domains?: string[]; shared?: boolean }
 export type CompanyInput = ContactInput;
 
+// Family — a relative with a DERIVED kinship label (English + Indian term) and gender.
+export interface Relative { personId: string; gender: string; label?: string; hindi?: string; relationship?: string }
+export type AddFlow = 'immediate' | 'extended' | 'social';
+export interface AddRelativeInput {
+  flow: AddFlow;
+  name: string;
+  gender?: 'male' | 'female' | 'other' | 'unknown';
+  relationshipType?: string;
+  relatedToPersonId?: string;
+  socialLabel?: string;
+  emails?: string[];
+  phones?: string[];
+  dob?: string;
+  countryOfBirth?: string;
+  linkToPersonId?: string;
+}
+export interface AddRelativeResult { personId: string; decision: 'link_existing' | 'auto_merge' | 'confirm' | 'create_new'; possibleMatches: string[]; reused: boolean }
+
 // Per-fabric configuration management (data sources + typed connection config).
 export interface ConfigFieldDef { key: string; label: string; type?: string; secret?: boolean; required?: boolean; placeholder?: string }
 export interface ConnectionTypeDef { kind: string; label: string; group: string; fields: ConfigFieldDef[] }
@@ -266,6 +284,21 @@ export const api = {
       call<{ ok: true; id: string; deduped: boolean }>('/contacts/from-email', { method: 'POST', body: JSON.stringify(body) }),
     duplicates: () => call<{ count: number; groups: Array<{ name: string; people: Array<{ id: string; name: string; emails: string[]; phones: string[]; isMember: boolean }> }> }>('/contacts/duplicates'),
     merge: (keepId: string, mergeId: string) => call<{ ok: true }>('/contacts/merge', { method: 'POST', body: JSON.stringify({ keepId, mergeId }) }),
+  },
+  // Family — members of the circle on the relationship-EDGE model. Kinship labels (father-in-law,
+  // mama, cousin…) are DERIVED server-side, never stored. Adding a member runs the identity-
+  // resolution gate (Principle 0): an existing real human is reused, never duplicated.
+  family: {
+    relatives: (circleId: string) =>
+      call<Relative[]>(`/circles/${circleId}/members/relatives`),
+    members: (circleId: string) =>
+      call<Array<{ personId: string; role: string; relationship: string | null; scope: string[]; since: number; name: string }>>(`/circles/${circleId}/members`),
+    addRelative: (circleId: string, body: AddRelativeInput) =>
+      call<AddRelativeResult>(`/circles/${circleId}/members/relatives`, { method: 'POST', body: JSON.stringify(body) }),
+    marriage: (circleId: string, body: { aId: string; bId: string; at?: number }) =>
+      call<{ edgeId: string }>(`/circles/${circleId}/members/marriage`, { method: 'POST', body: JSON.stringify(body) }),
+    divorce: (circleId: string, body: { aId: string; bId: string; at?: number }) =>
+      call<{ ok: true }>(`/circles/${circleId}/members/divorce`, { method: 'POST', body: JSON.stringify(body) }),
   },
   // Platform Admin → Configuration management: per-fabric data sources + typed connection
   // config (DB/API/address/OAuth/storage). Platform admin only.
