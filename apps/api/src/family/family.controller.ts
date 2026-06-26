@@ -1,12 +1,13 @@
-import { Body, Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, UseGuards, BadRequestException } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
-import type { CircleRole } from '@anvaya/contracts';
+import { RelationshipType, type CircleRole } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { CircleAccess } from '../access/circle-access';
 import type { Principal } from '../auth/auth.service';
 import { KeyService } from '../crypto/key.service';
 import { EncryptionService } from '../crypto/encryption.service';
+import { FamilyService, type AddFlow, type AddPersonInput } from './family.service';
 import { revealPersonNames, sealedPersonNameColumns, nameString, graphNameToken } from '../profile/person-names';
 import { GraphRepo } from '../graph/graph-repo';
 import { profileReference } from '@anvaya/domain';
@@ -16,10 +17,14 @@ import * as s from '../db/schema';
 interface AddMemberBody { name: string; relationship: string; role: CircleRole }
 const rid = () => Math.random().toString(36).slice(2, 10);
 
+const ADD_FLOWS: AddFlow[] = ['immediate', 'extended', 'social'];
+const isRelType = (t: unknown): t is RelationshipType =>
+  typeof t === 'string' && (Object.values(RelationshipType) as string[]).includes(t);
+
 @Controller('circles/:circleId/members')
 @UseGuards(AuthGuard)
 export class FamilyController {
-  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess, private readonly keys: KeyService, private readonly crypto: EncryptionService) {}
+  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess, private readonly keys: KeyService, private readonly crypto: EncryptionService, private readonly family: FamilyService) {}
 
   @Get()
   async list(@CurrentUser() p: Principal, @Param('circleId') circleId: string) {
@@ -54,5 +59,56 @@ export class FamilyController {
     const db = this.router.db(p.region);
     await db.delete(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.personId, personId)));
     return { ok: true };
+  }
+
+  // --- Command pipeline: relationship-edge model + kinship + identity-resolution gate ----------
+
+  /** Add a person via one of the three flows (immediate | extended | social), through the
+   *  identity-resolution gate (Principle 0 — never duplicates a real human). */
+  @Post('relatives')
+  async addRelative(
+    @CurrentUser() p: Principal,
+    @Param('circleId') circleId: string,
+    @Body() b: AddPersonInput & { flow?: string },
+  ) {
+    await this.access.assertMember(p, circleId);
+    const flow = (ADD_FLOWS.includes(b.flow as AddFlow) ? b.flow : 'immediate') as AddFlow;
+    if (!b.name?.trim()) throw new BadRequestException('A name is required');
+    if (flow !== 'social' && b.relationshipType && !isRelType(b.relationshipType)) {
+      throw new BadRequestException('Unknown relationship type');
+    }
+    const related = b.relatedToPersonId ?? (await this.access.callerPersonId(p));
+    return this.family.addPerson(circleId, p, flow, { ...b, relatedToPersonId: related });
+  }
+
+  /** Caller's relatives in the circle, each with a DERIVED kinship label (English + Indian term). */
+  @Get('relatives')
+  async relatives(@CurrentUser() p: Principal, @Param('circleId') circleId: string) {
+    await this.access.assertMember(p, circleId);
+    return this.family.relatives(circleId, p);
+  }
+
+  /** The derived kinship label between the caller and one person. */
+  @Get('kinship/:personId')
+  async kinship(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Param('personId') personId: string) {
+    await this.access.assertMember(p, circleId);
+    return this.family.kinshipTo(circleId, p, personId);
+  }
+
+  /** RecordMarriage — open a spouse_of edge. */
+  @Post('marriage')
+  async marriage(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Body() b: { aId?: string; bId?: string; at?: number }) {
+    await this.access.assertManager(p, circleId);
+    if (!b.aId || !b.bId) throw new BadRequestException('aId and bId are required');
+    const id = await this.family.recordMarriage(circleId, p, b.aId, b.bId, b.at);
+    return { edgeId: id };
+  }
+
+  /** RecordDivorce — close the active spouse_of edge (never deletes it). */
+  @Post('divorce')
+  async divorce(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Body() b: { aId?: string; bId?: string; at?: number }) {
+    await this.access.assertManager(p, circleId);
+    if (!b.aId || !b.bId) throw new BadRequestException('aId and bId are required');
+    return this.family.recordDivorce(circleId, p, b.aId, b.bId, b.at);
   }
 }

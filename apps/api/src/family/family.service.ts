@@ -1,0 +1,343 @@
+import { Injectable, BadRequestException } from '@nestjs/common';
+import { and, eq, inArray, or } from 'drizzle-orm';
+import { RegionRouter } from '../db/region-router';
+import { KeyService } from '../crypto/key.service';
+import { EncryptionService } from '../crypto/encryption.service';
+import { sealedPersonNameColumns, graphNameToken } from '../profile/person-names';
+import { GraphRepo } from '../graph/graph-repo';
+import { regimesFor } from '../db/regime';
+import {
+  normalizeEmail,
+  normalizePhone,
+  phoneticCode,
+  edgeKey,
+  reciprocalType,
+  deriveKinship,
+  resolveIdentity,
+  MatchSignal,
+  type CandidateMatch,
+  type ResolutionDecision,
+} from '@anvaya/domain';
+import {
+  Gender,
+  RelationshipType,
+  IdentityAssuranceLevel,
+  type RelationshipEdge,
+  type RegionCode,
+} from '@anvaya/contracts';
+import type { Principal } from '../auth/auth.service';
+import * as s from '../db/schema';
+
+const rid = (pfx: string) => pfx + Math.random().toString(36).slice(2, 12);
+const clean = (xs: unknown): string[] => (Array.isArray(xs) ? xs.map((x) => String(x).trim()).filter(Boolean) : []);
+
+/** The three add-flows have different default sharing/kinship posture. */
+export type AddFlow = 'immediate' | 'extended' | 'social';
+
+export interface AddPersonInput {
+  name: string;
+  gender?: Gender;
+  /** Kinship edge type for immediate/extended (parent_of, spouse_of, …). Ignored for social. */
+  relationshipType?: RelationshipType;
+  /** The member this person relates to (defaults to the caller). */
+  relatedToPersonId?: string;
+  /** Free-text label for social connections (friend, colleague, neighbour, carer…). */
+  socialLabel?: string;
+  emails?: unknown[];
+  phones?: unknown[];
+  /** Sensitive — sealed in attributes; only its blind index is persisted. */
+  dob?: string;
+  countryOfBirth?: string;
+  /** If set, link to this already-resolved Person instead of creating (consented duplicate). */
+  linkToPersonId?: string;
+}
+
+@Injectable()
+export class FamilyService {
+  constructor(
+    private readonly router: RegionRouter,
+    private readonly keys: KeyService,
+    private readonly crypto: EncryptionService,
+  ) {}
+
+  private key(region: string, kind: string, value: string): string {
+    return this.crypto.blindIndex(region as RegionCode, `${kind}:${value}`);
+  }
+
+  // --- Identity Resolution gate (Principle 0) --------------------------------------------------
+  // Before creating a Person, find existing candidates by blind index: exact email/phone
+  // (deterministic), phonetic name + composite (soft). Score with the domain resolver.
+  private async resolve(circleId: string, region: RegionCode, input: AddPersonInput): Promise<{
+    decision: ResolutionDecision;
+    personId?: string;
+    candidates: string[];
+  }> {
+    const db = this.router.db(region);
+    const emails = clean(input.emails).map(normalizeEmail).filter(Boolean);
+    const phones = clean(input.phones).map(normalizePhone).filter(Boolean);
+    const phon = phoneticCode(input.name);
+    const composite = input.dob && input.countryOfBirth ? `${phon}|${input.dob}|${input.countryOfBirth.toLowerCase()}` : '';
+
+    // Map each blind key to the signal it represents.
+    const probes: Array<{ key: string; signal: MatchSignal }> = [
+      ...emails.map((e) => ({ key: this.key(region, 'email', e), signal: MatchSignal.email_verified })),
+      ...phones.map((ph) => ({ key: this.key(region, 'phone', ph), signal: MatchSignal.phone_verified })),
+    ];
+    if (phon) probes.push({ key: this.key(region, 'name_phonetic', phon), signal: MatchSignal.name_phonetic });
+    if (composite) probes.push({ key: this.key(region, 'composite', composite), signal: MatchSignal.composite });
+    if (input.dob) probes.push({ key: this.key(region, 'dob', input.dob), signal: MatchSignal.dob });
+
+    const keys = probes.map((p) => p.key);
+    if (!keys.length) return { decision: 'create_new', candidates: [] };
+    const hits = await db
+      .select()
+      .from(s.partyIdentifiers)
+      .where(and(eq(s.partyIdentifiers.circleId, circleId), inArray(s.partyIdentifiers.idKey, keys)));
+    // Group matched signals per candidate person.
+    const byPerson = new Map<string, Set<MatchSignal>>();
+    for (const h of hits) {
+      if (h.partyKind !== 'person') continue;
+      const signal = probes.find((p) => p.key === h.idKey)?.signal;
+      if (!signal) continue;
+      (byPerson.get(h.partyId) ?? byPerson.set(h.partyId, new Set()).get(h.partyId)!).add(signal);
+    }
+    const candidates: CandidateMatch[] = [...byPerson.entries()].map(([candidateId, sigs]) => ({ candidateId, signals: [...sigs] }));
+    const res = resolveIdentity(candidates);
+    const result: { decision: ResolutionDecision; personId?: string; candidates: string[] } = {
+      decision: res.decision,
+      candidates: res.candidates.map((c) => c.candidateId),
+    };
+    if (res.matched) result.personId = res.matched.candidateId;
+    return result;
+  }
+
+  /** Create a Person golden record + its blind-index keys (incl. phonetic/composite for fuzzy
+   *  matching). DOB/country are sealed into attributes; only their indexes are persisted. */
+  private async createPerson(circleId: string, p: Principal, input: AddPersonInput): Promise<string> {
+    const region = p.region;
+    const db = this.router.db(region);
+    const now = Date.now();
+    const id = rid('pe_');
+    const emails = clean(input.emails).map(normalizeEmail).filter(Boolean);
+    const phones = clean(input.phones).map(normalizePhone).filter(Boolean);
+    const names = await sealedPersonNameColumns(this.keys, region, id, {
+      displayName: input.name,
+      legalFirstName: null,
+      surname: null,
+      maritalName: null,
+    });
+    // Seal sensitive identity fields (DOB / country of birth) into attributes.
+    const sealedAttrs: Record<string, unknown> = {};
+    if (input.dob || input.countryOfBirth) {
+      sealedAttrs.__sealed = await this.keys.sealJson(
+        { dob: input.dob ?? null, countryOfBirth: input.countryOfBirth ?? null },
+        region,
+        { scope: 'person', id },
+        `person:${id}:identity`,
+      );
+    }
+    await db.insert(s.persons).values({
+      id,
+      circleId,
+      region,
+      personKind: 'external',
+      actorKind: 'human',
+      gender: input.gender ?? Gender.unknown,
+      assuranceLevel: IdentityAssuranceLevel.asserted,
+      hasAccount: false,
+      ...names,
+      emails,
+      phones,
+      attributes: sealedAttrs,
+      compliance: regimesFor(region),
+      status: 'active',
+      createdBy: p.userId,
+      updatedBy: p.userId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    // Blind-index keys: exact (email/phone) + fuzzy (phonetic name, dob, composite).
+    const phon = phoneticCode(input.name);
+    const composite = input.dob && input.countryOfBirth ? `${phon}|${input.dob}|${input.countryOfBirth.toLowerCase()}` : '';
+    const idx: Array<[string, string]> = [
+      ...emails.map((e): [string, string] => ['email', e]),
+      ...phones.map((ph): [string, string] => ['phone', ph]),
+    ];
+    if (phon) idx.push(['name_phonetic', phon]);
+    if (input.dob) idx.push(['dob', input.dob]);
+    if (composite) idx.push(['composite', composite]);
+    for (const [kind, val] of idx) {
+      await db
+        .insert(s.partyIdentifiers)
+        .values({ idKey: this.key(region, kind, val), partyKind: 'person', partyId: id, kind, circleId, region, createdAt: now })
+        .onConflictDoNothing();
+    }
+    await new GraphRepo(this.router.graph(region)).upsertPerson({ id, circleId, nameToken: graphNameToken(this.crypto, region, input.name) });
+    return id;
+  }
+
+  /** Persist ONE atomic relationship edge (deduped by direction-independent edgeKey). */
+  private async addEdge(
+    circleId: string,
+    p: Principal,
+    fromPersonId: string,
+    toPersonId: string,
+    type: RelationshipType,
+    opts: { spouseStatus?: string; validFrom?: number } = {},
+  ): Promise<string> {
+    const db = this.router.db(p.region);
+    const ek = edgeKey({ fromPersonId, toPersonId, type });
+    const existing = (
+      await db.select().from(s.relationshipEdges).where(and(eq(s.relationshipEdges.circleId, circleId), eq(s.relationshipEdges.edgeKey, ek), eq(s.relationshipEdges.status, 'active')))
+    )[0];
+    if (existing) return existing.id;
+    const now = Date.now();
+    const id = rid('re_');
+    await db.insert(s.relationshipEdges).values({
+      id,
+      circleId,
+      region: p.region,
+      fromPersonId,
+      toPersonId,
+      type,
+      spouseStatus: opts.spouseStatus ?? null,
+      validFrom: opts.validFrom ?? now,
+      validTo: null,
+      edgeKey: ek,
+      status: 'active',
+      createdBy: p.userId,
+      updatedBy: p.userId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return id;
+  }
+
+  /** Add an immediate / extended / social person to the caller's circle, through the identity
+   *  gate. Returns the resolved/created personId, the resolution decision, and any soft matches. */
+  async addPerson(circleId: string, p: Principal, flow: AddFlow, input: AddPersonInput): Promise<{
+    personId: string;
+    decision: ResolutionDecision;
+    possibleMatches: string[];
+    reused: boolean;
+  }> {
+    const related = input.relatedToPersonId ?? (await this.callerPersonId(p, circleId));
+    let personId: string;
+    let decision: ResolutionDecision = 'create_new';
+    let possibleMatches: string[] = [];
+    let reused = false;
+
+    if (input.linkToPersonId) {
+      personId = input.linkToPersonId; // explicit consented link
+      reused = true;
+    } else {
+      const r = await this.resolve(circleId, p.region, input);
+      decision = r.decision;
+      possibleMatches = r.candidates;
+      // Deterministic same-human → reuse the golden record (never duplicate).
+      if ((r.decision === 'link_existing' || r.decision === 'auto_merge') && r.personId) {
+        personId = r.personId;
+        reused = true;
+      } else {
+        personId = await this.createPerson(circleId, p, input);
+      }
+    }
+
+    // Membership in the circle (kept for role/scope + legacy relationship label).
+    const db = this.router.db(p.region);
+    const now = Date.now();
+    const hasMembership = (await db.select().from(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.personId, personId)))).length > 0;
+    if (!hasMembership) {
+      await db.insert(s.memberships).values({
+        id: rid('m_'),
+        personId,
+        circleId,
+        role: 'member',
+        scope: ['identity'],
+        relationship: input.relationshipType ?? input.socialLabel ?? flow,
+        since: now,
+        status: 'active',
+        createdBy: p.userId,
+        updatedBy: p.userId,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    // Kinship edge — ONLY for blood/marital flows. Social connections never enter the kinship
+    // graph (so derivation can't traverse a "friend" into family).
+    if (flow !== 'social' && input.relationshipType) {
+      await this.addEdge(circleId, p, related, personId, input.relationshipType);
+    }
+    return { personId, decision, possibleMatches, reused };
+  }
+
+  /** RecordMarriage — open a spouse_of edge (married). A second marriage is just a new edge. */
+  async recordMarriage(circleId: string, p: Principal, aId: string, bId: string, at?: number): Promise<string> {
+    return this.addEdge(circleId, p, aId, bId, RelationshipType.spouse_of, { spouseStatus: 'married', validFrom: at ?? Date.now() });
+  }
+
+  /** RecordDivorce — close the active spouse edge (validTo + status), never delete it. */
+  async recordDivorce(circleId: string, p: Principal, aId: string, bId: string, at?: number): Promise<{ ok: boolean }> {
+    const db = this.router.db(p.region);
+    const ek = edgeKey({ fromPersonId: aId, toPersonId: bId, type: RelationshipType.spouse_of });
+    const now = at ?? Date.now();
+    const rows = await db.select().from(s.relationshipEdges).where(and(eq(s.relationshipEdges.circleId, circleId), eq(s.relationshipEdges.edgeKey, ek), eq(s.relationshipEdges.status, 'active')));
+    if (!rows.length) throw new BadRequestException('No active marriage to close');
+    for (const r of rows) {
+      await db.update(s.relationshipEdges).set({ spouseStatus: 'divorced', validTo: now, updatedBy: p.userId, updatedAt: Date.now() }).where(eq(s.relationshipEdges.id, r.id));
+    }
+    return { ok: true };
+  }
+
+  /** Relatives of the caller in a circle, each with a DERIVED kinship label (incl. Indian terms). */
+  async relatives(circleId: string, p: Principal): Promise<Array<{ personId: string; gender: string; label?: string; hindi?: string; relationship?: string }>> {
+    const db = this.router.db(p.region);
+    const me = await this.callerPersonId(p, circleId);
+    const persons = await db.select().from(s.persons).where(and(eq(s.persons.circleId, circleId), eq(s.persons.status, 'active')));
+    const rows = await db.select().from(s.relationshipEdges).where(and(eq(s.relationshipEdges.circleId, circleId), eq(s.relationshipEdges.status, 'active')));
+    const edges: RelationshipEdge[] = rows.map((r) => ({
+      id: r.id,
+      fromPersonId: r.fromPersonId,
+      toPersonId: r.toPersonId,
+      type: r.type as RelationshipType,
+      ...(r.spouseStatus ? { status: r.spouseStatus as RelationshipEdge['status'] } : {}),
+      ...(r.validFrom != null ? { validFrom: r.validFrom } : {}),
+      ...(r.validTo != null ? { validTo: r.validTo } : {}),
+    }));
+    const genderOf = (id: string): Gender => (persons.find((x) => x.id === id)?.gender as Gender) ?? Gender.unknown;
+    return persons
+      .filter((x) => x.id !== me)
+      .map((x) => {
+        const k = deriveKinship(edges, genderOf, me, x.id);
+        const out: { personId: string; gender: string; label?: string; hindi?: string } = { personId: x.id, gender: x.gender };
+        if (k?.label) out.label = k.label;
+        if (k?.hindi) out.hindi = k.hindi;
+        return out;
+      });
+  }
+
+  /** Just the derived label between the caller and one person (for a profile header etc.). */
+  async kinshipTo(circleId: string, p: Principal, targetId: string): Promise<{ label?: string; hindi?: string }> {
+    const list = await this.relatives(circleId, p);
+    const hit = list.find((x) => x.personId === targetId);
+    const out: { label?: string; hindi?: string } = {};
+    if (hit?.label) out.label = hit.label;
+    if (hit?.hindi) out.hindi = hit.hindi;
+    return out;
+  }
+
+  reciprocalOf(type: RelationshipType): RelationshipType {
+    return reciprocalType(type);
+  }
+
+  private async callerPersonId(p: Principal, circleId: string): Promise<string> {
+    const db = this.router.db(p.region);
+    // The caller's own membership person in this circle; falls back to first member.
+    const mine = (await db.select().from(s.memberships).where(and(eq(s.memberships.circleId, circleId), or(eq(s.memberships.relationship, 'self'), eq(s.memberships.role, 'owner')))))[0];
+    if (mine) return mine.personId;
+    const any = (await db.select().from(s.memberships).where(eq(s.memberships.circleId, circleId)))[0];
+    if (!any) throw new BadRequestException('No members in circle');
+    return any.personId;
+  }
+}
