@@ -189,6 +189,9 @@ export type CompanyInput = ContactInput;
 
 // Family — a relative with a DERIVED kinship label (English + Indian term) and gender.
 export interface Relative { personId: string; name: string; gender: string; photo?: string; generation?: number; label?: string; hindi?: string; relationship?: string }
+export interface FamilyGraphNode { personId: string; name: string; photo?: string; gender: string; generation: number; label: string; isYou: boolean }
+export interface FamilyGraphEdge { from: string; to: string; type: 'parent' | 'spouse' | 'sibling'; step?: boolean }
+export interface FamilyGraph { nodes: FamilyGraphNode[]; edges: FamilyGraphEdge[] }
 export type AddFlow = 'immediate' | 'extended' | 'social';
 export interface AddRelativeInput {
   flow: AddFlow;
@@ -300,6 +303,8 @@ export const api = {
   family: {
     relatives: (circleId: string) =>
       call<Relative[]>(`/circles/${circleId}/members/relatives`),
+    graph: (circleId: string) =>
+      call<FamilyGraph>(`/circles/${circleId}/members/graph`),
     memberDetail: (circleId: string, personId: string) =>
       call<RelativeDetail>(`/circles/${circleId}/members/${personId}/detail`),
     members: (circleId: string) =>

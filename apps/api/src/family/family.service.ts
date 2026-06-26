@@ -392,6 +392,63 @@ export class FamilyService {
     return out;
   }
 
+  /** The family GRAPH for the connected tree: nodes (incl. YOU) with name/photo/gender/generation
+   *  + normalised drawing edges (parent / spouse / sibling). Kinship labels derived per node. */
+  async familyGraph(circleId: string, p: Principal): Promise<{
+    nodes: Array<{ personId: string; name: string; photo?: string; gender: string; generation: number; label: string; isYou: boolean }>;
+    edges: Array<{ from: string; to: string; type: 'parent' | 'spouse' | 'sibling'; step?: boolean }>;
+  }> {
+    const db = this.router.db(p.region);
+    const me = await this.callerPersonId(p, circleId);
+    const mems = await db.select().from(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.status, 'active')));
+    const ids = [...new Set([...mems.map((m) => m.personId), me])];
+    const persons = await db.select().from(s.persons).where(inArray(s.persons.id, ids));
+    const pmap = new Map(persons.map((x) => [x.id, x]));
+    const edgeRows = await db.select().from(s.relationshipEdges).where(and(eq(s.relationshipEdges.circleId, circleId), eq(s.relationshipEdges.status, 'active')));
+    const kEdges: RelationshipEdge[] = edgeRows.map((r) => ({
+      id: r.id, fromPersonId: r.fromPersonId, toPersonId: r.toPersonId, type: r.type as RelationshipType,
+      ...(r.spouseStatus ? { status: r.spouseStatus as RelationshipEdge['status'] } : {}),
+      ...(r.validFrom != null ? { validFrom: r.validFrom } : {}),
+      ...(r.validTo != null ? { validTo: r.validTo } : {}),
+    }));
+    const genderOf = (id: string): Gender => (pmap.get(id)?.gender as Gender) ?? Gender.unknown;
+    const nodes = await Promise.all(ids.map(async (id) => {
+      const person = pmap.get(id);
+      const name = person ? nameString(await revealPersonNames(this.keys, person)) || id : id;
+      const attrs = person ? await this.openAttrs(person) : {};
+      const k = id === me ? undefined : deriveKinship(kEdges, genderOf, me, id);
+      const generation = id === me ? 0 : (k ? k.path.reduce((g, mv) => g + (mv === 'child' || mv === 'stepchild' ? 1 : mv === 'parent' || mv === 'stepparent' ? -1 : 0), 0) : 0);
+      const node: { personId: string; name: string; photo?: string; gender: string; generation: number; label: string; isYou: boolean } = {
+        personId: id, name, gender: person?.gender ?? 'unknown', generation, label: id === me ? 'You' : (k?.label ?? ''), isYou: id === me,
+      };
+      if (typeof attrs.photo === 'string' && attrs.photo) node.photo = attrs.photo;
+      return node;
+    }));
+    // Normalise edges to drawing form (parent: from→to is parent→child; spouse/sibling symmetric).
+    const seen = new Set<string>();
+    const edges: Array<{ from: string; to: string; type: 'parent' | 'spouse' | 'sibling'; step?: boolean }> = [];
+    for (const r of edgeRows) {
+      let from = r.fromPersonId, to = r.toPersonId; let kind: 'parent' | 'spouse' | 'sibling'; let step = false;
+      switch (r.type) {
+        case 'parent_of': kind = 'parent'; break;
+        case 'child_of': kind = 'parent'; [from, to] = [to, from]; break;
+        case 'step_parent_of': kind = 'parent'; step = true; break;
+        case 'step_child_of': kind = 'parent'; step = true; [from, to] = [to, from]; break;
+        case 'spouse_of': case 'partner_of':
+          if (r.spouseStatus === 'divorced' || r.spouseStatus === 'widowed') continue;
+          kind = 'spouse'; break;
+        case 'sibling_of': kind = 'sibling'; break;
+        default: continue;
+      }
+      if (!pmap.has(from) || !pmap.has(to)) continue;
+      const key = kind === 'parent' ? `parent:${from}-${to}` : `${kind}:${[from, to].sort().join('-')}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      edges.push(step ? { from, to, type: kind, step } : { from, to, type: kind });
+    }
+    return { nodes, edges };
+  }
+
   /** Just the derived label between the caller and one person (for a profile header etc.). */
   async kinshipTo(circleId: string, p: Principal, targetId: string): Promise<{ label?: string; hindi?: string }> {
     const list = await this.relatives(circleId, p);

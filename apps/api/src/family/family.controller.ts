@@ -88,6 +88,13 @@ export class FamilyController {
     return this.family.relatives(circleId, p);
   }
 
+  /** The family GRAPH (nodes + edges) for the connected family-tree view. */
+  @Get('graph')
+  async graph(@CurrentUser() p: Principal, @Param('circleId') circleId: string) {
+    await this.access.assertMember(p, circleId);
+    return this.family.familyGraph(circleId, p);
+  }
+
   /** The derived kinship label between the caller and one person. */
   @Get('kinship/:personId')
   async kinship(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Param('personId') personId: string) {

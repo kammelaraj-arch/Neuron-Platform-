@@ -7,15 +7,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ThemeProvider, DataGrid, SegmentedControl, PersonCard, Icon } from '@anvaya/ui-web';
 import type { GridDataSource } from '@anvaya/ui-core';
-import { api, apiEnabled, type Relative } from '@/lib/api';
+import { api, apiEnabled, type Relative, type FamilyGraph } from '@/lib/api';
 import { Pill } from '@/components/cells';
+import { FamilyTree } from '@/components/family/FamilyTree';
 
 type View = 'cards' | 'grid' | 'tree';
 
 export default function FamilyPage() {
   const router = useRouter();
   const [region, setRegion] = useState<string>('UK');
+  const [circleId, setCircleId] = useState('');
   const [relatives, setRelatives] = useState<Relative[]>([]);
+  const [graph, setGraph] = useState<FamilyGraph | null>(null);
   const [view, setView] = useState<View>('cards');
   const [enabled] = useState(apiEnabled());
 
@@ -29,10 +32,17 @@ export default function FamilyPage() {
       try {
         const me = await api.me();
         setRegion(me.region);
-        if (me.circleId) await load(me.circleId);
+        if (me.circleId) { setCircleId(me.circleId); await load(me.circleId); }
       } catch { /* not signed in */ }
     })();
   }, [enabled, load]);
+
+  // Lazy-load the family graph the first time the Tree view is opened.
+  useEffect(() => {
+    if (view === 'tree' && circleId && !graph) {
+      void api.family.graph(circleId).then(setGraph).catch(() => undefined);
+    }
+  }, [view, circleId, graph]);
 
   const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
   const relLabel = (r: Relative) => {
@@ -56,18 +66,6 @@ export default function FamilyPage() {
     ],
     rows: relatives,
   }), [relatives, region]);
-
-  // Tree view: group relatives by generation relative to YOU (−2 grandparents … 0 you/siblings/
-  // spouse … +2 grandchildren), rendered as stacked generation rows.
-  const GEN_LABEL: Record<number, string> = { [-2]: 'Grandparents', [-1]: 'Parents', 0: 'You · siblings · spouse', 1: 'Children', 2: 'Grandchildren' };
-  const tree = useMemo(() => {
-    const byGen = new Map<number, Relative[]>();
-    for (const r of relatives) {
-      const g = r.generation ?? 0;
-      (byGen.get(g) ?? byGen.set(g, []).get(g)!).push(r);
-    }
-    return [...byGen.keys()].sort((a, b) => a - b).map((g) => ({ gen: g, label: GEN_LABEL[g] ?? (g < 0 ? `${-g} generations up` : `${g} generations down`), people: byGen.get(g)! }));
-  }, [relatives]);
 
   if (!enabled) {
     return <div><h1 className="fam-h1">Family members</h1><p className="fam-lead">Sign in to manage your family circle.</p></div>;
@@ -122,20 +120,8 @@ export default function FamilyPage() {
             )}
 
             {view === 'tree' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {tree.map(({ gen, label, people }) => (
-                  <div key={gen} className="anv-card" style={{ padding: 16 }}>
-                    <div style={{ fontSize: 11.5, fontWeight: 700, color: '#667085', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 10 }}>{label}</div>
-                    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
-                      {people.map((r) => (
-                        <div key={r.personId} style={{ width: 220 }}>
-                          <PersonCard name={r.name} {...(r.photo ? { photo: r.photo } : {})} badges={badgesFor(r)} onClick={() => open(r.personId)} />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                <p style={{ fontSize: 12, color: '#98A2B3', textAlign: 'center', margin: 0 }}>Grouped by generation relative to you. A richer connected tree is coming next.</p>
+              <div className="anv-card" style={{ padding: 16 }}>
+                {graph ? <FamilyTree graph={graph} onOpen={open} /> : <div style={{ padding: 20, textAlign: 'center', color: '#667085' }}>Building your family tree…</div>}
               </div>
             )}
           </>
