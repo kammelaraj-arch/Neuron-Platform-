@@ -3,7 +3,7 @@ import { and, eq, inArray, or } from 'drizzle-orm';
 import { RegionRouter } from '../db/region-router';
 import { KeyService } from '../crypto/key.service';
 import { EncryptionService } from '../crypto/encryption.service';
-import { sealedPersonNameColumns, graphNameToken } from '../profile/person-names';
+import { sealedPersonNameColumns, graphNameToken, revealPersonNames, nameString } from '../profile/person-names';
 import { GraphRepo } from '../graph/graph-repo';
 import { regimesFor } from '../db/regime';
 import {
@@ -290,11 +290,20 @@ export class FamilyService {
     return { ok: true };
   }
 
-  /** Relatives of the caller in a circle, each with a DERIVED kinship label (incl. Indian terms). */
-  async relatives(circleId: string, p: Principal): Promise<Array<{ personId: string; gender: string; label?: string; hindi?: string; relationship?: string }>> {
+  /** Relatives of the caller — the family ROSTER (circle memberships), NOT the whole circle (which
+   *  also holds imported contacts as external persons). Each carries the resolved name + a DERIVED
+   *  kinship label (incl. Indian terms). */
+  async relatives(circleId: string, p: Principal): Promise<Array<{ personId: string; name: string; gender: string; label?: string; hindi?: string; relationship?: string }>> {
     const db = this.router.db(p.region);
     const me = await this.callerPersonId(p, circleId);
-    const persons = await db.select().from(s.persons).where(and(eq(s.persons.circleId, circleId), eq(s.persons.status, 'active')));
+    // The family roster = memberships in this circle (added family members + the owner). Imported
+    // contacts are address_book/persons WITHOUT a membership, so they're correctly excluded.
+    const mems = await db.select().from(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.status, 'active')));
+    const memberIds = [...new Set(mems.map((m) => m.personId))];
+    if (!memberIds.length) return [];
+    // Persons for the roster + the caller (gender needed for kinship traversal of `me`).
+    const persons = await db.select().from(s.persons).where(inArray(s.persons.id, [...new Set([...memberIds, me])]));
+    const pmap = new Map(persons.map((x) => [x.id, x]));
     const rows = await db.select().from(s.relationshipEdges).where(and(eq(s.relationshipEdges.circleId, circleId), eq(s.relationshipEdges.status, 'active')));
     const edges: RelationshipEdge[] = rows.map((r) => ({
       id: r.id,
@@ -305,16 +314,27 @@ export class FamilyService {
       ...(r.validFrom != null ? { validFrom: r.validFrom } : {}),
       ...(r.validTo != null ? { validTo: r.validTo } : {}),
     }));
-    const genderOf = (id: string): Gender => (persons.find((x) => x.id === id)?.gender as Gender) ?? Gender.unknown;
-    return persons
-      .filter((x) => x.id !== me)
-      .map((x) => {
-        const k = deriveKinship(edges, genderOf, me, x.id);
-        const out: { personId: string; gender: string; label?: string; hindi?: string } = { personId: x.id, gender: x.gender };
-        if (k?.label) out.label = k.label;
-        if (k?.hindi) out.hindi = k.hindi;
-        return out;
-      });
+    const genderOf = (id: string): Gender => (pmap.get(id)?.gender as Gender) ?? Gender.unknown;
+    const relByPerson = new Map(mems.map((m) => [m.personId, m.relationship]));
+    return Promise.all(
+      memberIds
+        .filter((id) => id !== me)
+        .map(async (id) => {
+          const person = pmap.get(id);
+          const name = person ? nameString(await revealPersonNames(this.keys, person)) : id;
+          const k = deriveKinship(edges, genderOf, me, id);
+          const out: { personId: string; name: string; gender: string; label?: string; hindi?: string; relationship?: string } = {
+            personId: id,
+            name: name || id,
+            gender: person?.gender ?? 'unknown',
+          };
+          if (k?.label) out.label = k.label;
+          if (k?.hindi) out.hindi = k.hindi;
+          const rel = relByPerson.get(id);
+          if (rel) out.relationship = rel;
+          return out;
+        }),
+    );
   }
 
   /** Just the derived label between the caller and one person (for a profile header etc.). */

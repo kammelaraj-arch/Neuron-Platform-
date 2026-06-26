@@ -79,8 +79,6 @@ export default function FamilyPage() {
   const [msg, setMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null);
   const [enabled] = useState(apiEnabled());
 
-  const nameOf = useCallback((pid: string) => members.find((m) => m.personId === pid)?.name ?? pid, [members]);
-
   const load = useCallback(async (cid: string) => {
     const [rels, mems] = await Promise.all([api.family.relatives(cid), api.family.members(cid)]);
     setRelatives(rels);
@@ -151,13 +149,13 @@ export default function FamilyPage() {
 
   const source: GridDataSource<Relative> = useMemo(() => ({
     columns: [
-      { key: 'name', header: 'Member', value: (r: Relative) => nameOf(r.personId) },
-      { key: 'label', header: 'Relationship', value: (r: Relative) => r.label ?? '—' },
+      { key: 'name', header: 'Member', value: (r: Relative) => r.name },
+      { key: 'label', header: 'Relationship', value: (r: Relative) => r.label ?? r.relationship ?? '—' },
       { key: 'hindi', header: 'Term', value: (r: Relative) => r.hindi ?? '' },
       { key: 'gender', header: 'Gender', value: (r: Relative) => r.gender },
     ],
     rows: relatives,
-  }), [relatives, nameOf]);
+  }), [relatives]);
 
   if (!enabled) {
     return <div><h1 className="fam-h1">Family members</h1><p className="fam-lead">Sign in to manage your family circle.</p></div>;
