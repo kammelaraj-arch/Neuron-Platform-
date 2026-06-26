@@ -151,6 +151,9 @@ export interface PersonRecord {
   surname: string | null;
   maritalName: string | null;
   attributes: Record<string, unknown>;
+  /** Server access decision when fetched via /persons/:id: 'full' (self or guardian-of-minor)
+   *  or 'basic' (another member — sensitive fields withheld). Absent on /me (always full). */
+  access?: 'full' | 'basic';
 }
 export interface ProfileMe {
   user: { id: string; email: string; displayName: string | null; region: RegionCode; accountRef?: string | null };

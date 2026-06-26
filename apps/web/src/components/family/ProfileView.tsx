@@ -64,6 +64,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
+  const [access, setAccess] = useState<'full' | 'basic'>('full');
   // Add-mode relationship picker.
   const [flow, setFlow] = useState<AddFlow>('immediate');
   const [relChoice, setRelChoice] = useState('');
@@ -86,6 +87,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
       }
       const target = personId ? await api.profile.person(personId) : m.person;
       if (!target) { setLoading(false); return; }
+      setAccess(personId && (target as { access?: 'full' | 'basic' }).access === 'basic' ? 'basic' : 'full');
       setTargetId(target.id);
       setProfileRef(target.profileRef ?? '');
       setAccountRef(personId ? '' : (m.user.accountRef ?? ''));
@@ -230,6 +232,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   const initial = (values.displayName || 'A').slice(0, 1).toUpperCase();
   const uiLocale = localeForLanguage(values.preferredLanguage);
   const title = addMode ? 'Add a family member' : personId ? (values.displayName || 'Family member') : 'My profile';
+  const isReadOnly = !addMode && access === 'basic';
   const relOptions = flow === 'immediate' ? Object.keys(IMMEDIATE) : flow === 'extended' ? Object.keys(EXTENDED) : SOCIAL_LABELS;
 
   return (
@@ -265,6 +268,14 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
         <div className="anv-card" style={{ padding: 18 }}>Loading…</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {isReadOnly && (
+            <div className="anv-card" style={{ padding: '14px 16px', display: 'flex', gap: 10, alignItems: 'flex-start', background: '#FFF8EB', border: '1px solid #F5D9A8' }}>
+              <Icon name="lock" size={16} color="#9A6700" />
+              <div style={{ fontSize: 13, color: '#7A5700' }}>
+                <strong>Limited view.</strong> {values.displayName || 'This person'} controls who sees their personal details. You can see their name and relationship; their contacts, address, date of birth and other details stay private unless they share them. (Full access applies to a guardian of a child under 18.)
+              </div>
+            </div>
+          )}
           {addMode && (
             <section className="anv-card" style={{ padding: 20 }}>
               <h3 style={{ margin: '0 0 12px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>How are they related?</h3>
@@ -375,14 +386,16 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
           </section>
 
           {/* "Also known as" — scoped to THIS person (the member, or yourself); never the viewer's. */}
-          {!addMode && <AlsoKnownAs personId={personId} />}
+          {!addMode && !isReadOnly && <AlsoKnownAs personId={personId} />}
 
-          <div style={{ position: 'sticky', bottom: 14, display: 'flex', gap: 14, alignItems: 'center', padding: '12px 16px', borderRadius: 14, background: '#fff', border: '1px solid var(--fam-line)', boxShadow: '0 8px 24px rgba(16,24,40,.12)', zIndex: 5 }}>
-            <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={addMode ? saveAdd : saveSelfOrMember} disabled={saving || (!addMode && !targetId)}>
-              <Icon name="check" size={15} color="#fff" /> {saving ? 'Saving…' : addMode ? 'Add to family' : 'Save profile'}
-            </button>
-            {msg && <span style={{ fontSize: 12.5, fontWeight: 500, color: msg.startsWith('Saved') ? '#067647' : '#475467' }}>{msg}</span>}
-          </div>
+          {!isReadOnly && (
+            <div style={{ position: 'sticky', bottom: 14, display: 'flex', gap: 14, alignItems: 'center', padding: '12px 16px', borderRadius: 14, background: '#fff', border: '1px solid var(--fam-line)', boxShadow: '0 8px 24px rgba(16,24,40,.12)', zIndex: 5 }}>
+              <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={addMode ? saveAdd : saveSelfOrMember} disabled={saving || (!addMode && !targetId)}>
+                <Icon name="check" size={15} color="#fff" /> {saving ? 'Saving…' : addMode ? 'Add to family' : 'Save profile'}
+              </button>
+              {msg && <span style={{ fontSize: 12.5, fontWeight: 500, color: msg.startsWith('Saved') ? '#067647' : '#475467' }}>{msg}</span>}
+            </div>
+          )}
         </div>
       )}
     </div>

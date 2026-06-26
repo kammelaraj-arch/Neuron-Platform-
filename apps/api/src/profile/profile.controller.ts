@@ -1,5 +1,5 @@
 import { Body, Controller, Get, NotFoundException, Param, Patch, UseGuards } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { EnvelopeEnvelope, RegionCode } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
@@ -10,8 +10,13 @@ import { EncryptionService } from '../crypto/encryption.service';
 import { revealIdentity } from '../auth/identity';
 import { revealPersonNames, sealedPersonNameColumns, nameString, graphNameToken } from './person-names';
 import { GraphRepo } from '../graph/graph-repo';
-import { nameDobKey } from '@anvaya/domain';
+import { nameDobKey, isMinor } from '@anvaya/domain';
 import * as s from '../db/schema';
+
+const GUARDIAN_FWD = new Set(['parent_of', 'guardian_of']);
+const GUARDIAN_REV = new Set(['child_of', 'ward_of']);
+// Sensitive profile attributes withheld in a BASIC (non-full-access) view of another member.
+const SENSITIVE_ATTRS = new Set(['dob', 'contacts', 'permanentAddress', 'residentialAddress', 'photos', 'akaNames', 'motherTongue', 'languages']);
 
 interface ProfilePatch {
   displayName?: string; legalFirstName?: string; surname?: string; maritalName?: string;
@@ -60,12 +65,38 @@ export class ProfileController {
     };
   }
 
+  // Whether the caller may see this person's FULL record: themselves, or a guardian/parent of a
+  // MINOR (age derived from sealed DOB). Otherwise BASIC (sensitive fields withheld). This is the
+  // server-side authority — the client only renders the decision.
+  private async fullAccessTo(p: Principal, callerPersonId: string, person: { id: string; circleId: string; region: string; attributes: unknown; hasAccount: boolean }): Promise<boolean> {
+    if (callerPersonId === person.id) return true;
+    // A MANAGED person (no login of their own) is managed BY the family — members manage and see
+    // the full record. Only a SELF-MANAGED person (has their own account) is private to themselves,
+    // except to a guardian of a minor. (Consent-based sharing for adults lands with the consent flow.)
+    if (!person.hasAccount) return true;
+    const attrs = await this.revealAttrs(person);
+    const dobMs = typeof attrs.dob === 'string' ? Date.parse(attrs.dob) : NaN;
+    if (Number.isNaN(dobMs) || !isMinor(dobMs, Date.now(), person.region as RegionCode)) return false;
+    const edges = await this.router.db(p.region).select().from(s.relationshipEdges)
+      .where(and(eq(s.relationshipEdges.circleId, person.circleId), eq(s.relationshipEdges.status, 'active')));
+    return edges.some((e) =>
+      (e.fromPersonId === callerPersonId && e.toPersonId === person.id && GUARDIAN_FWD.has(e.type)) ||
+      (e.fromPersonId === person.id && e.toPersonId === callerPersonId && GUARDIAN_REV.has(e.type)));
+  }
+
   @Get('persons/:id')
   async getPerson(@CurrentUser() p: Principal, @Param('id') id: string) {
     const person = (await this.router.db(p.region).select().from(s.persons).where(eq(s.persons.id, id)))[0];
     if (!person) throw new NotFoundException();
     await this.access.assertMember(p, person.circleId);
-    return { ...person, ...(await revealPersonNames(this.keys, person)), attributes: await this.revealAttrs(person) };
+    const names = await revealPersonNames(this.keys, person);
+    const attrs = await this.revealAttrs(person);
+    const me = await this.access.callerPersonId(p);
+    const full = await this.fullAccessTo(p, me, person);
+    if (full) return { ...person, ...names, attributes: attrs, access: 'full' };
+    // BASIC view of another adult member: name + non-sensitive fields only; sensitive ones withheld.
+    const basicAttrs = Object.fromEntries(Object.entries(attrs).filter(([k]) => !SENSITIVE_ATTRS.has(k)));
+    return { ...person, ...names, maritalName: null, attributes: basicAttrs, access: 'basic' };
   }
 
   @Patch('persons/:id')
