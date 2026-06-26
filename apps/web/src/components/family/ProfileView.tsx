@@ -16,7 +16,7 @@ import { useOnboarding } from '@/context/onboarding';
 import { AlsoKnownAs } from '@/components/family/AlsoKnownAs';
 import { AUDIENCE_LABEL, AUDIENCE_OPTIONS, audienceFromLabel } from '@/lib/audiences';
 import { localeForLanguage, LANGUAGE_NAMES, FLUENCY_LEVELS } from '@/lib/locales';
-import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, GENDERS, genderCode, FLOW_OPTS } from '@/lib/family-relationships';
+import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, GENDERS, genderCode, FLOW_OPTS, COUNTRIES } from '@/lib/family-relationships';
 
 const FIELDS: { group: string; field: RecordField; attr?: boolean }[] = [
   { group: 'About you', field: { key: 'displayName', label: 'Display name', category: 'primary', info: 'The name shown across Anvaya. Add other names (work, legal, nicknames) below in “Also known as”.' } },
@@ -24,10 +24,14 @@ const FIELDS: { group: string; field: RecordField; attr?: boolean }[] = [
   { group: 'About you', field: { key: 'surname', label: 'Surname', category: 'primary', info: 'Family name / last name as on official documents.' } },
   { group: 'About you', field: { key: 'dob', label: 'Date of birth', type: 'date', category: 'primary', controlOptions: { calendar: true }, info: 'Pick day, month and year, or use the calendar. Stored in one standard format; shown in your country’s format.' }, attr: true },
   { group: 'About you', field: { key: 'gender', label: 'Gender', type: 'select', category: 'secondary', options: ['Female', 'Male', 'Other', 'Prefer not to say'], info: 'Optional. Used only where a record requires it; never shared without consent.' }, attr: true },
-  { group: 'About you', field: { key: 'countryOfResidence', label: 'Country of residence', type: 'select', category: 'primary', options: ['United Kingdom', 'India', 'United States', 'Canada', 'Australia', 'United Arab Emirates', 'Singapore', 'Other'], info: 'Where they live now. Sets which country’s rules apply to their address and documents (e.g. an India resident gets Indian address/ID formats). Their data is stored in your family’s home region.' }, attr: true },
+  { group: 'About you', field: { key: 'countryOfResidence', label: 'Country of residence', type: 'select', category: 'primary', options: COUNTRIES, info: 'Where they live now. Sets which country’s rules apply to their address and documents (e.g. an India resident gets Indian address/ID formats). Their data is stored in your family’s home region.' }, attr: true },
   { group: 'About you', field: { key: 'maritalName', label: 'Marital / former name', category: 'secondary', info: 'A previous or married name, if different from the legal name. Kept as history.' } },
   { group: 'About you', field: { key: 'preferredLanguage', label: 'Preferred language', type: 'select', category: 'additional', options: ['English', 'Hindi', 'Bengali', 'Telugu', 'Tamil', 'Gujarati', 'Punjabi', 'Urdu'], info: 'The language Anvaya uses — labels and field help text are shown in this language where available.' }, attr: true },
 ];
+// Country of residence drives the whole form's jurisdiction (address shape, ID types, formats), so
+// in the ADD flow it is asked up-front — prominently, right after the relationship — not buried
+// among the name fields. The same field definition is reused so view/edit keep one source of truth.
+const COUNTRY_FIELD = FIELDS.find((f) => f.field.key === 'countryOfResidence')!.field;
 const CATEGORY_ORDER: Array<'primary' | 'secondary' | 'additional'> = ['primary', 'secondary', 'additional'];
 const CATEGORY_LABEL: Record<string, string> = { primary: 'Primary information', secondary: 'Secondary', additional: 'Additional' };
 const CONTACT_KINDS = ['Mobile', 'Home phone', 'Work phone', 'Personal email', 'Work email', 'Other'];
@@ -315,7 +319,11 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
                   <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={formCountry} locale={uiLocale} value={relatedTo} onChange={setRelatedTo} />
                 )}
                 <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'immediate' ? 'Relationship to you' : 'Direct relationship', type: 'select', options: relOptions }} country={formCountry} locale={uiLocale} value={relChoice} onChange={setRelChoice} />
+                <LibraryField field={COUNTRY_FIELD} country={formCountry} locale={uiLocale} value={values.countryOfResidence ?? ''} onChange={(v) => set('countryOfResidence', v)} />
               </div>
+              <p style={{ margin: '10px 0 0', fontSize: 12.5, color: '#667085', lineHeight: 1.5 }}>
+                Country of residence sets which country’s rules apply to their address and documents — e.g. a parent living in India gets Indian address and ID formats. Their record is created in that country’s region; you still manage it.
+              </p>
             </section>
           )}
 
@@ -327,7 +335,9 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
               <div key={cat} style={{ marginBottom: 8 }}>
                 <h3 style={{ margin: '0 0 12px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>{CATEGORY_LABEL[cat]}</h3>
                 <div className="anv-field-grid">
-                  {FIELDS.filter((f) => (f.field.category ?? 'primary') === cat).map(({ field }) => (
+                  {FIELDS.filter((f) => (f.field.category ?? 'primary') === cat)
+                    .filter((f) => !(addMode && f.field.key === 'countryOfResidence'))
+                    .map(({ field }) => (
                     <div key={field.key}>
                       <LibraryField field={field} country={formCountry} locale={uiLocale} value={values[field.key] ?? ''} onChange={(v) => set(field.key, v)} />
                     </div>
