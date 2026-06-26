@@ -14,6 +14,7 @@ import type { RecordField } from '@/lib/record-fields';
 import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput } from '@/lib/api';
 import { useOnboarding } from '@/context/onboarding';
 import { AlsoKnownAs } from '@/components/family/AlsoKnownAs';
+import { MemberDocuments } from '@/components/family/MemberDocuments';
 import { AUDIENCE_LABEL, AUDIENCE_OPTIONS, audienceFromLabel } from '@/lib/audiences';
 import { localeForLanguage, LANGUAGE_NAMES, FLUENCY_LEVELS, languagesForCountry, primaryLanguageFor } from '@/lib/locales';
 import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, GENDERS, genderCode, FLOW_OPTS, COUNTRIES } from '@/lib/family-relationships';
@@ -476,6 +477,12 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
 
           {/* "Also known as" — scoped to THIS person (the member, or yourself); never the viewer's. */}
           {!addMode && !isReadOnly && <AlsoKnownAs personId={personId} />}
+
+          {/* Documents — passports, driving licences etc. filed against this family member. Only on
+              a member's profile with full access (their own docs live in the section pages). */}
+          {personId && !addMode && access === 'full' && targetId && (
+            <MemberDocuments personId={targetId} personName={values.displayName} country={formCountry} />
+          )}
 
           {!isReadOnly && (
             <div style={{ position: 'sticky', bottom: 14, display: 'flex', gap: 14, alignItems: 'center', padding: '12px 16px', borderRadius: 14, background: '#fff', border: '1px solid var(--fam-line)', boxShadow: '0 8px 24px rgba(16,24,40,.12)', zIndex: 5 }}>

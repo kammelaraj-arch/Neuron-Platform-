@@ -17,8 +17,10 @@ import { ConfirmDelete } from './ConfirmDelete';
 import { RecordDetail } from './RecordDetail';
 import { RecordQuickCard } from './RecordQuickCard';
 
-export function RecordTypePanel({ category, type, label, onChanged }: {
+export function RecordTypePanel({ category, type, label, onChanged, personId, personLabel, country }: {
   category: string; type: string; label: string; onChanged?: () => void;
+  // Member-scoped: when set, this panel shows and files documents AGAINST one family member.
+  personId?: string; personLabel?: string; country?: RegionCode;
 }) {
   const { region } = useOnboarding();
   const [items, setItems] = useState<RecordItem[]>([]);
@@ -36,8 +38,12 @@ export function RecordTypePanel({ category, type, label, onChanged }: {
   const load = useCallback(() => {
     if (!apiEnabled()) { setLoading(false); return; }
     setLoading(true);
-    api.records.list(category, type, true).then(setItems).catch(() => undefined).finally(() => setLoading(false));
-  }, [category, type]);
+    api.records.list(category, type, true)
+      // Member-scoped panels show only that member's documents; the shared (family) panel shows
+      // documents not filed against any one person.
+      .then((rows) => setItems(personId ? rows.filter((r) => r.personId === personId) : rows))
+      .catch(() => undefined).finally(() => setLoading(false));
+  }, [category, type, personId]);
   useEffect(() => { load(); }, [load]);
   // The admin-built quick-card layout for this type (if any) drives how records display.
   useEffect(() => {
@@ -97,6 +103,7 @@ export function RecordTypePanel({ category, type, label, onChanged }: {
       {adding && (
         <AddRecordModal category={category} type={type} label={label} supersedesId={adding.supersedesId}
           {...(adding.data ? { initialData: adding.data } : {})} {...(adding.title ? { initialTitle: adding.title } : {})}
+          {...(personId ? { personId } : {})} {...(personLabel ? { personLabel } : {})} {...(country ? { country } : {})}
           onClose={() => setAdding(null)} onSaved={afterSave} />
       )}
       {confirming && (

@@ -44,13 +44,16 @@ const REMINDER_FIELD: RecordField = { key: 'reminderDate', label: 'Expiry / end 
 const MRZ_FIELD: RecordField = { key: 'mrzPaste', label: 'MRZ — paste the two lines', type: 'textarea', info: 'The two machine-readable lines from the bottom of the passport.' };
 const ADDR_SEARCH_FIELD: RecordField = { key: 'addrSearch', label: 'Search address', type: 'text', info: 'Postcode/PIN or street; pick a match to auto-fill.' };
 
-export function AddRecordModal({ category, type, label, supersedesId, initialData, initialTitle, onClose, onSaved }: {
+export function AddRecordModal({ category, type, label, supersedesId, initialData, initialTitle, personId, personLabel, country: initialCountry, onClose, onSaved }: {
   category: string; type: string; label: string; supersedesId?: string;
   initialData?: Record<string, unknown>; initialTitle?: string;
+  // When set, the document is filed AGAINST this family member (e.g. your father's passport),
+  // and the form defaults to their country of residence. Omitted → the document is the family's.
+  personId?: string; personLabel?: string; country?: RegionCode;
   onClose: () => void; onSaved: (category: string, type: string) => void;
 }) {
   const { region } = useOnboarding();
-  const [country, setCountry] = useState<RegionCode>(region);
+  const [country, setCountry] = useState<RegionCode>(initialCountry ?? region);
   const fields = recordFields(type, country);
   // Does this document already capture an expiry/end date? If so it drives reminders directly;
   // otherwise we offer a universal reminder date so any record can still alert.
@@ -151,7 +154,7 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
     if (notes.trim()) data.notes = notes.trim();
     try {
       if (apiEnabled()) {
-        const rec = await api.records.create({ category, type, title: title.trim(), data, country, entityId: entityIdForType(type), ...(locker ? { private: true } : {}), ...(supersedesId ? { supersedesId } : {}) });
+        const rec = await api.records.create({ category, type, title: title.trim(), data, country, entityId: entityIdForType(type), ...(personId ? { personId } : {}), ...(locker ? { private: true } : {}), ...(supersedesId ? { supersedesId } : {}) });
         for (const f of files) await api.records.addFile(rec.id, f);
       }
       onSaved(category, type);
@@ -168,6 +171,7 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
           <div>
             <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--fam-accent)', textTransform: 'uppercase', letterSpacing: '.05em' }}>{category.replace(/_/g, ' ')}</div>
             <h3 style={{ margin: '2px 0 0', fontSize: 17, fontWeight: 760, color: '#101828' }}>{supersedesId ? `Renew ${label}` : `Add ${label}`}</h3>
+            {personLabel && <div style={{ marginTop: 4, fontSize: 12, fontWeight: 600, color: '#3538CD' }}>For {personLabel}</div>}
           </div>
           <button type="button" className="anv-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={16} /></button>
         </div>
