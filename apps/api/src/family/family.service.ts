@@ -22,6 +22,7 @@ import {
   transitionRequest,
   effectiveState,
   isMinor,
+  canInviteToSelfManage,
 } from '@anvaya/domain';
 import {
   Gender,
@@ -406,12 +407,15 @@ export class FamilyService {
     const db = this.router.db(p.region);
     const person = (await db.select().from(s.persons).where(and(eq(s.persons.id, personId), eq(s.persons.circleId, circleId))))[0];
     if (!person) throw new BadRequestException('Member not found in this family');
-    if (person.hasAccount) throw new BadRequestException('This person already manages their own account');
-    // A minor is guardian-managed — no self-management account until the age of majority.
+    // Eligibility (no existing account, not a minor) — the tested domain policy decides.
     const a = await this.openAttrs(person);
     const dobMs = typeof a.dob === 'string' ? Date.parse(a.dob) : NaN;
-    if (!Number.isNaN(dobMs) && isMinor(dobMs, Date.now(), p.region)) {
-      throw new BadRequestException('This person is under 18 and is guardian-managed — they can be invited to manage their own record when they reach the age of majority.');
+    const minor = !Number.isNaN(dobMs) && isMinor(dobMs, Date.now(), p.region);
+    const elig = canInviteToSelfManage({ hasAccount: person.hasAccount, isMinor: minor });
+    if (!elig.ok) {
+      throw new BadRequestException(elig.reason === 'minor'
+        ? 'This person is under 18 and is guardian-managed — they can be invited to manage their own record when they reach the age of majority.'
+        : 'This person already manages their own account.');
     }
     const me = await this.callerPersonId(p, circleId);
     const { token, tokenHash } = generateMagicToken();

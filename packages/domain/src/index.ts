@@ -12,6 +12,7 @@ export * from './family/kinship';
 export * from './family/connection-request';
 export * from './family/minor-capability';
 export * from './family/merge';
+export * from './family/access-policy';
 export * from './identity/assurance';
 export * from './identity/phonetic';
 export * from './identity/resolution';

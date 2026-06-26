@@ -7,10 +7,12 @@ import { CircleAccess } from '../access/circle-access';
 import type { Principal } from '../auth/auth.service';
 import { KeyService } from '../crypto/key.service';
 import { EncryptionService } from '../crypto/encryption.service';
+import { AuditService } from '../audit/audit.service';
+import { AuditOperation } from '@anvaya/contracts';
 import { revealIdentity } from '../auth/identity';
 import { revealPersonNames, sealedPersonNameColumns, nameString, graphNameToken } from './person-names';
 import { GraphRepo } from '../graph/graph-repo';
-import { nameDobKey, isMinor } from '@anvaya/domain';
+import { nameDobKey, isMinor, canSeeFullProfile } from '@anvaya/domain';
 import * as s from '../db/schema';
 
 const GUARDIAN_FWD = new Set(['parent_of', 'guardian_of']);
@@ -29,7 +31,7 @@ const isSealedAttrs = (a: unknown): a is Sealed =>
 @Controller()
 @UseGuards(AuthGuard)
 export class ProfileController {
-  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess, private readonly keys: KeyService, private readonly crypto: EncryptionService) {}
+  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess, private readonly keys: KeyService, private readonly crypto: EncryptionService, private readonly audit: AuditService) {}
 
   // Profile attributes (DOB, contacts, addresses, photo, also-known-as…) are sealed at rest
   // under the PERSON's own key, so a DB leak yields only ciphertext. Backward-compatible: legacy
@@ -69,19 +71,21 @@ export class ProfileController {
   // MINOR (age derived from sealed DOB). Otherwise BASIC (sensitive fields withheld). This is the
   // server-side authority — the client only renders the decision.
   private async fullAccessTo(p: Principal, callerPersonId: string, person: { id: string; circleId: string; region: string; attributes: unknown; hasAccount: boolean }): Promise<boolean> {
-    if (callerPersonId === person.id) return true;
-    // A MANAGED person (no login of their own) is managed BY the family — members manage and see
-    // the full record. Only a SELF-MANAGED person (has their own account) is private to themselves,
-    // except to a guardian of a minor. (Consent-based sharing for adults lands with the consent flow.)
-    if (!person.hasAccount) return true;
+    const isSelf = callerPersonId === person.id;
     const attrs = await this.revealAttrs(person);
     const dobMs = typeof attrs.dob === 'string' ? Date.parse(attrs.dob) : NaN;
-    if (Number.isNaN(dobMs) || !isMinor(dobMs, Date.now(), person.region as RegionCode)) return false;
-    const edges = await this.router.db(p.region).select().from(s.relationshipEdges)
-      .where(and(eq(s.relationshipEdges.circleId, person.circleId), eq(s.relationshipEdges.status, 'active')));
-    return edges.some((e) =>
-      (e.fromPersonId === callerPersonId && e.toPersonId === person.id && GUARDIAN_FWD.has(e.type)) ||
-      (e.fromPersonId === person.id && e.toPersonId === callerPersonId && GUARDIAN_REV.has(e.type)));
+    const targetIsMinor = !Number.isNaN(dobMs) && isMinor(dobMs, Date.now(), person.region as RegionCode);
+    // Only the guardian edge needs a DB hit, and only when it could matter (a self-managed minor).
+    let callerIsGuardian = false;
+    if (!isSelf && person.hasAccount && targetIsMinor) {
+      const edges = await this.router.db(p.region).select().from(s.relationshipEdges)
+        .where(and(eq(s.relationshipEdges.circleId, person.circleId), eq(s.relationshipEdges.status, 'active')));
+      callerIsGuardian = edges.some((e) =>
+        (e.fromPersonId === callerPersonId && e.toPersonId === person.id && GUARDIAN_FWD.has(e.type)) ||
+        (e.fromPersonId === person.id && e.toPersonId === callerPersonId && GUARDIAN_REV.has(e.type)));
+    }
+    // The DECISION lives in the tested domain policy (canSeeFullProfile).
+    return canSeeFullProfile({ isSelf, targetHasAccount: person.hasAccount, targetIsMinor, callerIsGuardian });
   }
 
   @Get('persons/:id')
@@ -93,6 +97,10 @@ export class ProfileController {
     const attrs = await this.revealAttrs(person);
     const me = await this.access.callerPersonId(p);
     const full = await this.fullAccessTo(p, me, person);
+    // Audit a SENSITIVE READ: viewing another person's profile (who saw whose record, when).
+    if (me !== person.id) {
+      void this.audit.record({ region: p.region, entity: 'persons', operation: AuditOperation.read, rowId: id, changedBy: p.userId });
+    }
     const dobMs = typeof attrs.dob === 'string' ? Date.parse(attrs.dob) : NaN;
     const minor = !Number.isNaN(dobMs) && isMinor(dobMs, Date.now(), person.region as RegionCode);
     if (full) return { ...person, ...names, attributes: attrs, access: 'full', minor };
