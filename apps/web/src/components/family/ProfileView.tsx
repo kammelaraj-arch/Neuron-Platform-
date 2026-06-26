@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon, SegmentedControl } from '@anvaya/ui-web';
-import type { AudienceScope } from '@anvaya/contracts';
+import type { AudienceScope, RegionCode } from '@anvaya/contracts';
 import { LibraryField } from '@/components/family/LibraryField';
 import type { RecordField } from '@/lib/record-fields';
 import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput } from '@/lib/api';
@@ -24,7 +24,7 @@ const FIELDS: { group: string; field: RecordField; attr?: boolean }[] = [
   { group: 'About you', field: { key: 'surname', label: 'Surname', category: 'primary', info: 'Family name / last name as on official documents.' } },
   { group: 'About you', field: { key: 'dob', label: 'Date of birth', type: 'date', category: 'primary', controlOptions: { calendar: true }, info: 'Pick day, month and year, or use the calendar. Stored in one standard format; shown in your country’s format.' }, attr: true },
   { group: 'About you', field: { key: 'gender', label: 'Gender', type: 'select', category: 'secondary', options: ['Female', 'Male', 'Other', 'Prefer not to say'], info: 'Optional. Used only where a record requires it; never shared without consent.' }, attr: true },
-  { group: 'About you', field: { key: 'countryOfResidence', label: 'Country of residence', type: 'select', category: 'secondary', options: ['United Kingdom', 'India', 'United States', 'Canada', 'Australia', 'United Arab Emirates', 'Singapore', 'Other'], info: 'Where they live now. Sets which country’s rules apply to their address and documents (e.g. an India resident gets Indian address/ID formats). Their data is stored in your family’s home region.' }, attr: true },
+  { group: 'About you', field: { key: 'countryOfResidence', label: 'Country of residence', type: 'select', category: 'primary', options: ['United Kingdom', 'India', 'United States', 'Canada', 'Australia', 'United Arab Emirates', 'Singapore', 'Other'], info: 'Where they live now. Sets which country’s rules apply to their address and documents (e.g. an India resident gets Indian address/ID formats). Their data is stored in your family’s home region.' }, attr: true },
   { group: 'About you', field: { key: 'maritalName', label: 'Marital / former name', category: 'secondary', info: 'A previous or married name, if different from the legal name. Kept as history.' } },
   { group: 'About you', field: { key: 'preferredLanguage', label: 'Preferred language', type: 'select', category: 'additional', options: ['English', 'Hindi', 'Bengali', 'Telugu', 'Tamil', 'Gujarati', 'Punjabi', 'Urdu'], info: 'The language Anvaya uses — labels and field help text are shown in this language where available.' }, attr: true },
 ];
@@ -251,6 +251,10 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
 
   const initial = (values.displayName || 'A').slice(0, 1).toUpperCase();
   const uiLocale = localeForLanguage(values.preferredLanguage);
+  // The selected country of residence drives the form's JURISDICTION (address shape, ID types,
+  // formats). Only supported jurisdictions map; others fall back to your account's region.
+  const COUNTRY_REGION: Record<string, RegionCode> = { India: 'IN', 'United Kingdom': 'UK', 'United States': 'US' };
+  const formCountry: RegionCode = COUNTRY_REGION[values.countryOfResidence] ?? (region as RegionCode);
   const title = addMode ? 'Add a family member' : personId ? (values.displayName || 'Family member') : 'My profile';
   const isReadOnly = !addMode && access === 'basic';
   const relOptions = flow === 'immediate' ? Object.keys(IMMEDIATE) : flow === 'extended' ? Object.keys(EXTENDED) : SOCIAL_LABELS;
@@ -304,16 +308,16 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
               </div>
               <div className="anv-field-grid">
                 {flow === 'extended' && (
-                  <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={region} locale={uiLocale} value={relatedTo} onChange={setRelatedTo} />
+                  <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={formCountry} locale={uiLocale} value={relatedTo} onChange={setRelatedTo} />
                 )}
-                <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'immediate' ? 'Relationship to you' : 'Direct relationship', type: 'select', options: relOptions }} country={region} locale={uiLocale} value={relChoice} onChange={setRelChoice} />
+                <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'immediate' ? 'Relationship to you' : 'Direct relationship', type: 'select', options: relOptions }} country={formCountry} locale={uiLocale} value={relChoice} onChange={setRelChoice} />
               </div>
             </section>
           )}
 
           <section className="anv-card" style={{ padding: 20 }}>
             <div style={{ marginBottom: 16 }}>
-              <LibraryField field={PHOTO_FIELD} country={region} locale={uiLocale} value={photo} onChange={setPhoto} />
+              <LibraryField field={PHOTO_FIELD} country={formCountry} locale={uiLocale} value={photo} onChange={setPhoto} />
             </div>
             {CATEGORY_ORDER.filter((cat) => FIELDS.some((f) => (f.field.category ?? 'primary') === cat)).map((cat) => (
               <div key={cat} style={{ marginBottom: 8 }}>
@@ -321,7 +325,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
                 <div className="anv-field-grid">
                   {FIELDS.filter((f) => (f.field.category ?? 'primary') === cat).map(({ field }) => (
                     <div key={field.key}>
-                      <LibraryField field={field} country={region} locale={uiLocale} value={values[field.key] ?? ''} onChange={(v) => set(field.key, v)} />
+                      <LibraryField field={field} country={formCountry} locale={uiLocale} value={values[field.key] ?? ''} onChange={(v) => set(field.key, v)} />
                     </div>
                   ))}
                 </div>
@@ -343,8 +347,8 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {contacts.map((c) => (
                   <div key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <div style={{ width: 170 }}><LibraryField field={CONTACT_KIND_FIELD} country={region} locale={uiLocale} value={c.kind} onChange={(v) => setContact(c.id, { kind: v })} /></div>
-                    <div style={{ flex: 1 }}><LibraryField field={c.kind.toLowerCase().includes('email') ? CONTACT_EMAIL_FIELD : CONTACT_PHONE_FIELD} country={region} locale={uiLocale} value={c.value} onChange={(v) => setContact(c.id, { value: v })} /></div>
+                    <div style={{ width: 170 }}><LibraryField field={CONTACT_KIND_FIELD} country={formCountry} locale={uiLocale} value={c.kind} onChange={(v) => setContact(c.id, { kind: v })} /></div>
+                    <div style={{ flex: 1 }}><LibraryField field={c.kind.toLowerCase().includes('email') ? CONTACT_EMAIL_FIELD : CONTACT_PHONE_FIELD} country={formCountry} locale={uiLocale} value={c.value} onChange={(v) => setContact(c.id, { value: v })} /></div>
                     <button type="button" className="anv-btn" onClick={() => removeContact(c.id)} aria-label="Remove"><Icon name="close" size={13} /></button>
                   </div>
                 ))}
@@ -356,15 +360,15 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
             <h3 style={{ margin: '0 0 4px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Addresses</h3>
             <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#667085' }}>Permanent address and where they currently live (if different). Search and select — verified and stored as one record.</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <LibraryField field={PERMANENT_ADDR_FIELD} country={region} locale={uiLocale} value={permanentAddr} onChange={setPermanentAddr} />
-              <LibraryField field={RESIDENTIAL_ADDR_FIELD} country={region} locale={uiLocale} value={residentialAddr} onChange={setResidentialAddr} />
+              <LibraryField field={PERMANENT_ADDR_FIELD} country={formCountry} locale={uiLocale} value={permanentAddr} onChange={setPermanentAddr} />
+              <LibraryField field={RESIDENTIAL_ADDR_FIELD} country={formCountry} locale={uiLocale} value={residentialAddr} onChange={setResidentialAddr} />
             </div>
           </section>
 
           <section className="anv-card" style={{ padding: 20 }}>
             <h3 style={{ margin: '0 0 4px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Languages</h3>
             <div style={{ maxWidth: 360, marginBottom: 16 }}>
-              <LibraryField field={MOTHER_TONGUE_FIELD} country={region} locale={uiLocale} value={motherTongue} onChange={setMotherTongue} />
+              <LibraryField field={MOTHER_TONGUE_FIELD} country={formCountry} locale={uiLocale} value={motherTongue} onChange={setMotherTongue} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
               <h4 style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: '#1F2A3D', flex: 1 }}>Known languages</h4>
@@ -376,8 +380,8 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {languages.map((l) => (
                   <div key={l.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <div style={{ flex: 1 }}><LibraryField field={KNOWN_LANGUAGE_FIELD} country={region} locale={uiLocale} value={l.language} onChange={(v) => setLanguageRow(l.id, { language: v })} /></div>
-                    <div style={{ width: 200 }}><LibraryField field={FLUENCY_FIELD} country={region} locale={uiLocale} value={l.fluency} onChange={(v) => setLanguageRow(l.id, { fluency: v })} /></div>
+                    <div style={{ flex: 1 }}><LibraryField field={KNOWN_LANGUAGE_FIELD} country={formCountry} locale={uiLocale} value={l.language} onChange={(v) => setLanguageRow(l.id, { language: v })} /></div>
+                    <div style={{ width: 200 }}><LibraryField field={FLUENCY_FIELD} country={formCountry} locale={uiLocale} value={l.fluency} onChange={(v) => setLanguageRow(l.id, { fluency: v })} /></div>
                     <button type="button" className="anv-btn" onClick={() => removeLanguageRow(l.id)} aria-label="Remove"><Icon name="close" size={13} /></button>
                   </div>
                 ))}
@@ -396,8 +400,8 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {photos.map((p) => (
                   <div key={p.id} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap', borderTop: '1px solid var(--fam-line)', paddingTop: 14 }}>
-                    <div style={{ width: 220 }}><LibraryField field={PHOTO_AUDIENCE_FIELD} country={region} locale={uiLocale} value={AUDIENCE_LABEL[p.audienceScope]} onChange={(v) => setPhotoRow(p.id, { audienceScope: audienceFromLabel(v) })} /></div>
-                    <div style={{ flex: 1, minWidth: 220 }}><LibraryField field={AUDIENCE_PHOTO_FIELD} country={region} locale={uiLocale} value={p.url} onChange={(v) => setPhotoRow(p.id, { url: v })} /></div>
+                    <div style={{ width: 220 }}><LibraryField field={PHOTO_AUDIENCE_FIELD} country={formCountry} locale={uiLocale} value={AUDIENCE_LABEL[p.audienceScope]} onChange={(v) => setPhotoRow(p.id, { audienceScope: audienceFromLabel(v) })} /></div>
+                    <div style={{ flex: 1, minWidth: 220 }}><LibraryField field={AUDIENCE_PHOTO_FIELD} country={formCountry} locale={uiLocale} value={p.url} onChange={(v) => setPhotoRow(p.id, { url: v })} /></div>
                     <button type="button" className="anv-btn" onClick={() => removePhotoRow(p.id)} aria-label="Remove"><Icon name="close" size={13} /></button>
                   </div>
                 ))}
