@@ -36,14 +36,23 @@ export default function Dashboard() {
   // Real "family intelligence": fetch the family's records and detect what's expiring/expired.
   const [expiries, setExpiries] = useState<ExpiryItem[]>([]);
   const [mailReminders, setMailReminders] = useState<MailMessage[]>([]);
+  // personId → member name, so an expiring document can say WHOSE it is ("Father's passport").
+  const [nameByPerson, setNameByPerson] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!apiEnabled()) return;
     let live = true;
     api.records.list().then((recs) => { if (live) setExpiries(expiryItems(recs)); }).catch(() => undefined);
     // Renewal-like emails from connected accounts → reminders on the dashboard.
     api.connect.mailAll().then((r) => { if (live) setMailReminders(r.messages.filter(isRenewalEmail).slice(0, 5)); }).catch(() => undefined);
+    if (account) {
+      api.family.relatives(account.circle.circleId)
+        .then((rs) => { if (live) setNameByPerson(Object.fromEntries(rs.map((r) => [r.personId, r.name]))); })
+        .catch(() => undefined);
+    }
     return () => { live = false; };
-  }, []);
+  }, [account]);
+  // The member name for an expiry item (its own profile owner); '' for shared/your records.
+  const whose = (e: ExpiryItem): string => (e.personId ? (nameByPerson[e.personId] ?? '') : '');
 
   if (!account) {
     return (
@@ -76,9 +85,10 @@ export default function Dashboard() {
   const dueNow = expiries.filter((e) => e.status === 'expired' || e.status === 'critical');
   if (dueNow.length) {
     const anyExpired = dueNow.some((e) => e.status === 'expired');
+    const dueNames = [...new Set(dueNow.map(whose).filter(Boolean))];
     attention.unshift({ id: 'renew', icon: 'M21 12a9 9 0 11-2.6-6.4M21 4v4h-4', tone: '#B42318', bg: '#FEF3F2',
       title: `${dueNow.length} document${dueNow.length === 1 ? '' : 's'} need${dueNow.length === 1 ? 's' : ''} renewing`,
-      sub: anyExpired ? 'One or more have expired — renew to keep them valid.' : 'Expiring within 30 days.',
+      sub: (anyExpired ? 'One or more have expired — renew to keep them valid.' : 'Expiring within 30 days.') + (dueNames.length ? ` — ${dueNames.join(', ')}` : ''),
       href: '/app/library', when: anyExpired ? 'Overdue' : 'Soon', whenCls: 'dash-when-red', level: 'urgent' });
   }
 
@@ -168,7 +178,7 @@ export default function Dashboard() {
                   return (
                     <Link key={e.id} href={`/app/library?cat=${encodeURIComponent(e.category)}&type=${encodeURIComponent(e.type)}`} className="dash-row">
                       <span className="dash-row-ico" style={{ background: tone.bg, color: tone.fg }}><Ico d="M8 2v4M16 2v4M4 8h16M5 6h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1z" size={16} /></span>
-                      <span className="dash-row-main"><b>{e.title}</b><span>{e.iso}</span></span>
+                      <span className="dash-row-main"><b>{e.title}</b><span>{whose(e) ? `${whose(e)} · ${e.iso}` : e.iso}</span></span>
                       <span className={`dash-row-when ${tone.when}`}>{expiryLabel(e)}</span>
                     </Link>
                   );

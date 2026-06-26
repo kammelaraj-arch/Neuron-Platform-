@@ -9,6 +9,8 @@ export interface ExpiryRecordLike {
   type?: string;
   category?: string;
   data?: Record<string, unknown> | null;
+  /** The family member this document is filed against (null when it's a shared/your record). */
+  personId?: string | null;
 }
 
 export type ExpiryStatus = 'expired' | 'critical' | 'soon' | 'upcoming';
@@ -23,6 +25,7 @@ export interface ExpiryItem {
   daysLeft: number; // negative when already expired
   status: ExpiryStatus;
   fieldKey: string;
+  personId?: string; // the family member this document belongs to, when filed against one
 }
 
 // Field keys (across record types) that carry an expiry / end / renewal / reminder date.
@@ -95,6 +98,7 @@ export function expiryItems(records: ExpiryRecordLike[], now: number = Date.now(
       daysLeft,
       status: classify(daysLeft),
       fieldKey: found.fieldKey,
+      ...(rec.personId ? { personId: rec.personId } : {}),
     });
   }
   return out.sort((a, b) => a.daysLeft - b.daysLeft);
