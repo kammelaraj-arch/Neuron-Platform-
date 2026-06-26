@@ -170,6 +170,10 @@ export const memberships = pgTable('memberships', {
   role: varchar('role', { length: 24 }).notNull(),
   scope: text('scope').array().notNull(),
   relationship: varchar('relationship', { length: 32 }),
+  /** The region where THIS member's Person record physically lives. Usually the circle's region,
+   *  but a cross-region member (e.g. an India-resident parent in a UK family) lives in their own
+   *  cell — so reads of their Person route to `home_region`, not the circle's region. */
+  homeRegion: varchar('home_region', { length: 4 }),
   since: bigint('since', { mode: 'number' }).notNull(),
   ...audit,
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),

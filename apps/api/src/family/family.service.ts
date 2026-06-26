@@ -57,6 +57,9 @@ export interface AddPersonInput {
   countryOfBirth?: string;
   /** If set, link to this already-resolved Person instead of creating (consented duplicate). */
   linkToPersonId?: string;
+  /** The member's RESIDENCY region (where their Person is stored). Defaults to the circle's region;
+   *  set (e.g. 'IN' for an India-resident parent) to store them in their own cell. */
+  region?: RegionCode;
 }
 
 @Injectable()
@@ -121,8 +124,9 @@ export class FamilyService {
 
   /** Create a Person golden record + its blind-index keys (incl. phonetic/composite for fuzzy
    *  matching). DOB/country are sealed into attributes; only their indexes are persisted. */
-  private async createPerson(circleId: string, p: Principal, input: AddPersonInput): Promise<string> {
-    const region = p.region;
+  private async createPerson(circleId: string, p: Principal, input: AddPersonInput, region: RegionCode): Promise<string> {
+    // `region` is the MEMBER's residency cell (e.g. IN for an India-resident parent) — the Person,
+    // its sealed attributes and blind-index keys are written there, not the caller's region.
     const db = this.router.db(region);
     const now = Date.now();
     const id = rid('pe_');
@@ -230,6 +234,9 @@ export class FamilyService {
     reused: boolean;
   }> {
     const related = input.relatedToPersonId ?? (await this.callerPersonId(p, circleId));
+    // The member's RESIDENCY region: where their Person lives. An India-resident parent added by a
+    // UK owner is created in the IN cell; defaults to the circle's region when not cross-region.
+    const memberRegion: RegionCode = input.region && this.router.hasRegion(input.region) ? input.region : p.region;
     let personId: string;
     let decision: ResolutionDecision = 'create_new';
     let possibleMatches: string[] = [];
@@ -239,7 +246,8 @@ export class FamilyService {
       personId = input.linkToPersonId; // explicit consented link
       reused = true;
     } else {
-      const r = await this.resolve(circleId, p.region, input);
+      // De-dup within the MEMBER's region cell (their identity lives there).
+      const r = await this.resolve(circleId, memberRegion, input);
       decision = r.decision;
       possibleMatches = r.candidates;
       // Deterministic same-human → reuse the golden record (never duplicate).
@@ -247,7 +255,7 @@ export class FamilyService {
         personId = r.personId;
         reused = true;
       } else {
-        personId = await this.createPerson(circleId, p, input);
+        personId = await this.createPerson(circleId, p, input, memberRegion);
       }
     }
 
@@ -263,6 +271,7 @@ export class FamilyService {
         role: 'member',
         scope: ['identity'],
         relationship: input.relationshipType ?? input.socialLabel ?? flow,
+        homeRegion: memberRegion,
         since: now,
         status: 'active',
         createdBy: p.userId,
@@ -301,6 +310,26 @@ export class FamilyService {
   /** Relatives of the caller — the family ROSTER (circle memberships), NOT the whole circle (which
    *  also holds imported contacts as external persons). Each carries the resolved name + a DERIVED
    *  kinship label (incl. Indian terms). */
+  /** Fetch member Persons from their HOME-region cells (cross-region): group ids by region, query
+   *  each cell, merge. `extra` adds out-of-roster ids (e.g. the caller) with their region. */
+  private async personsByRegion(
+    rows: Array<{ personId: string; homeRegion?: string | null }>,
+    fallbackRegion: RegionCode,
+    extra: Array<{ id: string; region: RegionCode }> = [],
+  ): Promise<Map<string, typeof s.persons.$inferSelect>> {
+    const byRegion = new Map<string, Set<string>>();
+    const add = (region: string, id: string) => (byRegion.get(region) ?? byRegion.set(region, new Set<string>()).get(region)!).add(id);
+    for (const r of rows) add(r.homeRegion ?? fallbackRegion, r.personId);
+    for (const e of extra) add(e.region, e.id);
+    const map = new Map<string, typeof s.persons.$inferSelect>();
+    for (const [region, ids] of byRegion) {
+      if (!this.router.hasRegion(region as RegionCode)) continue;
+      const found = await this.router.db(region as RegionCode).select().from(s.persons).where(inArray(s.persons.id, [...ids]));
+      for (const pr of found) map.set(pr.id, pr);
+    }
+    return map;
+  }
+
   /** Open a person's sealed attributes — tries the canonical region AAD then the legacy identity AAD. */
   private async openAttrs(person: { id: string; region: string; attributes: unknown }): Promise<Record<string, unknown>> {
     const sealed = (person.attributes as { __sealed?: unknown } | null)?.__sealed;
@@ -319,9 +348,8 @@ export class FamilyService {
     const mems = await db.select().from(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.status, 'active')));
     const memberIds = [...new Set(mems.map((m) => m.personId))];
     if (!memberIds.length) return [];
-    // Persons for the roster + the caller (gender needed for kinship traversal of `me`).
-    const persons = await db.select().from(s.persons).where(inArray(s.persons.id, [...new Set([...memberIds, me])]));
-    const pmap = new Map(persons.map((x) => [x.id, x]));
+    // Persons for the roster + the caller, fetched from each member's HOME-region cell (cross-region).
+    const pmap = await this.personsByRegion(mems, p.region, [{ id: me, region: p.region }]);
     const rows = await db.select().from(s.relationshipEdges).where(and(eq(s.relationshipEdges.circleId, circleId), eq(s.relationshipEdges.status, 'active')));
     const edges: RelationshipEdge[] = rows.map((r) => ({
       id: r.id,
@@ -484,8 +512,8 @@ export class FamilyService {
     const me = await this.callerPersonId(p, circleId);
     const mems = await db.select().from(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.status, 'active')));
     const ids = [...new Set([...mems.map((m) => m.personId), me])];
-    const persons = await db.select().from(s.persons).where(inArray(s.persons.id, ids));
-    const pmap = new Map(persons.map((x) => [x.id, x]));
+    // Cross-region: fetch each member's Person from their home-region cell.
+    const pmap = await this.personsByRegion(mems, p.region, [{ id: me, region: p.region }]);
     const edgeRows = await db.select().from(s.relationshipEdges).where(and(eq(s.relationshipEdges.circleId, circleId), eq(s.relationshipEdges.status, 'active')));
     const kEdges: RelationshipEdge[] = edgeRows.map((r) => ({
       id: r.id, fromPersonId: r.fromPersonId, toPersonId: r.toPersonId, type: r.type as RelationshipType,

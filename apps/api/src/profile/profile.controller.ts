@@ -88,9 +88,20 @@ export class ProfileController {
     return canSeeFullProfile({ isSelf, targetHasAccount: person.hasAccount, targetIsMinor, callerIsGuardian });
   }
 
+  // Find a Person across cells (a cross-region family member lives in their own region's cell, not
+  // necessarily the caller's). Tries the caller's region first, then the others.
+  private async findPerson(p: Principal, id: string): Promise<typeof s.persons.$inferSelect | undefined> {
+    const order = [p.region, ...this.router.regions().filter((r) => r !== p.region)];
+    for (const region of order) {
+      const row = (await this.router.db(region).select().from(s.persons).where(eq(s.persons.id, id)))[0];
+      if (row) return row;
+    }
+    return undefined;
+  }
+
   @Get('persons/:id')
   async getPerson(@CurrentUser() p: Principal, @Param('id') id: string) {
-    const person = (await this.router.db(p.region).select().from(s.persons).where(eq(s.persons.id, id)))[0];
+    const person = await this.findPerson(p, id);
     if (!person) throw new NotFoundException();
     await this.access.assertMember(p, person.circleId);
     const names = await revealPersonNames(this.keys, person);
@@ -99,7 +110,7 @@ export class ProfileController {
     const full = await this.fullAccessTo(p, me, person);
     // Audit a SENSITIVE READ: viewing another person's profile (who saw whose record, when).
     if (me !== person.id) {
-      void this.audit.record({ region: p.region, entity: 'persons', operation: AuditOperation.read, rowId: id, changedBy: p.userId });
+      void this.audit.record({ region: person.region as RegionCode, entity: 'persons', operation: AuditOperation.read, rowId: id, changedBy: p.userId });
     }
     const dobMs = typeof attrs.dob === 'string' ? Date.parse(attrs.dob) : NaN;
     const minor = !Number.isNaN(dobMs) && isMinor(dobMs, Date.now(), person.region as RegionCode);
@@ -111,9 +122,12 @@ export class ProfileController {
 
   @Patch('persons/:id')
   async updatePerson(@CurrentUser() p: Principal, @Param('id') id: string, @Body() body: ProfilePatch) {
-    const db = this.router.db(p.region);
-    const person = (await db.select().from(s.persons).where(eq(s.persons.id, id)))[0];
+    // Cross-region: a member's Person may live in another cell (their residency region). Find it,
+    // then read/seal/write everything in THAT region so encryption + storage stay in-region.
+    const person = await this.findPerson(p, id);
     if (!person) throw new NotFoundException();
+    const region = person.region as RegionCode;
+    const db = this.router.db(region);
     await this.access.assertManager(p, person.circleId);
     const now = Date.now();
     // Merge onto the DECRYPTED existing attributes, then re-seal under the person's key so the
@@ -130,12 +144,12 @@ export class ProfileController {
       maritalName: body.maritalName !== undefined ? body.maritalName : existingNames.maritalName,
     };
     await db.update(s.persons).set({
-      ...(await sealedPersonNameColumns(this.keys, p.region, id, mergedNames)),
-      ...(body.attributes !== undefined ? { attributes: await this.sealAttrs(mergedAttrs, p.region, id) } : {}),
+      ...(await sealedPersonNameColumns(this.keys, region, id, mergedNames)),
+      ...(body.attributes !== undefined ? { attributes: await this.sealAttrs(mergedAttrs, region, id) } : {}),
       updatedBy: p.userId, updatedAt: now,
     }).where(eq(s.persons.id, id));
     const name = nameString(mergedNames);
-    if (name) await new GraphRepo(this.router.graph(p.region)).upsertPerson({ id, circleId: person.circleId, nameToken: graphNameToken(this.crypto, p.region, name) });
+    if (name) await new GraphRepo(this.router.graph(region)).upsertPerson({ id, circleId: person.circleId, nameToken: graphNameToken(this.crypto, region, name) });
 
     // Soft (non-blocking) duplicate signal: warn if ANOTHER profile in the same circle shares
     // this name + date of birth (a likely duplicate of the same person). National-ID matches are

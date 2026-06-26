@@ -209,6 +209,8 @@ export interface AddRelativeInput {
   dob?: string;
   countryOfBirth?: string;
   linkToPersonId?: string;
+  /** Member's residency region — where their record is stored (cross-region family). */
+  region?: RegionCode;
 }
 export interface AddRelativeResult { personId: string; decision: 'link_existing' | 'auto_merge' | 'confirm' | 'create_new'; possibleMatches: string[]; reused: boolean }
 export interface RelativeDetail {

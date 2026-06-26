@@ -46,6 +46,8 @@ interface ContactPoint { id: string; kind: string; value: string }
 interface AudiencePhoto { id: string; audienceScope: AudienceScope; url: string }
 interface KnownLanguage { id: string; language: string; fluency: string }
 const cid = () => Math.random().toString(36).slice(2, 9);
+// Country of residence → the supported region cell where the member's record is stored.
+const COUNTRY_REGION: Record<string, RegionCode> = { India: 'IN', 'United Kingdom': 'UK', 'United States': 'US' };
 
 export function ProfileView({ personId, addMode }: { personId?: string; addMode?: boolean }) {
   const router = useRouter();
@@ -199,6 +201,9 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
     if (!name) { failAdd('Enter a name — Display name, or Legal first name + Surname.'); return; }
     if (!circleId) { failAdd('Couldn’t load your family circle — please reload the page and try again.'); return; }
     const body: AddRelativeInput = { flow, name };
+    // Store the member's record in their residency cell (e.g. India-resident parent -> IN).
+    const memberRegion = COUNTRY_REGION[values.countryOfResidence];
+    if (memberRegion) body.region = memberRegion;
     const emails = contacts.filter((c) => c.kind.toLowerCase().includes('email') && c.value.trim()).map((c) => c.value.trim());
     const phones = contacts.filter((c) => !c.kind.toLowerCase().includes('email') && c.value.trim()).map((c) => c.value.trim());
     if (emails.length) body.emails = emails;
@@ -253,7 +258,6 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   const uiLocale = localeForLanguage(values.preferredLanguage);
   // The selected country of residence drives the form's JURISDICTION (address shape, ID types,
   // formats). Only supported jurisdictions map; others fall back to your account's region.
-  const COUNTRY_REGION: Record<string, RegionCode> = { India: 'IN', 'United Kingdom': 'UK', 'United States': 'US' };
   const formCountry: RegionCode = COUNTRY_REGION[values.countryOfResidence] ?? (region as RegionCode);
   const title = addMode ? 'Add a family member' : personId ? (values.displayName || 'Family member') : 'My profile';
   const isReadOnly = !addMode && access === 'basic';

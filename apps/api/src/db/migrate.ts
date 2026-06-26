@@ -273,6 +273,10 @@ CREATE INDEX IF NOT EXISTS connection_requests_target_idx ON connection_requests
 ALTER TABLE persons ADD COLUMN IF NOT EXISTS assurance_level varchar(24) NOT NULL DEFAULT 'asserted';
 ALTER TABLE persons ADD COLUMN IF NOT EXISTS gender varchar(16) NOT NULL DEFAULT 'unknown';
 ALTER TABLE persons ADD COLUMN IF NOT EXISTS has_account boolean NOT NULL DEFAULT false;
+-- Cross-region family: where THIS member's Person physically lives (their cell). Backfilled to the
+-- circle's region; a cross-region member (India-resident parent in a UK family) carries their own.
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS home_region varchar(4);
+UPDATE memberships SET home_region = region WHERE home_region IS NULL;
 `;
 
 // --- PER-FABRIC configuration management (data sources + their typed config entries).
