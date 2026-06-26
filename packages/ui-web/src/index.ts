@@ -54,3 +54,7 @@ export type { SegmentedControlProps, SegmentOption } from './controls/segmented'
 // Contact points (repeatable, labelled, multi-valued emails/phones)
 export { ContactPointsControl } from './controls/contact-points';
 export type { ContactPointsControlProps, ContactPoint } from './controls/contact-points';
+
+// PersonCard — reusable modern person tile (photo + badges) for rosters/cards.
+export { PersonCard } from './controls/person-card';
+export type { PersonCardProps, PersonCardBadge, PersonCardTone } from './controls/person-card';

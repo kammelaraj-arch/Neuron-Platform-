@@ -1,21 +1,22 @@
 'use client';
 
-// Family roster — the list of your family members. Adding and viewing a member both use the SAME
-// person-profile capability (ProfileView): "Add family member" opens the full profile + relationship
-// picker; selecting a member opens their full profile. This page is just the roster + navigation.
+// Family roster — Cards (default), Grid, or Tree. Adding and viewing a member both use the SAME
+// person-profile capability (ProfileView). Cards use the reusable library PersonCard control.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ThemeProvider, DataGrid, SegmentedControl, Icon } from '@anvaya/ui-web';
+import { ThemeProvider, DataGrid, SegmentedControl, PersonCard, Icon } from '@anvaya/ui-web';
 import type { GridDataSource } from '@anvaya/ui-core';
 import { api, apiEnabled, type Relative } from '@/lib/api';
 import { Pill } from '@/components/cells';
+
+type View = 'cards' | 'grid' | 'tree';
 
 export default function FamilyPage() {
   const router = useRouter();
   const [region, setRegion] = useState<string>('UK');
   const [relatives, setRelatives] = useState<Relative[]>([]);
-  const [view, setView] = useState<'grid' | 'cards'>('grid');
+  const [view, setView] = useState<View>('cards');
   const [enabled] = useState(apiEnabled());
 
   const load = useCallback(async (cid: string) => {
@@ -39,6 +40,12 @@ export default function FamilyPage() {
     return cap(raw) || '—';
   };
   const open = (personId: string) => router.push(`/app/family/${personId}`);
+  const badgesFor = (r: Relative): { label: string; tone: 'green' | 'blue' | 'grey' }[] => {
+    const out: { label: string; tone: 'green' | 'blue' | 'grey' }[] = [{ label: relLabel(r), tone: 'green' }];
+    if (region === 'IN' && r.hindi) out.push({ label: r.hindi, tone: 'blue' });
+    if (r.gender && r.gender !== 'unknown') out.push({ label: cap(r.gender), tone: 'grey' });
+    return out;
+  };
 
   const source: GridDataSource<Relative> = useMemo(() => ({
     columns: [
@@ -50,11 +57,17 @@ export default function FamilyPage() {
     rows: relatives,
   }), [relatives, region]);
 
-  function initials(name: string): string {
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-    if (!parts.length) return '?';
-    return (parts[0]![0]! + (parts.length > 1 ? parts[parts.length - 1]![0]! : '')).toUpperCase();
-  }
+  // Tree view: group relatives by generation relative to YOU (−2 grandparents … 0 you/siblings/
+  // spouse … +2 grandchildren), rendered as stacked generation rows.
+  const GEN_LABEL: Record<number, string> = { [-2]: 'Grandparents', [-1]: 'Parents', 0: 'You · siblings · spouse', 1: 'Children', 2: 'Grandchildren' };
+  const tree = useMemo(() => {
+    const byGen = new Map<number, Relative[]>();
+    for (const r of relatives) {
+      const g = r.generation ?? 0;
+      (byGen.get(g) ?? byGen.set(g, []).get(g)!).push(r);
+    }
+    return [...byGen.keys()].sort((a, b) => a - b).map((g) => ({ gen: g, label: GEN_LABEL[g] ?? (g < 0 ? `${-g} generations up` : `${g} generations down`), people: byGen.get(g)! }));
+  }, [relatives]);
 
   if (!enabled) {
     return <div><h1 className="fam-h1">Family members</h1><p className="fam-lead">Sign in to manage your family circle.</p></div>;
@@ -75,16 +88,25 @@ export default function FamilyPage() {
 
         {relatives.length > 0 ? (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '8px 2px 12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '8px 2px 14px' }}>
               <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#101828' }}>Your relatives <span style={{ color: '#98A2B3', fontWeight: 500 }}>({relatives.length})</span></h2>
               <SegmentedControl
-                options={[{ value: 'grid', label: 'Grid' }, { value: 'cards', label: 'Cards' }]}
+                options={[{ value: 'cards', label: 'Cards' }, { value: 'grid', label: 'Grid' }, { value: 'tree', label: 'Tree' }]}
                 value={view}
-                onChange={(v) => setView(v as 'grid' | 'cards')}
+                onChange={(v) => setView(v as View)}
                 ariaLabel="Relatives display"
               />
             </div>
-            {view === 'grid' ? (
+
+            {view === 'cards' && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 14 }}>
+                {relatives.map((r) => (
+                  <PersonCard key={r.personId} name={r.name} {...(r.photo ? { photo: r.photo } : {})} badges={badgesFor(r)} onClick={() => open(r.personId)} />
+                ))}
+              </div>
+            )}
+
+            {view === 'grid' && (
               <DataGrid<Relative>
                 source={source}
                 theme="graphite"
@@ -97,22 +119,23 @@ export default function FamilyPage() {
                 }}
                 rowActions={[{ label: 'Open', icon: 'eye', onClick: (r) => open(r.personId) }]}
               />
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
-                {relatives.map((r) => (
-                  <button key={r.personId} type="button" onClick={() => open(r.personId)} className="anv-card"
-                    style={{ padding: 16, textAlign: 'left', cursor: 'pointer', border: '1px solid #E4E7EC', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <span aria-hidden style={{ width: 40, height: 40, borderRadius: '50%', background: '#EAF0FB', color: '#0A6CE0', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 }}>{initials(r.name)}</span>
-                      <span style={{ fontWeight: 700, color: '#101828' }}>{r.name}</span>
+            )}
+
+            {view === 'tree' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {tree.map(({ gen, label, people }) => (
+                  <div key={gen} className="anv-card" style={{ padding: 16 }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: '#667085', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 10 }}>{label}</div>
+                    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
+                      {people.map((r) => (
+                        <div key={r.personId} style={{ width: 220 }}>
+                          <PersonCard name={r.name} {...(r.photo ? { photo: r.photo } : {})} badges={badgesFor(r)} onClick={() => open(r.personId)} />
+                        </div>
+                      ))}
                     </div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <Pill tone="green" label={relLabel(r)} />
-                      {region === 'IN' && r.hindi ? <Pill tone="blue" label={r.hindi} /> : null}
-                      <span style={{ fontSize: 12, color: '#667085', textTransform: 'capitalize', alignSelf: 'center' }}>{r.gender}</span>
-                    </div>
-                  </button>
+                  </div>
                 ))}
+                <p style={{ fontSize: 12, color: '#98A2B3', textAlign: 'center', margin: 0 }}>Grouped by generation relative to you. A richer connected tree is coming next.</p>
               </div>
             )}
           </>

@@ -24,6 +24,7 @@ const FIELDS: { group: string; field: RecordField; attr?: boolean }[] = [
   { group: 'About you', field: { key: 'surname', label: 'Surname', category: 'primary', info: 'Family name / last name as on official documents.' } },
   { group: 'About you', field: { key: 'dob', label: 'Date of birth', type: 'date', category: 'primary', controlOptions: { calendar: true }, info: 'Pick day, month and year, or use the calendar. Stored in one standard format; shown in your country’s format.' }, attr: true },
   { group: 'About you', field: { key: 'gender', label: 'Gender', type: 'select', category: 'secondary', options: ['Female', 'Male', 'Other', 'Prefer not to say'], info: 'Optional. Used only where a record requires it; never shared without consent.' }, attr: true },
+  { group: 'About you', field: { key: 'countryOfResidence', label: 'Country of residence', type: 'select', category: 'secondary', options: ['United Kingdom', 'India', 'United States', 'Canada', 'Australia', 'United Arab Emirates', 'Singapore', 'Other'], info: 'Where they live now. Sets which country’s rules apply to their address and documents (e.g. an India resident gets Indian address/ID formats). Their data is stored in your family’s home region.' }, attr: true },
   { group: 'About you', field: { key: 'maritalName', label: 'Marital / former name', category: 'secondary', info: 'A previous or married name, if different from the legal name. Kept as history.' } },
   { group: 'About you', field: { key: 'preferredLanguage', label: 'Preferred language', type: 'select', category: 'additional', options: ['English', 'Hindi', 'Bengali', 'Telugu', 'Tamil', 'Gujarati', 'Punjabi', 'Urdu'], info: 'The language Anvaya uses — labels and field help text are shown in this language where available.' }, attr: true },
 ];
@@ -95,7 +96,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
       setValues({
         displayName: target.displayName ?? '', legalFirstName: target.legalFirstName ?? '', surname: target.surname ?? '',
         maritalName: target.maritalName ?? '', dob: String(a.dob ?? ''), gender: String(a.gender ?? ''),
-        preferredLanguage: String(a.preferredLanguage ?? ''),
+        preferredLanguage: String(a.preferredLanguage ?? ''), countryOfResidence: String(a.countryOfResidence ?? ''),
       });
       setPhoto(String(a.photo ?? ''));
       setContacts(Array.isArray(a.contacts) ? (a.contacts as ContactPoint[]) : []);
@@ -164,7 +165,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   };
 
   const attributesPayload = () => ({
-    dob: values.dob, gender: values.gender, preferredLanguage: values.preferredLanguage, photo,
+    dob: values.dob, gender: values.gender, preferredLanguage: values.preferredLanguage, countryOfResidence: values.countryOfResidence, photo,
     contacts: contacts.filter((c) => c.value.trim()),
     permanentAddress: permanentAddr, residentialAddress: residentialAddr,
     photos: photos.filter((p) => p.url), motherTongue,

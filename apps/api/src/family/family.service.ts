@@ -133,7 +133,7 @@ export class FamilyService {
         { dob: input.dob ?? null, countryOfBirth: input.countryOfBirth ?? null },
         region,
         { scope: 'person', id },
-        `person:${id}:identity`,
+        `person:${id}:${region}`,
       );
     }
     await db.insert(s.persons).values({
@@ -293,7 +293,17 @@ export class FamilyService {
   /** Relatives of the caller — the family ROSTER (circle memberships), NOT the whole circle (which
    *  also holds imported contacts as external persons). Each carries the resolved name + a DERIVED
    *  kinship label (incl. Indian terms). */
-  async relatives(circleId: string, p: Principal): Promise<Array<{ personId: string; name: string; gender: string; label?: string; hindi?: string; relationship?: string }>> {
+  /** Open a person's sealed attributes — tries the canonical region AAD then the legacy identity AAD. */
+  private async openAttrs(person: { id: string; region: string; attributes: unknown }): Promise<Record<string, unknown>> {
+    const sealed = (person.attributes as { __sealed?: unknown } | null)?.__sealed;
+    if (!sealed) return (person.attributes as Record<string, unknown>) ?? {};
+    for (const aad of [`person:${person.id}:${person.region}`, `person:${person.id}:identity`]) {
+      try { return await this.keys.openJson<Record<string, unknown>>(sealed as never, person.region as RegionCode, aad); } catch { /* try next */ }
+    }
+    return {};
+  }
+
+  async relatives(circleId: string, p: Principal): Promise<Array<{ personId: string; name: string; gender: string; photo?: string; generation?: number; label?: string; hindi?: string; relationship?: string }>> {
     const db = this.router.db(p.region);
     const me = await this.callerPersonId(p, circleId);
     // The family roster = memberships in this circle (added family members + the owner). Imported
@@ -323,11 +333,16 @@ export class FamilyService {
           const person = pmap.get(id);
           const name = person ? nameString(await revealPersonNames(this.keys, person)) : id;
           const k = deriveKinship(edges, genderOf, me, id);
-          const out: { personId: string; name: string; gender: string; label?: string; hindi?: string; relationship?: string } = {
+          // Generation relative to YOU: each parent hop -1, each child hop +1, spouse/sibling 0.
+          const generation = k ? k.path.reduce((g, mv) => g + (mv === 'child' || mv === 'stepchild' ? 1 : mv === 'parent' || mv === 'stepparent' ? -1 : 0), 0) : 0;
+          const attrs = person ? await this.openAttrs(person) : {};
+          const out: { personId: string; name: string; gender: string; photo?: string; generation?: number; label?: string; hindi?: string; relationship?: string } = {
             personId: id,
             name: name || id,
             gender: person?.gender ?? 'unknown',
+            generation,
           };
+          if (typeof attrs.photo === 'string' && attrs.photo) out.photo = attrs.photo;
           if (k?.label) out.label = k.label;
           // Native (Indian) kinship term is shown ONLY for India profiles; UK/US see the English label.
           if (k?.hindi && p.region === 'IN') out.hindi = k.hindi;
@@ -351,14 +366,9 @@ export class FamilyService {
     const names = await revealPersonNames(this.keys, person);
     let dob: string | undefined;
     let countryOfBirth: string | undefined;
-    const sealed = (person.attributes as { __sealed?: unknown } | null)?.__sealed;
-    if (sealed) {
-      try {
-        const o = await this.keys.openJson<{ dob?: string | null; countryOfBirth?: string | null }>(sealed as never, p.region, `person:${personId}:identity`);
-        if (o.dob) dob = o.dob;
-        if (o.countryOfBirth) countryOfBirth = o.countryOfBirth;
-      } catch { /* sealed value unreadable in this context — omit */ }
-    }
+    const a = await this.openAttrs(person);
+    if (typeof a.dob === 'string') dob = a.dob;
+    if (typeof a.countryOfBirth === 'string') countryOfBirth = a.countryOfBirth;
     const k = await this.kinshipTo(circleId, p, personId);
     const mem = (await db.select().from(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.personId, personId))))[0];
     const out = {
