@@ -33,32 +33,39 @@ const KIND_FIELD: RecordField = { key: 'nameKind', label: 'Type', type: 'select'
 const AUDIENCE_FIELD: RecordField = { key: 'nameAudience', label: 'Used by', type: 'select', options: AUDIENCE_OPTIONS };
 const kindFromLabel = (l: string): NameKind => (Object.values(Kinds).find((k) => KIND_LABEL[k] === l) ?? 'nickname');
 
-export function AlsoKnownAs() {
-  const { region, names, setNames } = useOnboarding();
+// `personId` scopes this to a specific person — the family member being viewed, or your own
+// profile when omitted. Names load from and save to THAT person's record (not the viewer's).
+export function AlsoKnownAs({ personId: targetPersonId }: { personId?: string } = {}) {
+  const { region } = useOnboarding();
+  const [names, setNames] = useState<PersonName[]>([]);
   const [value, setValue] = useState('');
   const [kind, setKind] = useState<NameKind>('nickname');
   const [audienceScope, setAudienceScope] = useState<AudienceScope>('family');
   const [saved, setSaved] = useState(false);
-  const personId = useRef('');
+  const pidRef = useRef('');
 
-  // Load the persisted "also known as" names for the signed-in person.
+  // Load the persisted "also known as" names for the TARGET person (member or self).
   useEffect(() => {
     if (!apiEnabled()) return;
-    void api.profile.me().then((m) => {
-      if (!m.person) return;
-      personId.current = m.person.id;
-      const aka = (m.person.attributes as Record<string, unknown>).akaNames;
-      if (Array.isArray(aka)) setNames(aka as PersonName[]);
+    setNames([]);
+    const loader = targetPersonId
+      ? api.profile.person(targetPersonId).then((person) => ({ id: person.id, attributes: person.attributes }))
+      : api.profile.me().then((m) => (m.person ? { id: m.person.id, attributes: m.person.attributes } : null));
+    void loader.then((person) => {
+      if (!person) return;
+      pidRef.current = person.id;
+      const aka = (person.attributes as Record<string, unknown>).akaNames;
+      setNames(Array.isArray(aka) ? (aka as PersonName[]) : []);
     }).catch(() => undefined);
-  }, [setNames]);
+  }, [targetPersonId]);
 
-  // Persist the EXACT next list to the person's attributes (resolving the person id on demand
+  // Persist the EXACT next list to the TARGET person's attributes (resolving the id on demand
   // so a save never silently no-ops while the initial load is still in flight).
   const persist = async (next: PersonName[]) => {
     if (!apiEnabled()) return;
-    let pid = personId.current;
+    let pid = pidRef.current || targetPersonId || '';
     if (!pid) {
-      try { const m = await api.profile.me(); if (m.person) { pid = m.person.id; personId.current = pid; } } catch { /* */ }
+      try { const m = await api.profile.me(); if (m.person) { pid = m.person.id; pidRef.current = pid; } } catch { /* */ }
     }
     if (!pid) return;
     try {
@@ -71,7 +78,7 @@ export function AlsoKnownAs() {
     if (!value.trim()) return;
     const now = Date.now();
     const n: PersonName = {
-      id: `nm_${Math.random().toString(36).slice(2, 10)}`, personId: personId.current || 'p_self',
+      id: `nm_${Math.random().toString(36).slice(2, 10)}`, personId: pidRef.current || 'p_self',
       kind, value: value.trim(), audienceScope, temporal: 'current',
       securityLevel: kind === 'legal' ? 'sensitive' : 'personal', isPrimary: false,
       isActive: true, status: 'active', createdAt: now, updatedAt: now,

@@ -374,9 +374,8 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
             )}
           </section>
 
-          {/* "Also known as" loads/saves the SIGNED-IN user's names, so it is shown only on your
-              own profile — never on a family member's (it would leak your aliases onto them). */}
-          {isSelf && <AlsoKnownAs />}
+          {/* "Also known as" — scoped to THIS person (the member, or yourself); never the viewer's. */}
+          {!addMode && <AlsoKnownAs personId={personId} />}
 
           <div style={{ position: 'sticky', bottom: 14, display: 'flex', gap: 14, alignItems: 'center', padding: '12px 16px', borderRadius: 14, background: '#fff', border: '1px solid var(--fam-line)', boxShadow: '0 8px 24px rgba(16,24,40,.12)', zIndex: 5 }}>
             <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={addMode ? saveAdd : saveSelfOrMember} disabled={saving || (!addMode && !targetId)}>
