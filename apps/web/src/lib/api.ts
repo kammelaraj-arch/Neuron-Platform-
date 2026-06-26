@@ -151,6 +151,8 @@ export interface PersonRecord {
   surname: string | null;
   maritalName: string | null;
   attributes: Record<string, unknown>;
+  /** Whether this person manages their own login. Managed members (false) can be invited to claim. */
+  hasAccount?: boolean;
   /** Server access decision when fetched via /persons/:id: 'full' (self or guardian-of-minor)
    *  or 'basic' (another member — sensitive fields withheld). Absent on /me (always full). */
   access?: 'full' | 'basic';
@@ -315,6 +317,12 @@ export const api = {
       call<{ edgeId: string }>(`/circles/${circleId}/members/marriage`, { method: 'POST', body: JSON.stringify(body) }),
     divorce: (circleId: string, body: { aId: string; bId: string; at?: number }) =>
       call<{ ok: true }>(`/circles/${circleId}/members/divorce`, { method: 'POST', body: JSON.stringify(body) }),
+    invite: (circleId: string, personId: string) =>
+      call<{ token: string; claimPath: string; expiresAt: number }>(`/circles/${circleId}/members/${personId}/invite`, { method: 'POST' }),
+    invites: (circleId: string) =>
+      call<Array<{ id: string; toPersonId: string | null; toName: string; state: string; expiresAt: number | null; createdAt: number }>>(`/circles/${circleId}/members/invites`),
+    revokeInvite: (circleId: string, id: string) =>
+      call<{ ok: true }>(`/circles/${circleId}/members/invites/${id}/revoke`, { method: 'POST' }),
   },
   // Platform Admin → Configuration management: per-fabric data sources + typed connection
   // config (DB/API/address/OAuth/storage). Platform admin only.

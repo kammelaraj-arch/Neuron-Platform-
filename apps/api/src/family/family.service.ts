@@ -17,6 +17,10 @@ import {
   MatchSignal,
   type CandidateMatch,
   type ResolutionDecision,
+  generateMagicToken,
+  expiryFrom,
+  transitionRequest,
+  effectiveState,
 } from '@anvaya/domain';
 import {
   Gender,
@@ -390,6 +394,55 @@ export class FamilyService {
     if (mem?.relationship) out.relationship = mem.relationship;
     if (mem?.since != null) out.since = mem.since;
     return out;
+  }
+
+  // --- Consent: invite a managed member to claim & self-manage their own record -----------------
+  // Creates a connection_request (claim_managed) + a one-time magic-link token (only its hash is
+  // stored). The inviter shares the returned link; the invitee claims it to manage their own record.
+  async invite(circleId: string, p: Principal, personId: string): Promise<{ token: string; claimPath: string; expiresAt: number }> {
+    const db = this.router.db(p.region);
+    const person = (await db.select().from(s.persons).where(and(eq(s.persons.id, personId), eq(s.persons.circleId, circleId))))[0];
+    if (!person) throw new BadRequestException('Member not found in this family');
+    if (person.hasAccount) throw new BadRequestException('This person already manages their own account');
+    const me = await this.callerPersonId(p, circleId);
+    const { token, tokenHash } = generateMagicToken();
+    const now = Date.now();
+    const expiresAt = expiryFrom(now);
+    // Supersede any earlier pending invite for the same person (one live invite per member).
+    const prior = await db.select().from(s.connectionRequests).where(and(eq(s.connectionRequests.circleId, circleId), eq(s.connectionRequests.toPersonId, personId), eq(s.connectionRequests.state, 'pending')));
+    for (const r of prior) await db.update(s.connectionRequests).set({ state: 'revoked', updatedBy: p.userId, updatedAt: now }).where(eq(s.connectionRequests.id, r.id));
+    await db.insert(s.connectionRequests).values({
+      id: rid('cr_'), circleId, region: p.region, kind: 'claim_managed',
+      fromPersonId: me, toPersonId: personId, tokenHash, state: 'pending', expiresAt,
+      status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
+    });
+    return { token, claimPath: `/claim?token=${token}`, expiresAt };
+  }
+
+  /** Pending/active invitations in the circle, with the invitee's resolved name + effective state. */
+  async invites(circleId: string, p: Principal): Promise<Array<{ id: string; toPersonId: string | null; toName: string; state: string; expiresAt: number | null; createdAt: number }>> {
+    const db = this.router.db(p.region);
+    const rows = await db.select().from(s.connectionRequests).where(and(eq(s.connectionRequests.circleId, circleId), eq(s.connectionRequests.status, 'active')));
+    const now = Date.now();
+    const ids = [...new Set(rows.map((r) => r.toPersonId).filter((x): x is string => !!x))];
+    const persons = ids.length ? await db.select().from(s.persons).where(inArray(s.persons.id, ids)) : [];
+    const nameOf = new Map<string, string>();
+    for (const pr of persons) nameOf.set(pr.id, nameString(await revealPersonNames(this.keys, pr)) || pr.id);
+    return rows.map((r) => ({
+      id: r.id, toPersonId: r.toPersonId, toName: r.toPersonId ? (nameOf.get(r.toPersonId) ?? r.toPersonId) : '—',
+      state: effectiveState({ state: r.state as never, expiresAt: r.expiresAt }, now), expiresAt: r.expiresAt, createdAt: r.createdAt,
+    }));
+  }
+
+  /** Revoke a pending invitation (consent state machine guards the transition). */
+  async revokeInvite(circleId: string, p: Principal, id: string): Promise<{ ok: boolean }> {
+    const db = this.router.db(p.region);
+    const row = (await db.select().from(s.connectionRequests).where(and(eq(s.connectionRequests.id, id), eq(s.connectionRequests.circleId, circleId))))[0];
+    if (!row) throw new BadRequestException('Invitation not found');
+    const now = Date.now();
+    const next = transitionRequest(effectiveState({ state: row.state as never, expiresAt: row.expiresAt }, now), 'revoked');
+    await db.update(s.connectionRequests).set({ state: next, updatedBy: p.userId, updatedAt: now }).where(eq(s.connectionRequests.id, id));
+    return { ok: true };
   }
 
   /** The family GRAPH for the connected tree: nodes (incl. YOU) with name/photo/gender/generation

@@ -66,6 +66,9 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [access, setAccess] = useState<'full' | 'basic'>('full');
+  const [memberHasAccount, setMemberHasAccount] = useState(false);
+  const [inviteLink, setInviteLink] = useState('');
+  const [inviting, setInviting] = useState(false);
   // Add-mode relationship picker.
   const [flow, setFlow] = useState<AddFlow>('immediate');
   const [relChoice, setRelChoice] = useState('');
@@ -89,6 +92,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
       const target = personId ? await api.profile.person(personId) : m.person;
       if (!target) { setLoading(false); return; }
       setAccess(personId && (target as { access?: 'full' | 'basic' }).access === 'basic' ? 'basic' : 'full');
+      setMemberHasAccount(!!(target as { hasAccount?: boolean }).hasAccount);
       setTargetId(target.id);
       setProfileRef(target.profileRef ?? '');
       setAccountRef(personId ? '' : (m.user.accountRef ?? ''));
@@ -228,6 +232,17 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
     } finally {
       setSaving(false);
     }
+  };
+
+  const sendInvite = async () => {
+    if (!circleId || !personId || inviting) return;
+    setInviting(true);
+    try {
+      const r = await api.family.invite(circleId, personId);
+      setInviteLink(typeof window !== 'undefined' ? window.location.origin + r.claimPath : r.claimPath);
+    } catch (e) {
+      setMsg(e instanceof ApiError ? e.message : 'Could not create an invitation.');
+    } finally { setInviting(false); }
   };
 
   const initial = (values.displayName || 'A').slice(0, 1).toUpperCase();
@@ -385,6 +400,31 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
               </div>
             )}
           </section>
+
+          {/* Invite a MANAGED member (no login of their own) to claim & self-manage their record. */}
+          {personId && !addMode && access === 'full' && !memberHasAccount && (
+            <section className="anv-card" style={{ padding: 20, background: '#F5F8FF', border: '1px solid #D6E4FF' }}>
+              <h3 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: '#1F2A3D' }}>Let {values.displayName || 'them'} manage their own record</h3>
+              <p style={{ margin: '0 0 14px', fontSize: 13, color: '#475467', lineHeight: 1.5 }}>
+                They don’t have their own Anvaya account yet. Invite them to claim and manage their own profile — your family link stays, but their personal data becomes theirs to control. (One real person = one account; the link never duplicates them.)
+              </p>
+              {!inviteLink ? (
+                <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={sendInvite} disabled={inviting}>
+                  <Icon name="share" size={15} color="#fff" /> {inviting ? 'Creating…' : 'Create invitation link'}
+                </button>
+              ) : (
+                <div>
+                  <p style={{ margin: '0 0 8px', fontSize: 12.5, color: '#475467' }}>Share this one-time link with them (valid 7 days). Email delivery is coming; for now copy and send it yourself.</p>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <code style={{ flex: 1, minWidth: 240, fontSize: 12, background: '#fff', border: '1px solid #D6E4FF', borderRadius: 8, padding: '8px 10px', wordBreak: 'break-all' }}>{inviteLink}</code>
+                    <button type="button" className="anv-btn" onClick={() => { if (typeof navigator !== 'undefined' && navigator.clipboard) void navigator.clipboard.writeText(inviteLink); setMsg('Invitation link copied.'); }}>
+                      <Icon name="paperclip" size={14} /> Copy
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
 
           {/* "Also known as" — scoped to THIS person (the member, or yourself); never the viewer's. */}
           {!addMode && !isReadOnly && <AlsoKnownAs personId={personId} />}

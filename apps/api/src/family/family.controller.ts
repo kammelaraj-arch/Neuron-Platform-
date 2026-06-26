@@ -118,6 +118,27 @@ export class FamilyController {
     return { edgeId: id };
   }
 
+  /** Invite a managed member to claim & self-manage their own record (returns a one-time link). */
+  @Post(':personId/invite')
+  async invite(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Param('personId') personId: string) {
+    await this.access.assertManager(p, circleId);
+    return this.family.invite(circleId, p, personId);
+  }
+
+  /** Pending/active invitations in the circle. */
+  @Get('invites')
+  async invites(@CurrentUser() p: Principal, @Param('circleId') circleId: string) {
+    await this.access.assertMember(p, circleId);
+    return this.family.invites(circleId, p);
+  }
+
+  /** Revoke a pending invitation. */
+  @Post('invites/:id/revoke')
+  async revokeInvite(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Param('id') id: string) {
+    await this.access.assertManager(p, circleId);
+    return this.family.revokeInvite(circleId, p, id);
+  }
+
   /** RecordDivorce — close the active spouse_of edge (never deletes it). */
   @Post('divorce')
   async divorce(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Body() b: { aId?: string; bId?: string; at?: number }) {
