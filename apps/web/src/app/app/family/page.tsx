@@ -7,12 +7,12 @@
 // the grid. Built entirely on the control library — SegmentedControl + DataGrid + MetadataField
 // (no raw inputs), per the platform standard.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ThemeProvider, DataGrid, SegmentedControl, Icon } from '@anvaya/ui-web';
 import type { GridDataSource } from '@anvaya/ui-core';
 import { MetadataField, createDefaultRegistry } from '@anvaya/metadata-renderer';
 import { recordFieldContract } from '@/lib/record-contracts';
-import { api, apiEnabled, ApiError, type Relative, type AddFlow, type AddRelativeInput } from '@/lib/api';
+import { api, apiEnabled, ApiError, type Relative, type RelativeDetail, type AddFlow, type AddRelativeInput } from '@/lib/api';
 import { Pill } from '@/components/cells';
 
 const registry = createDefaultRegistry();
@@ -69,6 +69,58 @@ interface MemberRow { personId: string; name: string }
 
 const blankForm = { name: '', relationship: '', gender: '', socialLabel: '', relatedTo: '', email: '', phone: '', dob: '' };
 
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  return (parts[0]![0]! + (parts.length > 1 ? parts[parts.length - 1]![0]! : '')).toUpperCase();
+}
+
+// Read-only profile detail (no inputs — display only). Shows the full record for a selected member.
+function DetailPanel({ detail, busy, showHindi, onClose }: { detail: RelativeDetail | null; busy: boolean; showHindi: boolean; onClose: () => void }) {
+  const Row = ({ label, value }: { label: string; value: ReactNode }) => (
+    (value === undefined || value === null || value === '') ? null : (
+      <div style={{ display: 'flex', gap: 12, padding: '7px 0', borderBottom: '1px solid #F2F4F7' }}>
+        <span style={{ width: 150, color: '#667085', fontSize: 13 }}>{label}</span>
+        <span style={{ color: '#101828', fontSize: 13.5, fontWeight: 500 }}>{value}</span>
+      </div>
+    )
+  );
+  return (
+    <div className="anv-card" style={{ padding: 18, marginBottom: 16, border: '1px solid #D0D5DD' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {detail && <span aria-hidden style={{ width: 48, height: 48, borderRadius: '50%', background: '#EAF0FB', color: '#0A6CE0', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17 }}>{initials(detail.displayName)}</span>}
+          <div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: '#101828' }}>{busy ? 'Loading…' : detail?.displayName}</div>
+            {detail && (
+              <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                {detail.label && <Pill tone="green" label={detail.label.charAt(0).toUpperCase() + detail.label.slice(1)} />}
+                {showHindi && detail.hindi ? <Pill tone="blue" label={detail.hindi} /> : null}
+                {detail.hasAccount ? <Pill tone="grey" label="Has account" /> : <Pill tone="amber" label="Managed" />}
+              </div>
+            )}
+          </div>
+        </div>
+        <button type="button" className="anv-btn" onClick={onClose} aria-label="Close details"><Icon name="close" size={15} color="#667085" /></button>
+      </div>
+      {detail && (
+        <div style={{ marginTop: 14 }}>
+          <Row label="Legal first name" value={detail.legalFirstName} />
+          <Row label="Surname" value={detail.surname} />
+          <Row label="Marital name" value={detail.maritalName} />
+          <Row label="Relationship" value={detail.relationship?.replace(/_of$/, '').replace(/_/g, ' ')} />
+          <Row label="Gender" value={<span style={{ textTransform: 'capitalize' }}>{detail.gender}</span>} />
+          <Row label="Date of birth" value={detail.dob} />
+          <Row label="Country of birth" value={detail.countryOfBirth} />
+          <Row label="Email" value={detail.emails.join(', ')} />
+          <Row label="Phone" value={detail.phones.join(', ')} />
+          <Row label="Identity assurance" value={detail.assuranceLevel.replace(/_/g, ' ')} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function FamilyPage() {
   const [circleId, setCircleId] = useState<string | null>(null);
   const [region, setRegion] = useState<string>('UK');
@@ -79,6 +131,22 @@ export default function FamilyPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null);
   const [enabled] = useState(apiEnabled());
+  const [view, setView] = useState<'grid' | 'cards'>('grid');
+  const [detail, setDetail] = useState<RelativeDetail | null>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+
+  const openDetail = useCallback(async (personId: string) => {
+    if (!circleId) return;
+    setDetailBusy(true);
+    setDetail(null);
+    try {
+      setDetail(await api.family.memberDetail(circleId, personId));
+    } catch {
+      setMsg({ tone: 'err', text: 'Could not load details.' });
+    } finally {
+      setDetailBusy(false);
+    }
+  }, [circleId]);
 
   const load = useCallback(async (cid: string) => {
     const [rels, mems] = await Promise.all([api.family.relatives(cid), api.family.members(cid)]);
@@ -216,19 +284,53 @@ export default function FamilyPage() {
           </div>
         </div>
 
+        {(detailBusy || detail) && (
+          <DetailPanel detail={detail} busy={detailBusy} showHindi={region === 'IN'} onClose={() => setDetail(null)} />
+        )}
+
         {relatives.length > 0 ? (
-          <DataGrid<Relative>
-            source={source}
-            title="Your relatives"
-            theme="graphite"
-            pageSize={12}
-            rowKey={(r) => r.personId}
-            searchPlaceholder="Search relatives…"
-            cellRenderers={{
-              hindi: (r: Relative) => (r.hindi ? <Pill tone="blue" label={r.hindi} /> : <span style={{ color: '#98A2B3' }}>—</span>),
-              gender: (r: Relative) => <span style={{ textTransform: 'capitalize', color: '#475467' }}>{r.gender}</span>,
-            }}
-          />
+          <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '4px 2px 12px' }}>
+              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#101828' }}>Your relatives <span style={{ color: '#98A2B3', fontWeight: 500 }}>({relatives.length})</span></h2>
+              <SegmentedControl
+                options={[{ value: 'grid', label: 'Grid' }, { value: 'cards', label: 'Cards' }]}
+                value={view}
+                onChange={(v) => setView(v as 'grid' | 'cards')}
+                ariaLabel="Relatives display"
+              />
+            </div>
+            {view === 'grid' ? (
+              <DataGrid<Relative>
+                source={source}
+                theme="graphite"
+                pageSize={12}
+                rowKey={(r) => r.personId}
+                searchPlaceholder="Search relatives…"
+                cellRenderers={{
+                  hindi: (r: Relative) => (r.hindi ? <Pill tone="blue" label={r.hindi} /> : <span style={{ color: '#98A2B3' }}>—</span>),
+                  gender: (r: Relative) => <span style={{ textTransform: 'capitalize', color: '#475467' }}>{r.gender}</span>,
+                }}
+                rowActions={[{ label: 'View', icon: 'eye', onClick: (r) => { void openDetail(r.personId); } }]}
+              />
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
+                {relatives.map((r) => (
+                  <button key={r.personId} type="button" onClick={() => void openDetail(r.personId)} className="anv-card"
+                    style={{ padding: 16, textAlign: 'left', cursor: 'pointer', border: '1px solid #E4E7EC', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span aria-hidden style={{ width: 40, height: 40, borderRadius: '50%', background: '#EAF0FB', color: '#0A6CE0', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 }}>{initials(r.name)}</span>
+                      <span style={{ fontWeight: 700, color: '#101828' }}>{r.name}</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <Pill tone="green" label={relLabel(r)} />
+                      {region === 'IN' && r.hindi ? <Pill tone="blue" label={r.hindi} /> : null}
+                      <span style={{ fontSize: 12, color: '#667085', textTransform: 'capitalize', alignSelf: 'center' }}>{r.gender}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
         ) : (
           <div className="anv-card" style={{ padding: 24, textAlign: 'center', color: '#667085' }}>
             No relatives yet — add your first family member above.

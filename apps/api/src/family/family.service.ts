@@ -338,6 +338,50 @@ export class FamilyService {
     );
   }
 
+  /** Full profile-style detail for one family member: revealed names, contact points, sealed
+   *  DOB/country (opened), gender, assurance, account status, membership + derived kinship. */
+  async memberDetail(circleId: string, p: Principal, personId: string): Promise<{
+    personId: string; displayName: string; legalFirstName: string | null; surname: string | null; maritalName: string | null;
+    gender: string; assuranceLevel: string; hasAccount: boolean; emails: string[]; phones: string[];
+    dob?: string; countryOfBirth?: string; label?: string; hindi?: string; relationship?: string; since?: number;
+  }> {
+    const db = this.router.db(p.region);
+    const person = (await db.select().from(s.persons).where(and(eq(s.persons.id, personId), eq(s.persons.circleId, circleId))))[0];
+    if (!person) throw new BadRequestException('Member not found in this family');
+    const names = await revealPersonNames(this.keys, person);
+    let dob: string | undefined;
+    let countryOfBirth: string | undefined;
+    const sealed = (person.attributes as { __sealed?: unknown } | null)?.__sealed;
+    if (sealed) {
+      try {
+        const o = await this.keys.openJson<{ dob?: string | null; countryOfBirth?: string | null }>(sealed as never, p.region, `person:${personId}:identity`);
+        if (o.dob) dob = o.dob;
+        if (o.countryOfBirth) countryOfBirth = o.countryOfBirth;
+      } catch { /* sealed value unreadable in this context — omit */ }
+    }
+    const k = await this.kinshipTo(circleId, p, personId);
+    const mem = (await db.select().from(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.personId, personId))))[0];
+    const out = {
+      personId,
+      displayName: nameString(names) || personId,
+      legalFirstName: names.legalFirstName ?? null,
+      surname: names.surname ?? null,
+      maritalName: names.maritalName ?? null,
+      gender: person.gender,
+      assuranceLevel: person.assuranceLevel,
+      hasAccount: person.hasAccount,
+      emails: person.emails ?? [],
+      phones: person.phones ?? [],
+    } as Awaited<ReturnType<FamilyService['memberDetail']>>;
+    if (dob) out.dob = dob;
+    if (countryOfBirth) out.countryOfBirth = countryOfBirth;
+    if (k.label) out.label = k.label;
+    if (k.hindi) out.hindi = k.hindi;
+    if (mem?.relationship) out.relationship = mem.relationship;
+    if (mem?.since != null) out.since = mem.since;
+    return out;
+  }
+
   /** Just the derived label between the caller and one person (for a profile header etc.). */
   async kinshipTo(circleId: string, p: Principal, targetId: string): Promise<{ label?: string; hindi?: string }> {
     const list = await this.relatives(circleId, p);

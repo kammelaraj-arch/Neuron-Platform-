@@ -201,6 +201,11 @@ export interface AddRelativeInput {
   linkToPersonId?: string;
 }
 export interface AddRelativeResult { personId: string; decision: 'link_existing' | 'auto_merge' | 'confirm' | 'create_new'; possibleMatches: string[]; reused: boolean }
+export interface RelativeDetail {
+  personId: string; displayName: string; legalFirstName: string | null; surname: string | null; maritalName: string | null;
+  gender: string; assuranceLevel: string; hasAccount: boolean; emails: string[]; phones: string[];
+  dob?: string; countryOfBirth?: string; label?: string; hindi?: string; relationship?: string; since?: number;
+}
 
 // Per-fabric configuration management (data sources + typed connection config).
 export interface ConfigFieldDef { key: string; label: string; type?: string; secret?: boolean; required?: boolean; placeholder?: string }
@@ -291,6 +296,8 @@ export const api = {
   family: {
     relatives: (circleId: string) =>
       call<Relative[]>(`/circles/${circleId}/members/relatives`),
+    memberDetail: (circleId: string, personId: string) =>
+      call<RelativeDetail>(`/circles/${circleId}/members/${personId}/detail`),
     members: (circleId: string) =>
       call<Array<{ personId: string; role: string; relationship: string | null; scope: string[]; since: number; name: string }>>(`/circles/${circleId}/members`),
     addRelative: (circleId: string, body: AddRelativeInput) =>

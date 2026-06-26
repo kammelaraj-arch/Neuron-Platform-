@@ -95,6 +95,13 @@ export class FamilyController {
     return this.family.kinshipTo(circleId, p, personId);
   }
 
+  /** Full profile-style detail for one member (revealed names, contacts, DOB, assurance, kinship). */
+  @Get(':personId/detail')
+  async memberDetail(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Param('personId') personId: string) {
+    await this.access.assertMember(p, circleId);
+    return this.family.memberDetail(circleId, p, personId);
+  }
+
   /** RecordMarriage — open a spouse_of edge. */
   @Post('marriage')
   async marriage(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Body() b: { aId?: string; bId?: string; at?: number }) {
