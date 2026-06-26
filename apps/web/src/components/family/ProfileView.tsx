@@ -15,7 +15,7 @@ import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput } from '
 import { useOnboarding } from '@/context/onboarding';
 import { AlsoKnownAs } from '@/components/family/AlsoKnownAs';
 import { AUDIENCE_LABEL, AUDIENCE_OPTIONS, audienceFromLabel } from '@/lib/audiences';
-import { localeForLanguage, LANGUAGE_NAMES, FLUENCY_LEVELS } from '@/lib/locales';
+import { localeForLanguage, LANGUAGE_NAMES, FLUENCY_LEVELS, languagesForCountry, primaryLanguageFor } from '@/lib/locales';
 import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, GENDERS, genderCode, FLOW_OPTS, COUNTRIES } from '@/lib/family-relationships';
 
 const FIELDS: { group: string; field: RecordField; attr?: boolean }[] = [
@@ -122,6 +122,17 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   useEffect(() => { void load(); }, [load]);
 
   const set = (k: string, v: string) => setValues((s) => ({ ...s, [k]: v }));
+  // Selecting a country makes the form relevant to where the member lives: the address shape and
+  // ID formats already follow `formCountry`; here we also surface that country's languages first
+  // and default the preferred language + mother tongue to its main language (only when empty or
+  // still the previous country's auto-default, so a value the user actually chose is never lost).
+  const onCountryChange = (v: string) => {
+    const priorPrimary = primaryLanguageFor(values.countryOfResidence);
+    const nextPrimary = primaryLanguageFor(v);
+    const replaceable = (cur: string) => !cur || cur === priorPrimary;
+    setValues((s) => ({ ...s, countryOfResidence: v, preferredLanguage: replaceable(s.preferredLanguage) ? nextPrimary : s.preferredLanguage }));
+    setMotherTongue((mt) => (replaceable(mt) ? nextPrimary : mt));
+  };
   const addContact = (kind: string) => setContacts((c) => [...c, { id: cid(), kind, value: '' }]);
   const setContact = (id: string, patch: Partial<ContactPoint>) => setContacts((c) => c.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const removeContact = (id: string) => setContacts((c) => c.filter((x) => x.id !== id));
@@ -260,6 +271,8 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
 
   const initial = (values.displayName || 'A').slice(0, 1).toUpperCase();
   const uiLocale = localeForLanguage(values.preferredLanguage);
+  // Languages relevant to the selected country, surfaced first in every language picker.
+  const langOptions = languagesForCountry(values.countryOfResidence);
   // The selected country of residence drives the form's JURISDICTION (address shape, ID types,
   // formats). Only supported jurisdictions map; others fall back to your account's region.
   const formCountry: RegionCode = COUNTRY_REGION[values.countryOfResidence] ?? (region as RegionCode);
@@ -319,7 +332,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
                   <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={formCountry} locale={uiLocale} value={relatedTo} onChange={setRelatedTo} />
                 )}
                 <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'immediate' ? 'Relationship to you' : 'Direct relationship', type: 'select', options: relOptions }} country={formCountry} locale={uiLocale} value={relChoice} onChange={setRelChoice} />
-                <LibraryField field={COUNTRY_FIELD} country={formCountry} locale={uiLocale} value={values.countryOfResidence ?? ''} onChange={(v) => set('countryOfResidence', v)} />
+                <LibraryField field={COUNTRY_FIELD} country={formCountry} locale={uiLocale} value={values.countryOfResidence ?? ''} onChange={onCountryChange} />
               </div>
               <p style={{ margin: '10px 0 0', fontSize: 12.5, color: '#667085', lineHeight: 1.5 }}>
                 Country of residence sets which country’s rules apply to their address and documents — e.g. a parent living in India gets Indian address and ID formats. Their record is created in that country’s region; you still manage it.
@@ -339,7 +352,10 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
                     .filter((f) => !(addMode && f.field.key === 'countryOfResidence'))
                     .map(({ field }) => (
                     <div key={field.key}>
-                      <LibraryField field={field} country={formCountry} locale={uiLocale} value={values[field.key] ?? ''} onChange={(v) => set(field.key, v)} />
+                      <LibraryField
+                        field={field.key === 'preferredLanguage' ? { ...field, options: langOptions } : field}
+                        country={formCountry} locale={uiLocale} value={values[field.key] ?? ''}
+                        onChange={field.key === 'countryOfResidence' ? onCountryChange : (v) => set(field.key, v)} />
                     </div>
                   ))}
                 </div>
@@ -382,7 +398,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
           <section className="anv-card" style={{ padding: 20 }}>
             <h3 style={{ margin: '0 0 4px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Languages</h3>
             <div style={{ maxWidth: 360, marginBottom: 16 }}>
-              <LibraryField field={MOTHER_TONGUE_FIELD} country={formCountry} locale={uiLocale} value={motherTongue} onChange={setMotherTongue} />
+              <LibraryField field={{ ...MOTHER_TONGUE_FIELD, options: langOptions }} country={formCountry} locale={uiLocale} value={motherTongue} onChange={setMotherTongue} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
               <h4 style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: '#1F2A3D', flex: 1 }}>Known languages</h4>
@@ -394,7 +410,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {languages.map((l) => (
                   <div key={l.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <div style={{ flex: 1 }}><LibraryField field={KNOWN_LANGUAGE_FIELD} country={formCountry} locale={uiLocale} value={l.language} onChange={(v) => setLanguageRow(l.id, { language: v })} /></div>
+                    <div style={{ flex: 1 }}><LibraryField field={{ ...KNOWN_LANGUAGE_FIELD, options: langOptions }} country={formCountry} locale={uiLocale} value={l.language} onChange={(v) => setLanguageRow(l.id, { language: v })} /></div>
                     <div style={{ width: 200 }}><LibraryField field={FLUENCY_FIELD} country={formCountry} locale={uiLocale} value={l.fluency} onChange={(v) => setLanguageRow(l.id, { fluency: v })} /></div>
                     <button type="button" className="anv-btn" onClick={() => removeLanguageRow(l.id)} aria-label="Remove"><Icon name="close" size={13} /></button>
                   </div>

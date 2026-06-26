@@ -78,3 +78,43 @@ const LANGUAGE_TO_LOCALE: Record<string, string> = {
 export function localeForLanguage(name: string | undefined, fallback = 'en-GB'): string {
   return (name && LANGUAGE_TO_LOCALE[name]) || fallback;
 }
+
+// Common languages by country of residence (English NAME keys), most-spoken first. Used to make
+// the family form relevant to the selected country: when you add a parent living in India, the
+// language pickers surface Indian languages first and default to the country's main language,
+// instead of always showing English. Only languages present in LANGUAGE_NAMES are listed; any
+// country without an entry falls back to the default order (English first).
+const COUNTRY_LANGUAGES: Record<string, string[]> = {
+  India: ['Hindi', 'Bengali', 'Telugu', 'Marathi', 'Tamil', 'Gujarati', 'Urdu', 'Kannada', 'Malayalam', 'Punjabi', 'Odia', 'Assamese', 'English'],
+  'United Kingdom': ['English', 'Welsh'],
+  'United States': ['English'],
+  Canada: ['English'],
+  Australia: ['English'],
+  'New Zealand': ['English'],
+  Ireland: ['English'],
+  Singapore: ['English', 'Tamil'],
+  'United Arab Emirates': ['Urdu', 'English'],
+  Nepal: ['Nepali', 'Hindi', 'English'],
+  Bangladesh: ['Bengali', 'English'],
+  Pakistan: ['Urdu', 'Punjabi', 'Sindhi', 'English'],
+  'Sri Lanka': ['Tamil', 'English'],
+};
+
+const englishName = (label: string): string => label.split(' · ')[0]!;
+
+/** The full language list reordered so the selected country's common languages come first
+ *  (the rest stay available below). Returns the default order when the country is unknown. */
+export function languagesForCountry(country: string | undefined): string[] {
+  const keys = (country && COUNTRY_LANGUAGES[country]) || [];
+  const primary = keys
+    .map((k) => LANGUAGE_NAMES.find((n) => englishName(n) === k))
+    .filter((n): n is string => !!n);
+  if (!primary.length) return LANGUAGE_NAMES;
+  const rest = LANGUAGE_NAMES.filter((n) => !primary.includes(n));
+  return [...primary, ...rest];
+}
+
+/** The main language of a country (the first of its common languages); 'English' if unknown. */
+export function primaryLanguageFor(country: string | undefined): string {
+  return languagesForCountry(country)[0] ?? 'English';
+}
