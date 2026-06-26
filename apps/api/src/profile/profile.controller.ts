@@ -93,10 +93,12 @@ export class ProfileController {
     const attrs = await this.revealAttrs(person);
     const me = await this.access.callerPersonId(p);
     const full = await this.fullAccessTo(p, me, person);
-    if (full) return { ...person, ...names, attributes: attrs, access: 'full' };
+    const dobMs = typeof attrs.dob === 'string' ? Date.parse(attrs.dob) : NaN;
+    const minor = !Number.isNaN(dobMs) && isMinor(dobMs, Date.now(), person.region as RegionCode);
+    if (full) return { ...person, ...names, attributes: attrs, access: 'full', minor };
     // BASIC view of another adult member: name + non-sensitive fields only; sensitive ones withheld.
     const basicAttrs = Object.fromEntries(Object.entries(attrs).filter(([k]) => !SENSITIVE_ATTRS.has(k)));
-    return { ...person, ...names, maritalName: null, attributes: basicAttrs, access: 'basic' };
+    return { ...person, ...names, maritalName: null, attributes: basicAttrs, access: 'basic', minor };
   }
 
   @Patch('persons/:id')

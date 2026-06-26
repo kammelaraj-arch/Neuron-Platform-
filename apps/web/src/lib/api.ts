@@ -153,6 +153,8 @@ export interface PersonRecord {
   attributes: Record<string, unknown>;
   /** Whether this person manages their own login. Managed members (false) can be invited to claim. */
   hasAccount?: boolean;
+  /** Whether this person is under the age of majority (guardian-managed; cannot self-manage). */
+  minor?: boolean;
   /** Server access decision when fetched via /persons/:id: 'full' (self or guardian-of-minor)
    *  or 'basic' (another member — sensitive fields withheld). Absent on /me (always full). */
   access?: 'full' | 'basic';

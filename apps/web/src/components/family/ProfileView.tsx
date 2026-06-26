@@ -67,6 +67,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   const [msg, setMsg] = useState('');
   const [access, setAccess] = useState<'full' | 'basic'>('full');
   const [memberHasAccount, setMemberHasAccount] = useState(false);
+  const [memberMinor, setMemberMinor] = useState(false);
   const [inviteLink, setInviteLink] = useState('');
   const [inviting, setInviting] = useState(false);
   // Add-mode relationship picker.
@@ -93,6 +94,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
       if (!target) { setLoading(false); return; }
       setAccess(personId && (target as { access?: 'full' | 'basic' }).access === 'basic' ? 'basic' : 'full');
       setMemberHasAccount(!!(target as { hasAccount?: boolean }).hasAccount);
+      setMemberMinor(!!(target as { minor?: boolean }).minor);
       setTargetId(target.id);
       setProfileRef(target.profileRef ?? '');
       setAccountRef(personId ? '' : (m.user.accountRef ?? ''));
@@ -403,8 +405,18 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
             )}
           </section>
 
-          {/* Invite a MANAGED member (no login of their own) to claim & self-manage their record. */}
-          {personId && !addMode && access === 'full' && !memberHasAccount && (
+          {/* A minor is guardian-managed — no self-management invite until the age of majority. */}
+          {personId && !addMode && access === 'full' && !memberHasAccount && memberMinor && (
+            <section className="anv-card" style={{ padding: '14px 16px', display: 'flex', gap: 10, alignItems: 'flex-start', background: '#FFF8EB', border: '1px solid #F5D9A8' }}>
+              <Icon name="lock" size={16} color="#9A6700" />
+              <div style={{ fontSize: 13, color: '#7A5700' }}>
+                <strong>Guardian-managed (under 18).</strong> {values.displayName || 'This person'} is a minor, so you manage their record. When they reach the age of majority you’ll be able to invite them to manage it themselves (with an emancipation/handover).
+              </div>
+            </section>
+          )}
+
+          {/* Invite a MANAGED ADULT (no login of their own) to claim & self-manage their record. */}
+          {personId && !addMode && access === 'full' && !memberHasAccount && !memberMinor && (
             <section className="anv-card" style={{ padding: 20, background: '#F5F8FF', border: '1px solid #D6E4FF' }}>
               <h3 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: '#1F2A3D' }}>Let {values.displayName || 'them'} manage their own record</h3>
               <p style={{ margin: '0 0 14px', fontSize: 13, color: '#475467', lineHeight: 1.5 }}>
