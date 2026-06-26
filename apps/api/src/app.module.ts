@@ -10,6 +10,7 @@ import { HealthController } from './health.controller';
 import { ProfileController } from './profile/profile.controller';
 import { FamilyController } from './family/family.controller';
 import { FamilyService } from './family/family.service';
+import { MailSenderService } from './connect/mail-sender.service';
 import { RecordsController } from './records/records.controller';
 import { OpsController } from './ops/ops.controller';
 import { AddressController } from './address/address.controller';
@@ -29,6 +30,7 @@ import { ExtractController } from './extract/extract.controller';
   providers: [
     OrgFederationService,
     ContactsService,
+    MailSenderService,
     FamilyService,
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },

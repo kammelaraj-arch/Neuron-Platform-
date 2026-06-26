@@ -240,6 +240,8 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
     try {
       const r = await api.family.invite(circleId, personId);
       setInviteLink(typeof window !== 'undefined' ? window.location.origin + r.claimPath : r.claimPath);
+      if (r.emailed && 'to' in r.emailed) setMsg(`Invitation emailed to ${r.emailed.to}${r.emailed.via ? ` via ${r.emailed.via}` : ''}.`);
+      else if (r.emailed && 'error' in r.emailed) setMsg(`Link created — couldn’t email it (${r.emailed.error}). Copy and share it below.`);
     } catch (e) {
       setMsg(e instanceof ApiError ? e.message : 'Could not create an invitation.');
     } finally { setInviting(false); }

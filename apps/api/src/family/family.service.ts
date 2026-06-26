@@ -29,6 +29,7 @@ import {
   type RelationshipEdge,
   type RegionCode,
 } from '@anvaya/contracts';
+import { MailSenderService } from '../connect/mail-sender.service';
 import type { Principal } from '../auth/auth.service';
 import * as s from '../db/schema';
 
@@ -62,6 +63,7 @@ export class FamilyService {
     private readonly router: RegionRouter,
     private readonly keys: KeyService,
     private readonly crypto: EncryptionService,
+    private readonly mailer: MailSenderService,
   ) {}
 
   private key(region: string, kind: string, value: string): string {
@@ -399,7 +401,7 @@ export class FamilyService {
   // --- Consent: invite a managed member to claim & self-manage their own record -----------------
   // Creates a connection_request (claim_managed) + a one-time magic-link token (only its hash is
   // stored). The inviter shares the returned link; the invitee claims it to manage their own record.
-  async invite(circleId: string, p: Principal, personId: string): Promise<{ token: string; claimPath: string; expiresAt: number }> {
+  async invite(circleId: string, p: Principal, personId: string): Promise<{ token: string; claimPath: string; expiresAt: number; emailed?: { to: string; via?: string } | { error: string } }> {
     const db = this.router.db(p.region);
     const person = (await db.select().from(s.persons).where(and(eq(s.persons.id, personId), eq(s.persons.circleId, circleId))))[0];
     if (!person) throw new BadRequestException('Member not found in this family');
@@ -416,7 +418,23 @@ export class FamilyService {
       fromPersonId: me, toPersonId: personId, tokenHash, state: 'pending', expiresAt,
       status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
     });
-    return { token, claimPath: `/claim?token=${token}`, expiresAt };
+    const claimUrl = `https://anvaya.one/claim?token=${token}`;
+    // If the member has an email and a circle account can send, deliver the invite by email.
+    const to = (person.emails ?? [])[0];
+    let emailed: { to: string; via?: string } | { error: string } | undefined;
+    if (to) {
+      const inviterName = nameString(await revealPersonNames(this.keys, (await db.select().from(s.persons).where(eq(s.persons.id, me)))[0]!)) || 'Your family';
+      const memberName = nameString(await revealPersonNames(this.keys, person)) || 'there';
+      const html = `<div style="font-family:system-ui,Arial,sans-serif;font-size:15px;color:#1F2A3D">`
+        + `<p>Hi ${memberName},</p>`
+        + `<p>${inviterName} has added you to their family on <b>Anvaya</b> and invited you to manage your own profile and records.</p>`
+        + `<p><a href="${claimUrl}" style="display:inline-block;background:#0A6CE0;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">Claim my record</a></p>`
+        + `<p style="font-size:13px;color:#667085">This one-time link is valid for 7 days. If you didn’t expect this, you can ignore this email.</p>`
+        + `<p style="font-size:13px;color:#667085">— Anvaya</p></div>`;
+      const r = await this.mailer.sendFromCircle(p.region, circleId, p.userId, { to, subject: `${inviterName} invited you to Anvaya`, html });
+      emailed = r.sent ? { to, ...(r.via ? { via: r.via } : {}) } : { error: r.error ?? 'Could not send' };
+    }
+    return { token, claimPath: `/claim?token=${token}`, expiresAt, ...(emailed ? { emailed } : {}) };
   }
 
   /** Pending/active invitations in the circle, with the invitee's resolved name + effective state. */

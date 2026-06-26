@@ -318,7 +318,7 @@ export const api = {
     divorce: (circleId: string, body: { aId: string; bId: string; at?: number }) =>
       call<{ ok: true }>(`/circles/${circleId}/members/divorce`, { method: 'POST', body: JSON.stringify(body) }),
     invite: (circleId: string, personId: string) =>
-      call<{ token: string; claimPath: string; expiresAt: number }>(`/circles/${circleId}/members/${personId}/invite`, { method: 'POST' }),
+      call<{ token: string; claimPath: string; expiresAt: number; emailed?: { to: string; via?: string } | { error: string } }>(`/circles/${circleId}/members/${personId}/invite`, { method: 'POST' }),
     invites: (circleId: string) =>
       call<Array<{ id: string; toPersonId: string | null; toName: string; state: string; expiresAt: number | null; createdAt: number }>>(`/circles/${circleId}/members/invites`),
     revokeInvite: (circleId: string, id: string) =>
