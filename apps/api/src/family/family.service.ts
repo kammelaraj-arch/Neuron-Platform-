@@ -329,7 +329,8 @@ export class FamilyService {
             gender: person?.gender ?? 'unknown',
           };
           if (k?.label) out.label = k.label;
-          if (k?.hindi) out.hindi = k.hindi;
+          // Native (Indian) kinship term is shown ONLY for India profiles; UK/US see the English label.
+          if (k?.hindi && p.region === 'IN') out.hindi = k.hindi;
           const rel = relByPerson.get(id);
           if (rel) out.relationship = rel;
           return out;

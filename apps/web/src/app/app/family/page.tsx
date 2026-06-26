@@ -71,6 +71,7 @@ const blankForm = { name: '', relationship: '', gender: '', socialLabel: '', rel
 
 export default function FamilyPage() {
   const [circleId, setCircleId] = useState<string | null>(null);
+  const [region, setRegion] = useState<string>('UK');
   const [relatives, setRelatives] = useState<Relative[]>([]);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [flow, setFlow] = useState<AddFlow>('immediate');
@@ -90,6 +91,7 @@ export default function FamilyPage() {
     (async () => {
       try {
         const me = await api.me();
+        setRegion(me.region);
         if (me.circleId) {
           setCircleId(me.circleId);
           await load(me.circleId);
@@ -147,15 +149,21 @@ export default function FamilyPage() {
     }
   };
 
+  const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  const relLabel = (r: Relative) => {
+    const raw = r.label ?? (r.relationship ? r.relationship.replace(/_of$/, '').replace(/_/g, ' ') : '');
+    return cap(raw) || '—';
+  };
   const source: GridDataSource<Relative> = useMemo(() => ({
     columns: [
       { key: 'name', header: 'Member', value: (r: Relative) => r.name },
-      { key: 'label', header: 'Relationship', value: (r: Relative) => r.label ?? r.relationship ?? '—' },
-      { key: 'hindi', header: 'Term', value: (r: Relative) => r.hindi ?? '' },
+      { key: 'label', header: 'Relationship', value: relLabel },
+      // Native kinship term is meaningful only for India profiles; hidden for UK/US.
+      ...(region === 'IN' ? [{ key: 'hindi', header: 'Term', value: (r: Relative) => r.hindi ?? '' }] : []),
       { key: 'gender', header: 'Gender', value: (r: Relative) => r.gender },
     ],
     rows: relatives,
-  }), [relatives]);
+  }), [relatives, region]);
 
   if (!enabled) {
     return <div><h1 className="fam-h1">Family members</h1><p className="fam-lead">Sign in to manage your family circle.</p></div>;
