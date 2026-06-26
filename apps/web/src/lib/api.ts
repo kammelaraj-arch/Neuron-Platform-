@@ -30,6 +30,13 @@ export interface MeResponse {
   personId: string | null;
 }
 
+/** Read-only preview shown on the public /claim landing (who/which family is being claimed). */
+export interface ClaimInfo {
+  personName: string;
+  email: string | null;
+  familyName: string | null;
+}
+
 /** One of the accounts a login can switch between (e.g. an India account + a UK account). */
 export interface AccountSummary {
   circleId: string;
@@ -404,6 +411,11 @@ export const api = {
     call<MeResponse>('/auth/accounts', { method: 'POST', body: JSON.stringify({ region, label }) }),
   switchAccount: (circleId: string) =>
     call<MeResponse>('/auth/switch', { method: 'POST', body: JSON.stringify({ circleId }) }),
+  // Claim: a managed family member provisions their own login from an emailed invite (public).
+  claimInfo: (token: string) =>
+    call<ClaimInfo>(`/claim/info?token=${encodeURIComponent(token)}`),
+  claim: (token: string, password: string) =>
+    call<MeResponse>('/claim', { method: 'POST', body: JSON.stringify({ token, password }) }),
   records: {
     list: (category?: string, type?: string, history?: boolean) => {
       const q = new URLSearchParams();

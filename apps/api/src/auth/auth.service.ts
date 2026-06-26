@@ -1,13 +1,14 @@
 import { Injectable, ConflictException, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { and, eq, inArray } from 'drizzle-orm';
-import { createAccount, accountReference, profileReference } from '@anvaya/domain';
-import type { RegionCode, EnvelopeEnvelope } from '@anvaya/contracts';
+import { createAccount, accountReference, profileReference, hashToken, effectiveState, transitionRequest } from '@anvaya/domain';
+import { ConnectionRequestState } from '@anvaya/contracts';
+import type { RegionCode, EnvelopeEnvelope, ConnectionRequestState as ConnReqState } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { GraphRepo } from '../graph/graph-repo';
 import { EncryptionService } from '../crypto/encryption.service';
 import { KeyService } from '../crypto/key.service';
-import { sealedPersonNameColumns, graphNameToken } from '../profile/person-names';
+import { sealedPersonNameColumns, graphNameToken, revealPersonNames, nameString } from '../profile/person-names';
 import { regimesFor } from '../db/regime';
 import { isLocked as loginLocked, recordFailure, clearAttempts } from '../security/lockout';
 import { normalizeEmail, usernameKey, sealedIdentityColumns, revealIdentity } from './identity';
@@ -290,5 +291,123 @@ export class AuthService {
     }
 
     return { userId: p.userId, region, circleId };
+  }
+
+  // --- Claim: a managed family member provisions their OWN login from an invite ------------------
+  // A guardian/owner invited this person (family.invite → a `claim_managed` connection_request +
+  // one-time magic-link token). Here the invitee accepts the link and gets an Account bound to the
+  // EXISTING Person — no new person/circle is minted (Principle 0: one human = at most one Account).
+  // Cross-region aware: the invite lives in the family's circle region, but the Person may reside in
+  // their own country cell; both are located by scanning cells.
+
+  /** Locate a pending claim invite by its magic-link token, scanning every cell (the request lives
+   *  in the inviter's circle region). Returns the request row + that region. */
+  private async findClaimRequest(token: string): Promise<{ row: typeof s.connectionRequests.$inferSelect; region: RegionCode }> {
+    const tokenHash = hashToken(token);
+    for (const region of this.router.regions()) {
+      const row = (await this.router.db(region).select().from(s.connectionRequests)
+        .where(and(eq(s.connectionRequests.tokenHash, tokenHash), eq(s.connectionRequests.kind, 'claim_managed'))))[0];
+      if (row) return { row, region };
+    }
+    throw new BadRequestException('This claim link is invalid or has already been used.');
+  }
+
+  /** Find a Person across cells (a cross-region member resides in their own country cell). */
+  private async findPersonAcrossCells(id: string): Promise<{ row: typeof s.persons.$inferSelect; region: RegionCode } | undefined> {
+    for (const region of this.router.regions()) {
+      const row = (await this.router.db(region).select().from(s.persons).where(eq(s.persons.id, id)))[0];
+      if (row) return { row, region };
+    }
+    return undefined;
+  }
+
+  /** Read-only invite preview for the public /claim landing: who/what is being claimed. */
+  async claimInfo(token: string): Promise<{ personName: string; email: string | null; familyName: string | null }> {
+    const { row, region } = await this.findClaimRequest(token);
+    const state = effectiveState({ state: row.state as ConnReqState, expiresAt: row.expiresAt }, Date.now());
+    if (state !== ConnectionRequestState.pending) {
+      throw new BadRequestException(state === ConnectionRequestState.expired
+        ? 'This claim link has expired. Ask your family to send a new invitation.'
+        : 'This claim link is no longer valid.');
+    }
+    const found = row.toPersonId ? await this.findPersonAcrossCells(row.toPersonId) : undefined;
+    const personName = found ? nameString(await revealPersonNames(this.keys, found.row)) || 'your profile' : 'your profile';
+    const email = found ? this.personEmail(found.row) : null;
+    // The circle/organisation lives in the invite's (circle) region.
+    const circle = (await this.router.db(region).select().from(s.circles).where(eq(s.circles.circleId, row.circleId)))[0];
+    const org = circle ? (await this.router.db(region).select().from(s.organisations).where(eq(s.organisations.id, circle.organisationId)))[0] : undefined;
+    return { personName, email, familyName: org?.name ?? null };
+  }
+
+  private personEmail(person: typeof s.persons.$inferSelect): string | null {
+    const fromList = (person.emails ?? [])[0];
+    if (fromList) return fromList;
+    const attrEmail = (person.attributes as { email?: unknown } | null)?.email;
+    return typeof attrEmail === 'string' && attrEmail ? attrEmail : null;
+  }
+
+  /**
+   * Accept a claim invite and provision the invitee's Account, bound to the EXISTING Person.
+   * Steps: validate the token + pending state → locate the Person across cells → enforce
+   * Principle 0 (no second account, no existing login for that email) → create the user +
+   * user_account in the Common DB pointing at the existing person/circle → raise the Person's
+   * assurance to contact_verified + flip hasAccount → mark the request accepted. Returns the
+   * Principal so the controller can set the session cookie (auto-login).
+   */
+  async claimByToken(token: string, password: string): Promise<Principal> {
+    if (!password || password.length < 8) throw new BadRequestException('Choose a password of at least 8 characters.');
+    const { row, region: circleRegion } = await this.findClaimRequest(token);
+    const now = Date.now();
+    if (effectiveState({ state: row.state as ConnReqState, expiresAt: row.expiresAt }, now) !== ConnectionRequestState.pending) {
+      throw new BadRequestException('This claim link has expired or has already been used.');
+    }
+    if (!row.toPersonId) throw new BadRequestException('This claim link is not linked to a profile.');
+    const found = await this.findPersonAcrossCells(row.toPersonId);
+    if (!found) throw new BadRequestException('The profile for this claim no longer exists.');
+    const { row: person, region: personRegion } = found;
+    if (person.hasAccount) throw new ConflictException('This profile already has an account — please sign in instead.');
+    const email = this.personEmail(person);
+    if (!email) throw new BadRequestException('This profile has no email address to bind an account to.');
+
+    // Principle 0: one human = at most one Account. Reject if a login already exists for this email.
+    const common = this.common();
+    const uk = usernameKey(this.crypto, email);
+    const existing = await common.select({ id: s.users.id }).from(s.users)
+      .where(inArray(s.users.username, [uk, email, normalizeEmail(email)]));
+    if (existing.length) throw new ConflictException('An account with this email already exists — please sign in instead.');
+
+    // The Account belongs to the family circle (its region); the Person's personal data stays in
+    // their own residency cell and is reached cross-region by the profile/family services.
+    const circleDb = this.router.db(circleRegion);
+    const circle = (await circleDb.select().from(s.circles).where(eq(s.circles.circleId, row.circleId)))[0];
+    if (!circle) throw new BadRequestException('The family for this claim no longer exists.');
+    const org = (await circleDb.select().from(s.organisations).where(eq(s.organisations.id, circle.organisationId)))[0];
+
+    const userId = `u_${rid()}`;
+    const by = userId;
+    const displayName = nameString(await revealPersonNames(this.keys, person)) || email;
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    await common.insert(s.users).values({
+      id: userId, organisationId: circle.organisationId, personId: person.id, accountRef: accountReference(),
+      ...sealedIdentityColumns(this.crypto, userId, email, displayName), passwordHash, region: circleRegion,
+      mustChangePassword: false, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now,
+    });
+    await common.insert(s.userAccounts).values({
+      userId, circleId: circle.circleId, organisationId: circle.organisationId, personId: person.id,
+      region: circleRegion, label: org?.name ?? 'My family', isDefault: true, status: 'active',
+      createdBy: by, updatedBy: by, createdAt: now, updatedAt: now,
+    });
+    // The Person now self-manages, and accepting an emailed link raises identity assurance.
+    await this.router.db(personRegion).update(s.persons)
+      .set({ hasAccount: true, assuranceLevel: 'contact_verified', updatedBy: by, updatedAt: now })
+      .where(eq(s.persons.id, person.id));
+    // Close the consent request (guarded transition).
+    const next = transitionRequest(effectiveState({ state: row.state as ConnReqState, expiresAt: row.expiresAt }, now), ConnectionRequestState.accepted);
+    await circleDb.update(s.connectionRequests)
+      .set({ state: next, updatedBy: by, updatedAt: now })
+      .where(eq(s.connectionRequests.id, row.id));
+
+    return { userId, region: circleRegion, circleId: circle.circleId };
   }
 }
