@@ -199,7 +199,7 @@ export interface ContactInput extends Partial<ContactDetails> { name?: string; d
 export type CompanyInput = ContactInput;
 
 // Family — a relative with a DERIVED kinship label (English + Indian term) and gender.
-export interface Relative { personId: string; name: string; gender: string; photo?: string; generation?: number; label?: string; hindi?: string; relationship?: string }
+export interface Relative { personId: string; name: string; gender: string; photo?: string; generation?: number; label?: string; hindi?: string; relationship?: string; documents?: number }
 export interface FamilyGraphNode { personId: string; name: string; photo?: string; gender: string; generation: number; label: string; isYou: boolean }
 export interface FamilyGraphEdge { from: string; to: string; type: 'parent' | 'spouse' | 'sibling'; step?: boolean }
 export interface FamilyGraph { nodes: FamilyGraphNode[]; edges: FamilyGraphEdge[] }

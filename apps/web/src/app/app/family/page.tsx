@@ -50,10 +50,11 @@ export default function FamilyPage() {
     return cap(raw) || '—';
   };
   const open = (personId: string) => router.push(`/app/family/${personId}`);
-  const badgesFor = (r: Relative): { label: string; tone: 'green' | 'blue' | 'grey' }[] => {
-    const out: { label: string; tone: 'green' | 'blue' | 'grey' }[] = [{ label: relLabel(r), tone: 'green' }];
+  const badgesFor = (r: Relative): { label: string; tone: 'green' | 'blue' | 'grey' | 'violet' }[] => {
+    const out: { label: string; tone: 'green' | 'blue' | 'grey' | 'violet' }[] = [{ label: relLabel(r), tone: 'green' }];
     if (region === 'IN' && r.hindi) out.push({ label: r.hindi, tone: 'blue' });
     if (r.gender && r.gender !== 'unknown') out.push({ label: cap(r.gender), tone: 'grey' });
+    if (r.documents) out.push({ label: `${r.documents} document${r.documents === 1 ? '' : 's'}`, tone: 'violet' });
     return out;
   };
 
@@ -63,6 +64,7 @@ export default function FamilyPage() {
       { key: 'label', header: 'Relationship', value: relLabel },
       ...(region === 'IN' ? [{ key: 'hindi', header: 'Term', value: (r: Relative) => r.hindi ?? '' }] : []),
       { key: 'gender', header: 'Gender', value: (r: Relative) => r.gender },
+      { key: 'documents', header: 'Documents', value: (r: Relative) => (r.documents ? String(r.documents) : '—') },
     ],
     rows: relatives,
   }), [relatives, region]);
@@ -114,6 +116,7 @@ export default function FamilyPage() {
                 cellRenderers={{
                   hindi: (r: Relative) => (r.hindi ? <Pill tone="blue" label={r.hindi} /> : <span style={{ color: '#98A2B3' }}>—</span>),
                   gender: (r: Relative) => <span style={{ textTransform: 'capitalize', color: '#475467' }}>{r.gender}</span>,
+                  documents: (r: Relative) => (r.documents ? <Pill tone="violet" label={String(r.documents)} /> : <span style={{ color: '#98A2B3' }}>—</span>),
                 }}
                 rowActions={[{ label: 'Open', icon: 'eye', onClick: (r) => open(r.personId) }]}
               />
