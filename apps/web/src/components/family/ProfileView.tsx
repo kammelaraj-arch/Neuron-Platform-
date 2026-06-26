@@ -181,9 +181,15 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
     } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not save.'); } finally { setSaving(false); }
   };
 
+  // Surface a validation problem unmissably: message + scroll to the relationship picker at the top.
+  const failAdd = (text: string) => { setMsg(text); if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
   const saveAdd = async () => {
-    if (!circleId || !values.displayName.trim() || saving) { if (!values.displayName.trim()) setMsg('A name is required.'); return; }
-    const body: AddRelativeInput = { flow, name: values.displayName.trim() };
+    if (saving) return;
+    const name = values.displayName.trim() || `${values.legalFirstName ?? ''} ${values.surname ?? ''}`.trim();
+    if (!name) { failAdd('Enter a name — Display name, or Legal first name + Surname.'); return; }
+    if (!circleId) { failAdd('Couldn’t load your family circle — please reload the page and try again.'); return; }
+    const body: AddRelativeInput = { flow, name };
     const emails = contacts.filter((c) => c.kind.toLowerCase().includes('email') && c.value.trim()).map((c) => c.value.trim());
     const phones = contacts.filter((c) => !c.kind.toLowerCase().includes('email') && c.value.trim()).map((c) => c.value.trim());
     if (emails.length) body.emails = emails;
@@ -191,20 +197,20 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
     if (values.dob) body.dob = values.dob;
     if (flow === 'immediate') {
       const m = IMMEDIATE[relChoice];
-      if (!m) { setMsg('Pick how they are related.'); return; }
+      if (!m) { failAdd('Choose how they’re related (the “How are they related?” picker at the top).'); return; }
       body.relationshipType = m.type; body.gender = m.gender;
     } else if (flow === 'extended') {
       const t = EXTENDED[relChoice];
       const rel = members.find((x) => x.name === relatedTo)?.personId;
-      if (!t || !rel) { setMsg('Pick the existing relative and the relationship.'); return; }
+      if (!t || !rel) { failAdd('Pick the existing relative and the direct relationship (top of the page).'); return; }
       body.relationshipType = t; body.relatedToPersonId = rel;
       if (values.gender) body.gender = genderCode(values.gender);
     } else {
-      if (!relChoice) { setMsg('Pick the type of connection.'); return; }
+      if (!relChoice) { failAdd('Pick the type of connection (top of the page).'); return; }
       body.socialLabel = relChoice;
       if (values.gender) body.gender = genderCode(values.gender);
     }
-    setSaving(true); setMsg('');
+    setSaving(true); setMsg('Adding…');
     try {
       const r = await api.family.addRelative(circleId, body);
       // Save the FULL profile (legal names, addresses, languages, photo…) onto the new/linked person.
@@ -212,8 +218,13 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
         legalFirstName: values.legalFirstName, surname: values.surname, maritalName: values.maritalName,
         attributes: attributesPayload(),
       });
+      setMsg('Added — opening their profile…');
       router.push(`/app/family/${r.personId}`);
-    } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not add this person.'); setSaving(false); }
+    } catch (e) {
+      setMsg(e instanceof ApiError ? e.message : 'Could not add this person.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const initial = (values.displayName || 'A').slice(0, 1).toUpperCase();
