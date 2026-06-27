@@ -42,7 +42,7 @@ function BrandGlyph({ size = 22 }: { size?: number }) {
 // (the middle column is gone; this IS the library menu). Selecting a type routes to the library
 // with ?cat=&type=, which the page renders full-width.
 function LibraryTree({ region, onNavigate }: { region: RegionCode; onNavigate?: () => void }) {
-  const [open, setOpen] = useState<Record<string, boolean>>({ identity: true });
+  const [open, setOpen] = useState<Record<string, boolean>>({}); // all categories collapsed by default
   const inRegion = (t: { regions?: RegionCode[] }) => !t.regions || t.regions.includes(region);
   return (
     <div className="fam-libtree">
