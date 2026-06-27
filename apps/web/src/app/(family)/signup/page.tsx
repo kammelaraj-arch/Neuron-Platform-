@@ -11,6 +11,8 @@ import Link from 'next/link';
 import type { RegionCode } from '@anvaya/contracts';
 import { useOnboarding } from '@/context/onboarding';
 import { api, apiEnabled } from '@/lib/api';
+import { LegalConsent } from '@/components/family/LegalConsent';
+import { EMPTY_CONSENT, legalConsentComplete, type LegalConsentState } from '@/lib/legal';
 
 const COUNTRIES: { code: RegionCode; flag: string; label: string; dial: string; locale: string }[] = [
   { code: 'IN', flag: '🇮🇳', label: 'India', dial: '+91', locale: 'en-IN' },
@@ -47,7 +49,7 @@ export default function SignupPage() {
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [consent, setConsent] = useState(false);
+  const [consent, setConsent] = useState<LegalConsentState>(EMPTY_CONSENT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -63,7 +65,7 @@ export default function SignupPage() {
     if (step === 2) {
       if (!passwordOk) return 'Use a password of at least 8 characters.';
       if (!passwordsMatch) return 'Passwords don’t match.';
-      if (!consent) return 'Please agree to how your data is stored to continue.';
+      if (!legalConsentComplete(consent)) return 'Please review and accept the Terms, Privacy Policy and data consents to continue.';
     }
     return '';
   };
@@ -165,10 +167,7 @@ export default function SignupPage() {
                     <input className="anv-input" type="password" placeholder="Re-enter your password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
                     {confirm.length > 0 && !passwordsMatch && <span style={{ fontSize: 11.5, color: '#B11F1F' }}>Passwords don’t match.</span>}
                   </Field>
-                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 12.5, color: '#475467', lineHeight: 1.5, background: '#F8FAFF', border: '1px solid #E0EAFF', borderRadius: 12, padding: '11px 13px', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 2, width: 16, height: 16 }} />
-                    <span>I agree my data is stored securely in my home region (<b>{country.label}</b>), and I can revoke access any time.</span>
-                  </label>
+                  <LegalConsent region={region} value={consent} onChange={setConsent} />
                 </>
               )}
             </div>
