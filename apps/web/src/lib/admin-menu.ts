@@ -153,6 +153,15 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     icon: 'M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4 0M17 7a3 3 0 11-6 0 3 3 0 016 0z',
   },
   {
+    id: 'accounts',
+    label: 'Accounts',
+    href: '/admin/accounts',
+    section: 'backoffice',
+    status: 'live',
+    sequence: 4,
+    icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5z',
+  },
+  {
     id: 'users',
     label: 'Users & Roles',
     href: '/admin/users',

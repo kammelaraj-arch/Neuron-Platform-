@@ -160,6 +160,12 @@ export interface AddressCandidate {
 }
 export interface AddressLookup { provider: string; configured: boolean; candidates: AddressCandidate[] }
 export interface AddressMapConfig { configured: boolean; key?: string }
+/** A registered platform account (Common DB user) for the admin Accounts list. */
+export interface PlatformAccount {
+  id: string; email: string; displayName: string | null; region: RegionCode;
+  accountRef: string | null; status: string; accounts: number;
+  createdAt: number; lastLogin: number | null; isSelf: boolean;
+}
 
 export interface PersonRecord {
   id: string;
@@ -372,6 +378,11 @@ export const api = {
   // config (DB/API/address/OAuth/storage). Platform admin only.
   admin: {
     whoami: () => call<{ isPlatformAdmin: boolean; adminEmail: string | null }>('/admin/whoami'),
+    // Platform accounts — every registered login, with hold (suspend) / reactivate / delete.
+    accounts: () => call<PlatformAccount[]>('/admin/accounts'),
+    setAccountStatus: (id: string, status: 'active' | 'suspended') =>
+      call<{ ok: true; status: string }>(`/admin/accounts/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    deleteAccount: (id: string) => call<{ ok: true }>(`/admin/accounts/${id}`, { method: 'DELETE' }),
     securityPinStatus: () => call<{ configured: boolean }>('/admin/security/pin'),
     setSecurityPin: (pin: string) => call<{ ok: true }>('/admin/security/pin', { method: 'PUT', body: JSON.stringify({ pin }) }),
     clearSecurityPin: () => call<{ ok: true }>('/admin/security/pin', { method: 'DELETE' }),

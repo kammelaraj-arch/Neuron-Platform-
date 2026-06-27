@@ -57,6 +57,49 @@ export class AdminSettingsController {
     const adminEmail = allow[0] ?? (first ? revealIdentity(this.crypto, first).email : null) ?? null;
     return { isPlatformAdmin, adminEmail };
   }
+
+  // --- Platform accounts: every registered user across the Common DB, with hold/reactivate/delete.
+  // Restricted to the platform admin. Identity is revealed (sealed at rest) for the operator view.
+  @Get('accounts')
+  async accounts(@CurrentUser() p: Principal) {
+    await this.assertAdmin(p);
+    const common = this.router.common();
+    const users = await common.select().from(s.users).orderBy(asc(s.users.createdAt));
+    const acctRows = await common.select().from(s.userAccounts);
+    const countBy = new Map<string, number>();
+    for (const a of acctRows) countBy.set(a.userId, (countBy.get(a.userId) ?? 0) + 1);
+    return users.map((u) => {
+      const ident = revealIdentity(this.crypto, u);
+      return {
+        id: u.id, email: ident.email, displayName: ident.displayName, region: u.region,
+        accountRef: u.accountRef ?? null, status: u.status ?? 'active', accounts: countBy.get(u.id) ?? 0,
+        createdAt: u.createdAt, lastLogin: u.lastLogin ?? null, isSelf: u.id === p.userId,
+      };
+    });
+  }
+
+  /** Hold (suspend) or reactivate an account. A suspended account can't sign in. Can't act on self. */
+  @Patch('accounts/:id/status')
+  async setAccountStatus(@CurrentUser() p: Principal, @Param('id') id: string, @Body() b: { status?: string }) {
+    await this.assertAdmin(p);
+    if (id === p.userId) throw new BadRequestException('You can’t change your own account status.');
+    const status = b?.status === 'active' ? 'active' : 'suspended';
+    await this.router.common().update(s.users).set({ status, updatedBy: p.userId, updatedAt: Date.now() }).where(eq(s.users.id, id));
+    return { ok: true, status };
+  }
+
+  /** Delete an account's login + its account links (removes all access). Family records in the
+   *  region cells are retained (a separate data-erasure flow can purge them later). Can't delete self. */
+  @Delete('accounts/:id')
+  async deleteAccount(@CurrentUser() p: Principal, @Param('id') id: string) {
+    await this.assertAdmin(p);
+    if (id === p.userId) throw new BadRequestException('You can’t delete your own account.');
+    const common = this.router.common();
+    await common.delete(s.userAccounts).where(eq(s.userAccounts.userId, id));
+    await common.delete(s.users).where(eq(s.users.id, id));
+    return { ok: true };
+  }
+
   private fabric(q: string | undefined): Fabric {
     if (!q || !isFabric(q)) throw new BadRequestException('Unknown fabric');
     return q;

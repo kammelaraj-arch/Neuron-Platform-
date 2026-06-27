@@ -95,6 +95,11 @@ export class AuthService {
     const user = (await common.select().from(s.users)
       .where(inArray(s.users.username, [uk, email, normalizeEmail(email)])))[0];
     if (user && (await bcrypt.compare(password, user.passwordHash))) {
+      // A platform admin can HOLD (suspend) an account — block sign-in while it's not active.
+      if (user.status && user.status !== 'active') {
+        recordFailure(key);
+        throw new ForbiddenException('This account has been suspended. Please contact support.');
+      }
       clearAttempts(key);
       const patch: Record<string, unknown> = { lastLogin: Date.now() };
       // Lazy migration: seal a legacy row's identity + scrub its plaintext on first login.
