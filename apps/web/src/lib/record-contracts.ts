@@ -43,6 +43,8 @@ const controlFor = (t: RecordField['type']): ControlType =>
   : t === 'email' ? 'email'
   : t === 'image' ? 'imageUpload'
   : t === 'address' ? 'address'
+  : t === 'password' ? 'secureText'
+  : t === 'checkbox' ? 'checkbox'
   : 'text';
 
 const dataTypeFor = (t: RecordField['type']): FieldDataType =>

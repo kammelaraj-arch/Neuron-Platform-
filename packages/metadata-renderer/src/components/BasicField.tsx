@@ -7,15 +7,19 @@ import type { ControlRendererProps } from '../registry/control-registry';
 // 3–6; this proves the metadata→render→editability chain today.
 export function BasicField({ contract, value, onChange }: ControlRendererProps) {
   const editable = contract.permissions.canEdit && !contract.readOnly;
-  if (!editable) return <span>{contract.displayValue}</span>;
+  // A secureText control is a masked secret (e.g. a password): never echo it back as a display
+  // value, and render a password input so it's obscured and offered to the browser as a new secret.
+  const secure = contract.controlType === 'secureText';
+  if (!editable) return <span>{secure ? '••••••••' : contract.displayValue}</span>;
   const controlled = onChange !== undefined;
   return (
     <input
       aria-label={contract.label}
       className="anv-input"
+      {...(secure ? { type: 'password', autoComplete: 'new-password' } : {})}
       {...(controlled
         ? { value: value === undefined || value === null ? '' : String(value), onChange: (e) => onChange(e.target.value) }
-        : { defaultValue: contract.displayValue })}
+        : secure ? {} : { defaultValue: contract.displayValue })}
     />
   );
 }

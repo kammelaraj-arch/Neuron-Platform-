@@ -12,7 +12,7 @@ export interface RecordField {
   // The control-library control TYPE assigned to this field (the "attached control id").
   // The renderer uses ONLY this — no inference. phone/email/image map to dedicated
   // control-library controls; text/date/textarea/select to their controls.
-  type?: 'text' | 'date' | 'textarea' | 'select' | 'phone' | 'email' | 'image' | 'address';
+  type?: 'text' | 'date' | 'textarea' | 'select' | 'phone' | 'email' | 'image' | 'address' | 'password' | 'checkbox';
   options?: string[];
   /** Importance axis — drives grouped display (primary first, then secondary, then additional).
    *  Stored at the field level; defaults to 'primary'. */

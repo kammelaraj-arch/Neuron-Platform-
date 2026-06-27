@@ -63,3 +63,20 @@ export function LibraryField({ field, country, value, onChange, circleId = 'prof
     </ThemeProvider>
   );
 }
+
+/** A boolean checkbox rendered through the control library (CheckboxControl), so toggles in the
+ *  family app go through the same metadata-driven path as every other field — no bare <input>. */
+export function LibraryCheckbox({ fieldKey, label, info, country, checked, onChange, circleId }: {
+  fieldKey: string; label: string; info?: string; country: RegionCode; checked: boolean; onChange: (v: boolean) => void; circleId?: string;
+}) {
+  return (
+    <LibraryField
+      field={{ key: fieldKey, label, type: 'checkbox', ...(info ? { info } : {}) }}
+      country={country}
+      editing
+      value={checked ? 'true' : 'false'}
+      onChange={(v) => onChange(v === 'true')}
+      {...(circleId ? { circleId } : {})}
+    />
+  );
+}

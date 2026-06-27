@@ -15,7 +15,7 @@ import { useRouter } from 'next/navigation';
 import { Icon, SegmentedControl } from '@anvaya/ui-web';
 import type { RegionCode } from '@anvaya/contracts';
 import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput } from '@/lib/api';
-import { LibraryField } from './LibraryField';
+import { LibraryField, LibraryCheckbox } from './LibraryField';
 import type { RecordField } from '@/lib/record-fields';
 import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, FLOW_OPTS, COUNTRIES, ALL_RELATIONSHIPS } from '@/lib/family-relationships';
 import { useOnboarding } from '@/context/onboarding';
@@ -42,6 +42,21 @@ const EMAIL_FIELD: RecordField = { key: 'email', label: 'Email (optional)', type
 const PHONE_FIELD: RecordField = { key: 'phone', label: 'Mobile (optional)', type: 'phone', info: 'Uses the dialling format of their country of residence.' };
 const ADDRESS_FIELD: RecordField = { key: 'residentialAddress', label: 'Home address', type: 'address', wide: true };
 const PHOTO_FIELD: RecordField = { key: 'photo', label: 'Profile photo (optional)', type: 'image' };
+const PASSWORD_FIELD: RecordField = { key: 'password', label: 'Password', type: 'password', info: 'At least 8 characters — you’ll sign in with this.' };
+const CONFIRM_FIELD: RecordField = { key: 'confirmPassword', label: 'Confirm password', type: 'password', info: 'Re-enter the same password.' };
+
+const POSTAL_NAME: Record<string, string> = { IN: 'PIN code', UK: 'postcode', US: 'ZIP code' };
+// The address control stores a JSON value; it's "complete enough" to save once the core lines for
+// its country are present (street + city + postcode, plus state for IN/US). Mirrors the per-country
+// required fields the AddressControl renders, so the wizard blocks an incomplete address.
+function addressComplete(json: string, code: string): boolean {
+  if (!json || !json.trim()) return false;
+  let a: Record<string, unknown> = {};
+  try { a = json.trim().startsWith('{') ? (JSON.parse(json) as Record<string, unknown>) : {}; } catch { return false; }
+  const has = (k: string) => typeof a[k] === 'string' && (a[k] as string).trim() !== '';
+  const core = has('line1') && has('city') && has('postcode');
+  return code === 'US' || code === 'IN' ? core && has('state') : core;
+}
 
 const cid = () => Math.random().toString(36).slice(2, 9);
 // Derive the implied gender from the chosen relationship (Mother → Female, Father → Male, Grandmother
@@ -249,12 +264,29 @@ export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'acc
 
   // Validate the current step, returning a specific message for the first missing required field
   // (so Continue gives real feedback instead of being silently disabled).
+  // Whether THIS step requires a complete home address. Required for signup and for family members;
+  // skipped for a loose social connection (you rarely hold a friend's full home address).
+  const addressRequired = isAccount || flow !== 'social';
   const validateStep = (): string => {
     if (step === 0) {
       if (!isAccount && !relValid) return flow === 'extended' ? 'Pick the existing relative and the relationship.' : 'Choose how they’re related to you.';
       if (!name) return isAccount ? 'Enter your name.' : 'Enter a name — Display name, or Legal first name + Surname.';
+      if (!dob) return isAccount ? 'Enter your date of birth.' : 'Enter their date of birth.';
     }
-    if (isAccount && step === 1 && !/.+@.+\..+/.test(email.trim())) return 'Enter a valid email — it’s how you sign in.';
+    if (step === 1) {
+      if (isAccount) {
+        if (!/.+@.+\..+/.test(email.trim())) return 'Enter a valid email — it’s how you sign in.';
+      } else if (flow !== 'social' && createAccount && !isMinor && (mgmt === 'self' || mgmt === 'both') && !hasContact) {
+        // We can only invite an adult to self-manage if we have a way to reach them.
+        return 'Add an email or mobile so they can accept and manage their own profile — or switch to “I manage it”.';
+      }
+    }
+    if (step === 2 && addressRequired && !addressComplete(address, home)) {
+      const postal = POSTAL_NAME[home] ?? 'postal code';
+      const city = home === 'UK' ? 'town' : 'city';
+      const st = home === 'US' || home === 'IN' ? ', state' : '';
+      return `Enter the home address — at least street, ${city}${st} and ${postal}.`;
+    }
     if (isAccount && step === 3) {
       if (password.length < 8) return 'Use a password of at least 8 characters.';
       if (password !== confirm) return 'Passwords don’t match.';
@@ -414,7 +446,7 @@ export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'acc
             </div>
             <div>
               {/* Date of birth on its OWN full-width row so the day · month · year dropdowns have room. */}
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 8 }}>Date of birth</span>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 8 }}>Date of birth <span style={{ color: '#D92D20' }}>*</span></span>
               <LibraryField field={DOB_FIELD} country={home} editing value={dob} onChange={setDob} />
             </div>
           </div>
@@ -442,13 +474,9 @@ export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'acc
             ) : null}
 
             {!isAccount && <div style={{ borderTop: '1px solid var(--fam-line,#EEF1F5)', paddingTop: 14 }}>
-              <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
-                <input data-util type="checkbox" checked={createAccount} onChange={(e) => setCreateAccount(e.target.checked)} style={{ marginTop: 3, width: 16, height: 16 }} />
-                <span>
-                  <span style={{ fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Create an Anvaya account for them</span>
-                  <span style={{ display: 'block', fontSize: 12, color: '#667085', marginTop: 2 }}>Reserves their identity so a duplicate account can never be created. If they already have one, we send a link request instead.</span>
-                </span>
-              </label>
+              <LibraryCheckbox fieldKey="createLogin" label="Create an Anvaya account for them"
+                country={home} checked={createAccount} onChange={setCreateAccount} circleId={circleId || 'profile'} />
+              <p style={{ margin: '2px 0 0 28px', fontSize: 12, color: '#667085' }}>Reserves their identity so a duplicate account can never be created. If they already have one, we send a link request instead.</p>
               {createAccount && !isMinor && (
                 <div style={{ marginTop: 12 }}>
                   <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Who manages it?</span>
@@ -485,11 +513,11 @@ export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'acc
         {step === 2 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Home address</h2>
+              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Home address {addressRequired && <span style={{ color: '#D92D20' }}>*</span>}</h2>
               <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Where {isAccount ? 'you live' : 'they live'} now ({homeCountry} format). Saved as both {isAccount ? 'your' : 'their'} <b>permanent</b> and <b>current</b> address — you can change either later if they differ.</p>
             </div>
             <LibraryField field={ADDRESS_FIELD} country={home} editing value={address} onChange={setAddress} />
-            <p style={{ margin: 0, fontSize: 12, color: '#98A2B3' }}>Optional — you can skip and add it later.</p>
+            <p style={{ margin: 0, fontSize: 12, color: '#98A2B3' }}>{addressRequired ? `Search and select the address (at least street, ${home === 'UK' ? 'town' : 'city'} and ${POSTAL_NAME[home] ?? 'postal code'}).` : 'Optional — you can skip and add it later.'}</p>
           </div>
         )}
 
@@ -501,13 +529,11 @@ export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'acc
               <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Set a password, then review what you’re agreeing to.</p>
             </div>
             <div>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 6 }}>Password</span>
-              <input data-util className="anv-input" type="password" autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: '100%' }} />
+              <LibraryField field={PASSWORD_FIELD} country={home} editing value={password} onChange={setPassword} />
               {password.length > 0 && password.length < 8 && <span style={{ fontSize: 11.5, color: '#B11F1F' }}>Use at least 8 characters.</span>}
             </div>
             <div>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 6 }}>Confirm password</span>
-              <input data-util className="anv-input" type="password" autoComplete="new-password" placeholder="Re-enter your password" value={confirm} onChange={(e) => setConfirm(e.target.value)} style={{ width: '100%' }} />
+              <LibraryField field={CONFIRM_FIELD} country={home} editing value={confirm} onChange={setConfirm} />
               {confirm.length > 0 && confirm !== password && <span style={{ fontSize: 11.5, color: '#B11F1F' }}>Passwords don’t match.</span>}
             </div>
             <LegalConsent region={home} value={consent} onChange={setConsent} />
