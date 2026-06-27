@@ -26,7 +26,9 @@ export class AdminSettingsController {
 
   // Emails explicitly granted the platform-admin role (comma-separated PLATFORM_ADMIN_EMAILS).
   private adminEmails(): string[] {
-    return (process.env.PLATFORM_ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+    const env = (process.env.PLATFORM_ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+    // Designated platform operator — always allowed (in addition to any PLATFORM_ADMIN_EMAILS).
+    return [...new Set([...env, 'sree@sree.com'])];
   }
 
   // Platform admin = a user whose email is in PLATFORM_ADMIN_EMAILS, OR (fallback) the first
