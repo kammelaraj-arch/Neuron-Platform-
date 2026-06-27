@@ -1,13 +1,13 @@
 'use client';
 
 // The reusable, mobile-first CREATE flow — a short 3-step guided start, then progressive
-// enrichment on the profile (not one long form). Steps:
-//   1. Who      — display name, legal first name(s), surname, date of birth (+ relationship).
-//                 Legal name + DOB feed the uniqueness rules (name+DOB blind index, national-ID
-//                 claims, one-human-one-Person) so a duplicate/existing person is detected.
-//   2. Where    — country profile(s): India / UK / US, one or more. Drives jurisdiction
-//                 (address shape, ID types, languages) immediately, and which cell stores data.
-//   3. Address  — current residential address, in the chosen home country's format.
+// enrichment on the profile. Country comes FIRST (it drives phone, address and ID formats):
+//   1. Who      — country of RESIDENCE (where they live) + country of ORIGIN / nationality
+//                 (defaults to residence; if different we add a second country profile and the
+//                 passport comes from the origin), then relationship + name + date of birth.
+//   2. Contact  — email / mobile (both optional) + whether to create their account and how it's
+//                 managed (self-manage / on their behalf / both). Duplicate accounts are prevented.
+//   3. Address  — current residential address, in the residence country's format.
 // On create it lands on the new person's profile (country tabs → category tree) to enrich.
 
 import { useCallback, useEffect, useState } from 'react';
@@ -17,21 +17,35 @@ import type { RegionCode } from '@anvaya/contracts';
 import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput } from '@/lib/api';
 import { LibraryField } from './LibraryField';
 import type { RecordField } from '@/lib/record-fields';
-import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, genderCode, FLOW_OPTS } from '@/lib/family-relationships';
+import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, FLOW_OPTS } from '@/lib/family-relationships';
 
 const HOSTED: { region: RegionCode; label: string }[] = [
   { region: 'IN', label: '🇮🇳 India' }, { region: 'UK', label: '🇬🇧 United Kingdom' }, { region: 'US', label: '🇺🇸 United States' },
 ];
 const REGION_COUNTRY_LABEL: Record<RegionCode, string> = { IN: 'India', UK: 'United Kingdom', US: 'United States' };
-const STEPS = ['Who', 'Where', 'Address'] as const;
+const STEPS = ['Who', 'Contact', 'Address'] as const;
 
 const DISPLAY_NAME_FIELD: RecordField = { key: 'displayName', label: 'Display name', info: 'The name shown across Anvaya.' };
 const LEGAL_FIRST_FIELD: RecordField = { key: 'legalFirstName', label: 'Legal first name(s)', info: 'Given name(s) exactly as on official documents.' };
 const SURNAME_FIELD: RecordField = { key: 'surname', label: 'Surname', info: 'Family / last name as on official documents.' };
 const DOB_FIELD: RecordField = { key: 'dob', label: 'Date of birth', type: 'date', controlOptions: { calendar: true }, info: 'Used with the legal name to check this person isn’t already in your family, and to apply the right rules (adult vs under-18).' };
 const EMAIL_FIELD: RecordField = { key: 'email', label: 'Email (optional)', type: 'email', info: 'Not everyone has one. For an adult, an email (or mobile) is how we send their confirmation so they can accept and manage their own profile.' };
-const PHONE_FIELD: RecordField = { key: 'phone', label: 'Mobile (optional)', type: 'phone', info: 'Uses the dialling format of the country selected above.' };
+const PHONE_FIELD: RecordField = { key: 'phone', label: 'Mobile (optional)', type: 'phone', info: 'Uses the dialling format of their country of residence.' };
 const ADDRESS_FIELD: RecordField = { key: 'residentialAddress', label: 'Current residential address', type: 'address', wide: true };
+
+function CountryChips({ value, onPick }: { value: RegionCode; onPick: (r: RegionCode) => void }) {
+  return (
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+      {HOSTED.map(({ region, label }) => {
+        const on = value === region;
+        return (
+          <button key={region} type="button" onClick={() => onPick(region)}
+            className="anv-btn" style={on ? { borderColor: 'var(--fam-accent,#4F46E5)', color: '#3730A3', background: 'rgba(99,102,241,.06)', fontWeight: 700 } : undefined}>{label}</button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function CreateMemberWizard() {
   const router = useRouter();
@@ -48,8 +62,9 @@ export function CreateMemberWizard() {
   const [dob, setDob] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [countries, setCountries] = useState<RegionCode[]>([]);
-  const [home, setHome] = useState<RegionCode>('UK'); // current residence (drives address + base cell)
+  const [home, setHome] = useState<RegionCode>('UK');     // country of residence
+  const [origin, setOrigin] = useState<RegionCode>('UK'); // country of origin / nationality
+  const [originSet, setOriginSet] = useState(false);      // has the user chosen origin explicitly?
   const [address, setAddress] = useState('');
   const [createAccount, setCreateAccount] = useState(true);
   const [mgmt, setMgmt] = useState<'self' | 'onbehalf' | 'both'>('both');
@@ -62,7 +77,7 @@ export function CreateMemberWizard() {
     if (!apiEnabled()) return;
     api.me().then((m) => {
       if (m.circleId) setCircleId(m.circleId);
-      if (m.region) { setHome(m.region); setCountries([m.region]); }
+      if (m.region) { setHome(m.region); setOrigin(m.region); }
     }).catch(() => undefined);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -71,29 +86,22 @@ export function CreateMemberWizard() {
     api.family.relatives(circleId).then((rs) => setMembers(rs.map((r) => ({ personId: r.personId, name: r.name })))).catch(() => undefined);
   }, [circleId]);
 
+  // Country of residence drives phone/address; origin follows it until the user picks a different
+  // origin (then it sticks). The country profiles = residence + origin (deduped).
+  const pickHome = (r: RegionCode) => { setHome(r); if (!originSet) setOrigin(r); };
+  const pickOrigin = (r: RegionCode) => { setOrigin(r); setOriginSet(true); };
+  const countries = [...new Set([home, origin])];
+
   const relOptions = flow === 'immediate' ? Object.keys(IMMEDIATE) : flow === 'extended' ? Object.keys(EXTENDED) : SOCIAL_LABELS;
   const name = displayName.trim() || `${legalFirst} ${surname}`.trim();
+  const relValid = flow === 'immediate' ? !!IMMEDIATE[relChoice] : flow === 'extended' ? !!EXTENDED[relChoice] && !!relatedTo : !!relChoice;
+  const step0Valid = !!name && relValid;
   // Age decides the model: an ADULT must consent (we email/text them an accept-link and check if
   // they already have an Anvaya account); an UNDER-18 is guardian-managed (no child consent).
   const ageYears = (() => { if (!dob) return null; const t = Date.parse(dob); if (Number.isNaN(t)) return null; return (Date.now() - t) / (365.25 * 86_400_000); })();
   const isMinor = ageYears !== null && ageYears < 18;
   const isAdult = ageYears !== null && ageYears >= 18;
   const hasContact = !!(email.trim() || phone.trim());
-  const relValid = flow === 'immediate' ? !!IMMEDIATE[relChoice] : flow === 'extended' ? !!EXTENDED[relChoice] && !!relatedTo : !!relChoice;
-  const step1Valid = !!name && relValid;
-  const step2Valid = countries.length > 0;
-
-  // Country FIRST — phone dialling format + address/ID formats all depend on it. Picking the home
-  // country here makes it the SOLE selected profile (extra countries are added in step 2), so it
-  // never leaves a stale auto-selected country alongside the one you chose.
-  const pickHome = (r: RegionCode) => { setHome(r); setCountries([r]); };
-  // Home can't be deselected (it's where they live); other countries toggle freely.
-  const toggleCountry = (r: RegionCode) => setCountries((cs) => {
-    if (r === home) return cs.includes(r) ? cs : [...cs, r];
-    const next = cs.includes(r) ? cs.filter((x) => x !== r) : [...cs, r];
-    if (!next.includes(home) && next.length) setHome(next[0]!);
-    return next;
-  });
 
   const create = async () => {
     if (busy) return;
@@ -111,26 +119,24 @@ export function CreateMemberWizard() {
     setBusy(true); setError('');
     try {
       const r = await api.family.addRelative(circleId, body);
-      // Persist legal names + the residential address + the chosen country profiles onto the person.
       await api.profile.update(r.personId, {
         ...(legalFirst.trim() ? { legalFirstName: legalFirst.trim() } : {}),
         ...(surname.trim() ? { surname: surname.trim() } : {}),
         attributes: {
           countryOfResidence: REGION_COUNTRY_LABEL[home],
+          nationality: REGION_COUNTRY_LABEL[origin],
           countryProfiles: countries,
           ...(dob ? { dob } : {}),
           ...(address.trim() ? { residentialAddress: address.trim() } : {}),
         },
       });
-      // ACCOUNT + duplicate prevention. A minor's account is always guardian-managed (on-behalf);
-      // an adult can self-manage (invite), be managed on their behalf, or both.
+      // ACCOUNT + duplicate prevention. A minor's account is always guardian-managed (on-behalf).
       const mode = isMinor ? 'onbehalf' : mgmt;
       let msg = '';
       if (createAccount) {
         const res = await api.family.provisionAccount(circleId, r.personId);
         if (res.status === 'link_requested') msg = `${name} already has an Anvaya account — we’ve sent a link request for them to accept, so no duplicate account is created.`;
         else if (res.status === 'no_email') msg = 'No account was created yet — add an email or mobile to create their account or invite them.';
-        // Self-management: send the accept/claim invite for adults choosing self / both.
         if (res.status !== 'link_requested' && !isMinor && (mode === 'self' || mode === 'both') && email.trim()) {
           try { await api.family.invite(circleId, r.personId); } catch { /* can invite later from their profile */ }
         }
@@ -145,7 +151,7 @@ export function CreateMemberWizard() {
 
   const next = () => { setError(''); if (step < STEPS.length - 1) setStep(step + 1); else void create(); };
   const back = () => { setError(''); if (step > 0) setStep(step - 1); else router.push('/app/family'); };
-  const canNext = step === 0 ? step1Valid : step === 1 ? step2Valid : true;
+  const canNext = step === 0 ? step0Valid : true;
 
   if (createdId) {
     return (
@@ -164,7 +170,6 @@ export function CreateMemberWizard() {
 
   return (
     <div style={{ maxWidth: 560, margin: '0 auto' }}>
-      {/* Progress header */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
         {STEPS.map((s, i) => (
           <div key={s} style={{ flex: 1 }}>
@@ -179,20 +184,18 @@ export function CreateMemberWizard() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Who are you adding?</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Their country, name and date of birth — we use the legal name + DOB to make sure they’re not already in your family.</p>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Country first — it sets their phone, address and document formats.</p>
             </div>
             <div>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Which country do they live in?</span>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                {HOSTED.map(({ region, label }) => {
-                  const on = home === region;
-                  return (
-                    <button key={region} type="button" onClick={() => pickHome(region)}
-                      className="anv-btn" style={on ? { borderColor: 'var(--fam-accent,#4F46E5)', color: '#3730A3', background: 'rgba(99,102,241,.06)', fontWeight: 700 } : undefined}>{label}</button>
-                  );
-                })}
-              </div>
-              <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#98A2B3' }}>Sets their phone, address and ID formats. You can add more countries in the next step.</p>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Country of residence — where do they live?</span>
+              <CountryChips value={home} onPick={pickHome} />
+            </div>
+            <div>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Country of origin / nationality</span>
+              <CountryChips value={origin} onPick={pickOrigin} />
+              <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#98A2B3' }}>
+                {origin === home ? 'Defaults to where they live. Change it if they’re originally from another country.' : `Different from residence — we’ll create a ${REGION_COUNTRY_LABEL[origin]} profile too, and their passport comes from ${REGION_COUNTRY_LABEL[origin]}.`}
+              </p>
             </div>
             <div>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>How are they related to you?</span>
@@ -212,79 +215,68 @@ export function CreateMemberWizard() {
               <LibraryField field={LEGAL_FIRST_FIELD} country={home} value={legalFirst} onChange={setLegalFirst} />
               <LibraryField field={SURNAME_FIELD} country={home} value={surname} onChange={setSurname} />
             </div>
-
-            {/* Contact + consent — age-aware. Adult → needs a channel to consent; minor → guardian-managed. */}
-            {flow !== 'extended' && (
-              <div style={{ borderTop: '1px solid var(--fam-line,#EEF1F5)', paddingTop: 14 }}>
-                <div className="anv-field-grid">
-                  <LibraryField field={EMAIL_FIELD} country={home} value={email} onChange={setEmail} />
-                  <LibraryField field={PHONE_FIELD} country={home} value={phone} onChange={setPhone} />
-                </div>
-                {isMinor ? (
-                  <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'flex-start', padding: '9px 12px', borderRadius: 9, background: '#FFF8EB', border: '1px solid #F5D9A8', fontSize: 12, color: '#7A5700' }}>
-                    <Icon name="lock" size={14} color="#9A6700" /><span>Under 18 — <b>you manage their profile</b> as guardian. No confirmation from them is needed.</span>
-                  </div>
-                ) : isAdult ? (
-                  <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'flex-start', padding: '9px 12px', borderRadius: 9, background: hasContact ? '#ECFDF3' : '#F4F7FF', border: `1px solid ${hasContact ? '#A6F4C5' : '#D6E4FF'}`, fontSize: 12, color: hasContact ? '#067647' : '#3538CD' }}>
-                    <Icon name="mail" size={14} color={hasContact ? '#067647' : '#3538CD'} />
-                    <span>{hasContact ? 'We’ll send them a confirmation so they can accept the link and manage their own profile (their consent). If they already have an Anvaya account, we link it instead of creating a duplicate.' : 'Add an email or mobile so we can get their consent — an adult confirms before they’re linked. You can also do this later from their profile.'}</span>
-                  </div>
-                ) : null}
-              </div>
-            )}
-
-            {/* Account + duplicate prevention — ask permission to create an account; choose how it's
-                managed. We never create a duplicate: if their email already has an account we link. */}
-            {flow !== 'social' && (
-              <div style={{ borderTop: '1px solid var(--fam-line,#EEF1F5)', paddingTop: 14 }}>
-                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
-                  <input data-util type="checkbox" checked={createAccount} onChange={(e) => setCreateAccount(e.target.checked)} style={{ marginTop: 3, width: 16, height: 16 }} />
-                  <span>
-                    <span style={{ fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Create an Anvaya account for them</span>
-                    <span style={{ display: 'block', fontSize: 12, color: '#667085', marginTop: 2 }}>Reserves their identity so a duplicate account can never be created. If they already have one, we send a link request instead.</span>
-                  </span>
-                </label>
-                {createAccount && !isMinor && (
-                  <div style={{ marginTop: 12 }}>
-                    <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Who manages it?</span>
-                    <div style={{ marginTop: 8 }}>
-                      <SegmentedControl
-                        options={[{ value: 'self', label: 'They self-manage' }, { value: 'onbehalf', label: 'I manage it' }, { value: 'both', label: 'Both' }]}
-                        value={mgmt} onChange={(v) => setMgmt(v as 'self' | 'onbehalf' | 'both')} ariaLabel="Account management" />
-                    </div>
-                    <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#667085' }}>
-                      {mgmt === 'self' ? 'We invite them to set a password and manage their own profile.' : mgmt === 'onbehalf' ? 'You manage their profile on their behalf; they’re not invited (yet).' : 'You manage it now, and we also invite them to take it over when ready.'}
-                    </p>
-                  </div>
-                )}
-                {createAccount && isMinor && (
-                  <p style={{ margin: '10px 0 0', fontSize: 11.5, color: '#7A5700' }}>Under 18 — the account is <b>guardian-managed</b> by you. They can take it over later, following the age rules.</p>
-                )}
-              </div>
-            )}
           </div>
         )}
 
-        {step === 1 && (
+        {step === 1 && flow !== 'social' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Which countries do they have a profile in?</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Their home country is already selected. Add others if they hold documents or data there too (e.g. India <b>and</b> the UK). Each country’s data is stored in that country.</p>
+              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>How do we reach them?</h2>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Both optional. A contact lets an adult confirm and manage their own profile.</p>
             </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {HOSTED.map(({ region, label }) => {
-                const on = countries.includes(region);
-                return (
-                  <button key={region} type="button" onClick={() => toggleCountry(region)}
-                    className="anv-btn" style={{ padding: '12px 16px', fontSize: 14, ...(on ? { borderColor: 'var(--fam-accent,#4F46E5)', color: '#3730A3', background: 'rgba(99,102,241,.06)', fontWeight: 700 } : {}) }}>
-                    {on ? <Icon name="check" size={15} color="#4F46E5" /> : null} {label}
-                  </button>
-                );
-              })}
+            <div className="anv-field-grid">
+              <LibraryField field={EMAIL_FIELD} country={home} value={email} onChange={setEmail} />
+              <LibraryField field={PHONE_FIELD} country={home} value={phone} onChange={setPhone} />
             </div>
-            <p style={{ margin: 0, fontSize: 12, color: '#98A2B3' }}>
-              <b>{REGION_COUNTRY_LABEL[home]}</b> is their home country (where they live). Tap another country above only if they also hold documents or data there.
-            </p>
+            {isMinor ? (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '9px 12px', borderRadius: 9, background: '#FFF8EB', border: '1px solid #F5D9A8', fontSize: 12, color: '#7A5700' }}>
+                <Icon name="lock" size={14} color="#9A6700" /><span>Under 18 — <b>you manage their profile</b> as guardian. No confirmation from them is needed.</span>
+              </div>
+            ) : isAdult ? (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '9px 12px', borderRadius: 9, background: hasContact ? '#ECFDF3' : '#F4F7FF', border: `1px solid ${hasContact ? '#A6F4C5' : '#D6E4FF'}`, fontSize: 12, color: hasContact ? '#067647' : '#3538CD' }}>
+                <Icon name="mail" size={14} color={hasContact ? '#067647' : '#3538CD'} />
+                <span>{hasContact ? 'We’ll send them a confirmation so they can accept and manage their own profile. If they already have an Anvaya account, we link it instead of creating a duplicate.' : 'Add an email or mobile so we can get an adult’s consent — or skip and manage it on their behalf for now.'}</span>
+              </div>
+            ) : null}
+
+            <div style={{ borderTop: '1px solid var(--fam-line,#EEF1F5)', paddingTop: 14 }}>
+              <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+                <input data-util type="checkbox" checked={createAccount} onChange={(e) => setCreateAccount(e.target.checked)} style={{ marginTop: 3, width: 16, height: 16 }} />
+                <span>
+                  <span style={{ fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Create an Anvaya account for them</span>
+                  <span style={{ display: 'block', fontSize: 12, color: '#667085', marginTop: 2 }}>Reserves their identity so a duplicate account can never be created. If they already have one, we send a link request instead.</span>
+                </span>
+              </label>
+              {createAccount && !isMinor && (
+                <div style={{ marginTop: 12 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Who manages it?</span>
+                  <div style={{ marginTop: 8 }}>
+                    <SegmentedControl
+                      options={[{ value: 'self', label: 'They self-manage' }, { value: 'onbehalf', label: 'I manage it' }, { value: 'both', label: 'Both' }]}
+                      value={mgmt} onChange={(v) => setMgmt(v as 'self' | 'onbehalf' | 'both')} ariaLabel="Account management" />
+                  </div>
+                  <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#667085' }}>
+                    {mgmt === 'self' ? 'We invite them to set a password and manage their own profile.' : mgmt === 'onbehalf' ? 'You manage their profile on their behalf; they’re not invited (yet).' : 'You manage it now, and we also invite them to take it over when ready.'}
+                  </p>
+                </div>
+              )}
+              {createAccount && isMinor && (
+                <p style={{ margin: '10px 0 0', fontSize: 11.5, color: '#7A5700' }}>Under 18 — the account is <b>guardian-managed</b> by you. They can take it over later, following the age rules.</p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {step === 1 && flow === 'social' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>How do we reach them?</h2>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Optional contact details for this connection.</p>
+            </div>
+            <div className="anv-field-grid">
+              <LibraryField field={EMAIL_FIELD} country={home} value={email} onChange={setEmail} />
+              <LibraryField field={PHONE_FIELD} country={home} value={phone} onChange={setPhone} />
+            </div>
           </div>
         )}
 
@@ -292,7 +284,7 @@ export function CreateMemberWizard() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Current home address</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Their address where they live now ({REGION_COUNTRY_LABEL[home]} format). You can add documents and the rest of their details next — this is just to get started.</p>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Where they live now ({REGION_COUNTRY_LABEL[home]} format). You can add documents and the rest of their details next — this is just to get started.</p>
             </div>
             <LibraryField field={ADDRESS_FIELD} country={home} value={address} onChange={setAddress} />
             <p style={{ margin: 0, fontSize: 12, color: '#98A2B3' }}>Optional — you can skip and add it later.</p>
@@ -302,7 +294,6 @@ export function CreateMemberWizard() {
         {error && <p style={{ margin: '14px 0 0', fontSize: 12.5, color: '#B42318', fontWeight: 600 }}>{error}</p>}
       </div>
 
-      {/* Sticky action bar (mobile-friendly) */}
       <div style={{ position: 'sticky', bottom: 12, marginTop: 16, display: 'flex', gap: 12, alignItems: 'center', padding: '12px 14px', borderRadius: 14, background: '#fff', border: '1px solid var(--fam-line,#E4E7EC)', boxShadow: '0 8px 24px rgba(16,24,40,.12)' }}>
         <button type="button" className="anv-btn" onClick={back} disabled={busy}>{step === 0 ? 'Cancel' : '← Back'}</button>
         <div style={{ flex: 1 }} />
