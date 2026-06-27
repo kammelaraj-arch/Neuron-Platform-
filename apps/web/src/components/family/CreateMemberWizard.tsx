@@ -35,10 +35,8 @@ const SURNAME_FIELD: RecordField = { key: 'surname', label: 'Surname', info: 'Fa
 const DOB_FIELD: RecordField = { key: 'dob', label: 'Date of birth', type: 'date', controlOptions: { calendar: true }, info: 'Used with the legal name to check this person isn’t already in your family, and to apply the right rules (adult vs under-18).' };
 const EMAIL_FIELD: RecordField = { key: 'email', label: 'Email (optional)', type: 'email', info: 'Not everyone has one. For an adult, an email (or mobile) is how we send their confirmation so they can accept and manage their own profile.' };
 const PHONE_FIELD: RecordField = { key: 'phone', label: 'Mobile (optional)', type: 'phone', info: 'Uses the dialling format of their country of residence.' };
-const ADDRESS_FIELD: RecordField = { key: 'residentialAddress', label: 'Current residential address', type: 'address', wide: true };
+const ADDRESS_FIELD: RecordField = { key: 'residentialAddress', label: 'Home address', type: 'address', wide: true };
 const PHOTO_FIELD: RecordField = { key: 'photo', label: 'Profile photo (optional)', type: 'image' };
-// Where this captured address sits in the profile. Defaults to PERMANENT; the user can switch it.
-const ADDRESS_KIND_FIELD: RecordField = { key: 'addressKind', label: 'Save this address as', type: 'select', options: ['Permanent address', 'Current residential address'] };
 
 const cid = () => Math.random().toString(36).slice(2, 9);
 // Derive the implied gender from the chosen relationship (Mother → Female, Father → Male, Grandmother
@@ -75,7 +73,6 @@ export function CreateMemberWizard() {
   const [originCountry, setOriginCountry] = useState('United Kingdom'); // country of origin / nationality
   const [originSet, setOriginSet] = useState(false);      // has the user chosen origin explicitly?
   const [address, setAddress] = useState('');
-  const [addressKind, setAddressKind] = useState<'permanent' | 'residential'>('permanent');
   const [photo, setPhoto] = useState('');
   const [createAccount, setCreateAccount] = useState(true);
   const [mgmt, setMgmt] = useState<'self' | 'onbehalf' | 'both'>('both');
@@ -165,8 +162,9 @@ export function CreateMemberWizard() {
       ...(phone.trim() ? [{ id: cid(), kind: 'Mobile', value: phone.trim() }] : []),
       ...(email.trim() ? [{ id: cid(), kind: 'Personal email', value: email.trim() }] : []),
     ];
-    // Default the captured address to PERMANENT; the user can switch it to residential in step 3.
-    const addressAttr = address.trim() ? { [addressKind === 'permanent' ? 'permanentAddress' : 'residentialAddress']: address.trim() } : {};
+    // Save the one captured address as BOTH the permanent and the current/residential address on the
+    // profile (they can change either later if they differ).
+    const addressAttr = address.trim() ? { permanentAddress: address.trim(), residentialAddress: address.trim() } : {};
     setBusy(true); setError('');
     try {
       const r = await api.family.addRelative(circleId, body);
@@ -422,15 +420,10 @@ export function CreateMemberWizard() {
         {step === 2 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>{addressKind === 'permanent' ? 'Permanent address' : 'Current residential address'}</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Saved as their <b>{addressKind === 'permanent' ? 'permanent' : 'current residential'}</b> address ({homeCountry} format). You can add the other address and the rest of their details next — this is just to get started.</p>
+              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Home address</h2>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Where they live now ({homeCountry} format). Saved as both their <b>permanent</b> and <b>current</b> address — you can change either later if they differ.</p>
             </div>
-            <div style={{ maxWidth: 320 }}>
-              <LibraryField field={ADDRESS_KIND_FIELD} country={home} editing
-                value={addressKind === 'permanent' ? 'Permanent address' : 'Current residential address'}
-                onChange={(v) => setAddressKind(v === 'Current residential address' ? 'residential' : 'permanent')} />
-            </div>
-            <LibraryField field={{ ...ADDRESS_FIELD, label: addressKind === 'permanent' ? 'Permanent address' : 'Current residential address' }} country={home} editing value={address} onChange={setAddress} />
+            <LibraryField field={ADDRESS_FIELD} country={home} editing value={address} onChange={setAddress} />
             <p style={{ margin: 0, fontSize: 12, color: '#98A2B3' }}>Optional — you can skip and add it later.</p>
           </div>
         )}
