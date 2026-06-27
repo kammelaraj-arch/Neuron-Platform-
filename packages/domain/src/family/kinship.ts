@@ -135,6 +135,27 @@ function namedLabel(steps: Step[]): { label: string; hindi?: string } | null {
       return { label: g('brother-in-law', 'sister-in-law', 'sibling-in-law', tg), hindi: g('Saala/Devar', 'Saali/Nanad', 'Sibling-in-law', tg) };
     case 'parent-sibling-child':
       return { label: 'cousin', hindi: g('Chachera/Mamera Bhai', 'Chacheri/Mameri Behen', 'Cousin', tg) };
+    case 'parent-parent-parent': {
+      const side = steps[0]!.gender;
+      const base = g('great-grandfather', 'great-grandmother', 'great-grandparent', tg);
+      if (side === Gender.male) return { label: `${base} (paternal)`, hindi: g('Par-Dada', 'Par-Dadi', 'Par-Dada-Dadi', tg) };
+      if (side === Gender.female) return { label: `${base} (maternal)`, hindi: g('Par-Nana', 'Par-Nani', 'Par-Nana-Nani', tg) };
+      return { label: base };
+    }
+    case 'child-child-child':
+      return { label: g('great-grandson', 'great-granddaughter', 'great-grandchild', tg), hindi: g('Par-Pota', 'Par-Poti', 'Par-Pota-Poti', tg) };
+    case 'parent-parent-sibling': {
+      // A grandparent's sibling — grand-uncle / grand-aunt.
+      return { label: g('grand-uncle', 'grand-aunt', 'grand-uncle/aunt', steps[2]!.gender) };
+    }
+    case 'sibling-child-child':
+      return { label: g('grand-nephew', 'grand-niece', 'grand-nephew/niece', tg) };
+    case 'parent-sibling-child-child':
+      // A first cousin's child (first cousin once removed).
+      return { label: g('cousin’s son', 'cousin’s daughter', 'cousin’s child', tg) };
+    case 'spouse-sibling-spouse':
+      // Husband of wife's sister / wife of husband's brother — Indian English "co-brother/co-sister".
+      return { label: g('co-brother', 'co-sister', 'co-sibling', tg), hindi: g('Sandhu', 'Sadhan', 'Co-sibling', tg) };
     default:
       return null;
   }

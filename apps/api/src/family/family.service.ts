@@ -391,7 +391,9 @@ export class FamilyService {
           if (typeof attrs.photo === 'string' && attrs.photo) out.photo = attrs.photo;
           if (k?.label) out.label = k.label;
           // Native (Indian) kinship term is shown ONLY for India profiles; UK/US see the English label.
-          if (k?.hindi && p.region === 'IN') out.hindi = k.hindi;
+          // Always return the native term; the UI shows it only when the viewer prefers an Indian
+          // language (English by default).
+          if (k?.hindi) out.hindi = k.hindi;
           const rel = relByPerson.get(id);
           if (rel) out.relationship = rel;
           return out;

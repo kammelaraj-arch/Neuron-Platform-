@@ -17,6 +17,9 @@ type View = 'cards' | 'grid' | 'tree';
 export default function FamilyPage() {
   const router = useRouter();
   const [region, setRegion] = useState<string>('UK');
+  // Native kinship terms (Dada/Chacha/Mama…) show only when the viewer prefers an Indian language;
+  // English by default.
+  const [showNative, setShowNative] = useState(false);
   const [circleId, setCircleId] = useState('');
   const [relatives, setRelatives] = useState<Relative[]>([]);
   const [graph, setGraph] = useState<FamilyGraph | null>(null);
@@ -33,6 +36,11 @@ export default function FamilyPage() {
       try {
         const me = await api.me();
         setRegion(me.region);
+        api.profile.me().then((pm) => {
+          const pr = pm.person as { preferredLanguage?: string; attributes?: { preferredLanguage?: string } } | null;
+          const lang = pr?.preferredLanguage || pr?.attributes?.preferredLanguage || '';
+          setShowNative(!!lang && lang !== 'English' && lang !== 'en-GB' && lang !== 'en-US' && lang !== 'en-IN');
+        }).catch(() => undefined);
         if (me.circleId) { setCircleId(me.circleId); await load(me.circleId); }
       } catch { /* not signed in */ }
     })();
@@ -53,7 +61,7 @@ export default function FamilyPage() {
   const open = (personId: string) => router.push(`/app/family/${personId}`);
   const badgesFor = (r: Relative): { label: string; tone: 'green' | 'blue' | 'grey' | 'violet' }[] => {
     const out: { label: string; tone: 'green' | 'blue' | 'grey' | 'violet' }[] = [{ label: relLabel(r), tone: 'green' }];
-    if (region === 'IN' && r.hindi) out.push({ label: r.hindi, tone: 'blue' });
+    if (showNative && r.hindi) out.push({ label: r.hindi, tone: 'blue' });
     if (r.gender && r.gender !== 'unknown') out.push({ label: cap(r.gender), tone: 'grey' });
     if (r.documents) out.push({ label: `${r.documents} document${r.documents === 1 ? '' : 's'}`, tone: 'violet' });
     return out;
@@ -63,12 +71,12 @@ export default function FamilyPage() {
     columns: [
       { key: 'name', header: 'Member', value: (r: Relative) => r.name },
       { key: 'label', header: 'Relationship', value: relLabel },
-      ...(region === 'IN' ? [{ key: 'hindi', header: 'Term', value: (r: Relative) => r.hindi ?? '' }] : []),
+      ...(showNative ? [{ key: 'hindi', header: 'Term', value: (r: Relative) => r.hindi ?? '' }] : []),
       { key: 'gender', header: 'Gender', value: (r: Relative) => r.gender },
       { key: 'documents', header: 'Documents', value: (r: Relative) => (r.documents ? String(r.documents) : '—') },
     ],
     rows: relatives,
-  }), [relatives, region]);
+  }), [relatives, showNative]);
 
   if (!enabled) {
     return <div><h1 className="fam-h1">Family members</h1><p className="fam-lead">Sign in to manage your family circle.</p></div>;
