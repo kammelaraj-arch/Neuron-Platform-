@@ -42,7 +42,7 @@ export default function AccountsPage() {
     } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not update the account.'); } finally { setBusy(''); }
   };
   const remove = async (a: PlatformAccount) => {
-    if (typeof window !== 'undefined' && !window.confirm(`Delete the account for ${a.email}?\n\nThis removes their login and access. Family records in the region cells are retained. This cannot be undone.`)) return;
+    if (typeof window !== 'undefined' && !window.confirm(`FULL DELETE — ${a.email}\n\nThis permanently erases the account AND all its family data (profiles, documents, addresses, relationships) across every region. For testing. This cannot be undone.\n\nProceed?`)) return;
     setBusy(a.id); setMsg('');
     try {
       await api.admin.deleteAccount(a.id);
@@ -76,7 +76,7 @@ export default function AccountsPage() {
     <ThemeProvider>
       <div>
         <h1 className="admin-h1">Accounts</h1>
-        <p className="admin-note">Every registered Anvaya login. Put an account on hold (blocks sign-in), reactivate it, or delete it. Actions are restricted to the platform admin and audited.</p>
+        <p className="admin-note">Every registered Anvaya login. Put an account on hold (blocks sign-in), reactivate it, or <b>fully delete</b> it. <b>Delete permanently erases the account and all its family data across every region</b> (for testing — irreversible). Platform-admin only; actions are audited.</p>
 
         {/* Summary + search — reflows to one column on mobile */}
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>

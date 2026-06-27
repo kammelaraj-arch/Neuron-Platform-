@@ -6,7 +6,7 @@
 
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { generateTotpSecret, totpAuthUri, verifyTotp } from '@anvaya/domain';
 import { isLocked, recordFailure, clearAttempts } from '../security/lockout';
 import { RegionRouter } from '../db/region-router';
@@ -88,16 +88,39 @@ export class AdminSettingsController {
     return { ok: true, status };
   }
 
-  /** Delete an account's login + its account links (removes all access). Family records in the
-   *  region cells are retained (a separate data-erasure flow can purge them later). Can't delete self. */
+  /** FULL delete (testing): purge the account AND all its family data across every region cell —
+   *  records, files, identity claims, relationship edges, requests, memberships, crypto keys,
+   *  persons, the circle(s) and organisation(s) — then the login + account links in Common. A real
+   *  human's data may live in another cell (cross-region member), so we sweep all cells by circle.
+   *  Irreversible. Can't delete self. (Audit log is left intact — it's an append-only record.) */
   @Delete('accounts/:id')
   async deleteAccount(@CurrentUser() p: Principal, @Param('id') id: string) {
     await this.assertAdmin(p);
     if (id === p.userId) throw new BadRequestException('You can’t delete your own account.');
     const common = this.router.common();
+    const accts = await common.select().from(s.userAccounts).where(eq(s.userAccounts.userId, id));
+    const circleIds = [...new Set(accts.map((a) => a.circleId))];
+    const orgIds = [...new Set(accts.map((a) => a.organisationId))];
+    for (const region of this.router.regions()) {
+      const db = this.router.db(region);
+      for (const circleId of circleIds) {
+        const persons = await db.select({ id: s.persons.id }).from(s.persons).where(eq(s.persons.circleId, circleId));
+        const ownerIds = [circleId, ...persons.map((x) => x.id)];
+        await db.delete(s.recordFiles).where(eq(s.recordFiles.circleId, circleId));
+        await db.delete(s.records).where(eq(s.records.circleId, circleId));
+        await db.delete(s.identityClaims).where(eq(s.identityClaims.circleId, circleId));
+        await db.delete(s.relationshipEdges).where(eq(s.relationshipEdges.circleId, circleId));
+        await db.delete(s.connectionRequests).where(eq(s.connectionRequests.circleId, circleId));
+        await db.delete(s.memberships).where(eq(s.memberships.circleId, circleId));
+        await db.delete(s.cryptoKeys).where(inArray(s.cryptoKeys.ownerId, ownerIds));
+        await db.delete(s.persons).where(eq(s.persons.circleId, circleId));
+        await db.delete(s.circles).where(eq(s.circles.circleId, circleId));
+      }
+      if (orgIds.length) await db.delete(s.organisations).where(inArray(s.organisations.id, orgIds));
+    }
     await common.delete(s.userAccounts).where(eq(s.userAccounts.userId, id));
     await common.delete(s.users).where(eq(s.users.id, id));
-    return { ok: true };
+    return { ok: true, purged: circleIds.length };
   }
 
   private fabric(q: string | undefined): Fabric {

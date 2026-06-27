@@ -382,7 +382,7 @@ export const api = {
     accounts: () => call<PlatformAccount[]>('/admin/accounts'),
     setAccountStatus: (id: string, status: 'active' | 'suspended') =>
       call<{ ok: true; status: string }>(`/admin/accounts/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
-    deleteAccount: (id: string) => call<{ ok: true }>(`/admin/accounts/${id}`, { method: 'DELETE' }),
+    deleteAccount: (id: string) => call<{ ok: true; purged?: number }>(`/admin/accounts/${id}`, { method: 'DELETE' }),
     securityPinStatus: () => call<{ configured: boolean }>('/admin/security/pin'),
     setSecurityPin: (pin: string) => call<{ ok: true }>('/admin/security/pin', { method: 'PUT', body: JSON.stringify({ pin }) }),
     clearSecurityPin: () => call<{ ok: true }>('/admin/security/pin', { method: 'DELETE' }),
