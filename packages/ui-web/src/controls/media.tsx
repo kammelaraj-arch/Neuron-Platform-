@@ -287,6 +287,25 @@ export function DocumentUploadControl({ value = [], onChange, accept = 'image/*,
 // The postcode label follows the field's jurisdiction.
 const POSTAL_LABEL: Record<string, string> = { IN: 'PIN code', UK: 'Postcode', US: 'ZIP code' };
 
+// Which structured fields to show per jurisdiction, in order. `user` fields (flat, landmark) are what
+// the resident adds — no map database holds them. The rest are GOOGLE-populated and locked once
+// filled (so a verified value can't be accidentally overwritten); an EMPTY map field stays editable.
+type AddrFieldDef = { key: keyof AddressValue; label: string; user?: boolean; full?: boolean };
+function addrFieldsFor(code: string): AddrFieldDef[] {
+  const flat: AddrFieldDef = { key: 'flat', label: code === 'US' ? 'Apt / Suite / Unit no.' : 'Flat / Door / Plot no.', user: true };
+  const building: AddrFieldDef = { key: 'building', label: 'Building / apartment / society' };
+  const street: AddrFieldDef = { key: 'line1', label: code === 'US' ? 'Street address' : 'Street / road', full: true };
+  const area: AddrFieldDef = { key: 'line2', label: 'Area / locality' };
+  const city: AddrFieldDef = { key: 'city', label: code === 'UK' ? 'Town / city' : 'City / town' };
+  const district: AddrFieldDef = { key: 'district', label: code === 'UK' ? 'County' : 'District' };
+  const state: AddrFieldDef = { key: 'state', label: 'State' };
+  const postcode: AddrFieldDef = { key: 'postcode', label: POSTAL_LABEL[code] ?? 'Postal code' };
+  const landmark: AddrFieldDef = { key: 'landmark', label: 'Landmark (optional)', user: true };
+  if (code === 'US') return [flat, building, street, city, state, postcode, landmark];          // no district/area
+  if (code === 'UK') return [flat, building, street, area, city, district, postcode, landmark]; // county, no state
+  return [flat, building, street, area, city, district, state, postcode, landmark];             // IN + default
+}
+
 interface AddressValue {
   id: string; // unique address key — this is what the field stores
   // Flat/door/plot + landmark are user-entered (no map database has them); building is the named
@@ -358,7 +377,6 @@ function parseAddrValue(v: unknown): AddressValue | null {
 export function AddressControl({ contract, value, onChange }: ControlBodyProps) {
   const disabled = contract.readOnly;
   const controlled = onChange !== undefined;
-  const postcodeLabel = POSTAL_LABEL[contract.jurisdiction.code] ?? 'Postal code';
   // Manual-entry fallback is centrally governed per jurisdiction (true: IN; false: UK/US).
   const allowManual = contract.addressConfig?.allowManualEntry ?? true;
   // Seed: controlled value (JSON/key) wins; else the contract key.
@@ -557,11 +575,18 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
 
   // --- MANUAL / COMPLETE: full structured fields (incl. flat/door/plot, building, landmark that no
   // map database holds). Reached after a lookup/map pick (pre-filled + verified) or via manual entry.
-  const verifiedFromLookup = addr.verified && (addr.line1 || addr.city);
+  const verifiedFromLookup = !!(addr.verified && (addr.line1 || addr.city || addr.building));
   const labelStyle: React.CSSProperties = { fontSize: 11.5, fontWeight: 700, color: colors.neutral600, marginBottom: 3, display: 'block' };
-  const fieldCol = (label: string, node: React.ReactNode) => (<label style={{ display: 'block' }}><span style={labelStyle}>{label}</span>{node}</label>);
-  const inp = (k: keyof AddressValue, placeholder: string) => (
-    <input className="anv-input" aria-label={placeholder} placeholder={placeholder} value={(addr[k] as string) ?? ''} onChange={set(k)} disabled={disabled} style={{ width: '100%' }} />
+  const fieldCol = (label: string, node: React.ReactNode, locked = false) => (
+    <label style={{ display: 'block' }}>
+      <span style={labelStyle}>{label}{locked ? <span style={{ marginLeft: 6, fontWeight: 600, color: '#98A2B3' }}>· from map 🔒</span> : null}</span>
+      {node}
+    </label>
+  );
+  const inp = (k: keyof AddressValue, placeholder: string, locked = false) => (
+    <input className="anv-input" aria-label={placeholder} placeholder={placeholder} value={(addr[k] as string) ?? ''} onChange={set(k)}
+      disabled={disabled} readOnly={locked} title={locked ? 'Filled from the map — verified. Re-pick on the map to change it.' : undefined}
+      style={{ width: '100%', ...(locked ? { background: '#F2F4F7', color: colors.neutral600, cursor: 'not-allowed' } : {}) }} />
   );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -575,24 +600,27 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
         )}
         {mapKey && (
           <button type="button" className="anv-btn" style={{ marginLeft: 'auto' }} onClick={() => setMapOpen(true)} disabled={disabled}>
-            <Icon name="place" size={14} color={colors.blue600} /> Pick on map
+            <Icon name="place" size={14} color={colors.blue600} /> {verifiedFromLookup ? 'Re-pick on map' : 'Pick on map'}
           </button>
         )}
       </div>
-      <p style={{ margin: 0, fontSize: 12, color: colors.neutral500 }}>Add your <b>flat / door / plot number</b> and building — maps don’t hold these. The rest is filled from the location.</p>
+      <p style={{ margin: 0, fontSize: 12, color: colors.neutral500 }}>
+        {verifiedFromLookup
+          ? 'Map-filled fields are locked to keep the verified address accurate — just add your flat / door / plot number and any landmark. To change a locked field, re-pick it on the map.'
+          : 'Enter the address. Add the flat / door / plot number and any landmark — maps don’t hold these.'}
+      </p>
       {mapPicker}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        {fieldCol('Flat / Door / Plot no.', inp('flat', 'e.g. Flat 201, 2nd floor / Plot 14'))}
-        {fieldCol('Building / apartment / society', inp('building', 'e.g. Sri Sumedha Apartments'))}
-      </div>
-      {fieldCol('Street / road', inp('line1', 'Street or road name'))}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        {fieldCol('Area / locality', inp('line2', 'Area / colony / sector'))}
-        {fieldCol('City / town', inp('city', 'City'))}
-        {fieldCol('District', inp('district', 'District'))}
-        {fieldCol('State', inp('state', 'State'))}
-        {fieldCol(postcodeLabel, inp('postcode', postcodeLabel))}
-        {fieldCol('Landmark (optional)', inp('landmark', 'Nearby landmark'))}
+        {addrFieldsFor(contract.jurisdiction.code).map((f) => {
+          const val = ((addr[f.key] as string) ?? '').trim();
+          // Lock a GOOGLE-populated field that already has a value; user fields and empty fields stay editable.
+          const locked = !f.user && verifiedFromLookup && !!val;
+          return (
+            <div key={f.key} style={f.full ? { gridColumn: '1 / -1' } : undefined}>
+              {fieldCol(f.label, inp(f.key, f.label, locked), locked)}
+            </div>
+          );
+        })}
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         <button type="button" className="anv-btn anv-btn-primary" onClick={saveManual} disabled={disabled}>Save address</button>
