@@ -64,6 +64,10 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   const [contacts, setContacts] = useState<ContactPoint[]>([]);
   const [permanentAddr, setPermanentAddr] = useState('');
   const [residentialAddr, setResidentialAddr] = useState('');
+  // Bumped to force the address control to re-seed when we set its value programmatically
+  // ("Same as permanent" / "Clear") — it reads its value on mount, so remounting applies the change.
+  const [permNonce, setPermNonce] = useState(0);
+  const [resNonce, setResNonce] = useState(0);
   const [photos, setPhotos] = useState<AudiencePhoto[]>([]);
   const [motherTongue, setMotherTongue] = useState('');
   const [languages, setLanguages] = useState<KnownLanguage[]>([]);
@@ -433,8 +437,27 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
             <h3 style={{ margin: '0 0 4px', fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Addresses</h3>
             <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#667085' }}>Permanent address and where they currently live (if different). Search and select — verified and stored as one record.</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <LibraryField field={PERMANENT_ADDR_FIELD} country={formCountry} locale={uiLocale} value={permanentAddr} onChange={setPermanentAddr} />
-              <LibraryField field={RESIDENTIAL_ADDR_FIELD} country={formCountry} locale={uiLocale} value={residentialAddr} onChange={setResidentialAddr} />
+              <div>
+                {permanentAddr.trim() && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
+                    <button type="button" className="anv-btn" onClick={() => { setPermanentAddr(''); setPermNonce((n) => n + 1); }}><Icon name="close" size={12} /> Clear</button>
+                  </div>
+                )}
+                <LibraryField key={`perm-${permNonce}`} field={PERMANENT_ADDR_FIELD} country={formCountry} locale={uiLocale} value={permanentAddr} onChange={setPermanentAddr} />
+              </div>
+              <div>
+                {(residentialAddr.trim() || (permanentAddr.trim() && permanentAddr !== residentialAddr)) && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 6 }}>
+                    {permanentAddr.trim() && permanentAddr !== residentialAddr && (
+                      <button type="button" className="anv-btn" onClick={() => { setResidentialAddr(permanentAddr); setResNonce((n) => n + 1); }}><Icon name="check" size={12} /> Same as permanent</button>
+                    )}
+                    {residentialAddr.trim() && (
+                      <button type="button" className="anv-btn" onClick={() => { setResidentialAddr(''); setResNonce((n) => n + 1); }}><Icon name="close" size={12} /> Clear</button>
+                    )}
+                  </div>
+                )}
+                <LibraryField key={`res-${resNonce}`} field={RESIDENTIAL_ADDR_FIELD} country={formCountry} locale={uiLocale} value={residentialAddr} onChange={setResidentialAddr} />
+              </div>
             </div>
           </section>
 

@@ -17,10 +17,19 @@ const pickRegion = (region: string | undefined, fallback: Principal['region']): 
 export class AddressController {
   constructor(private readonly settings: SettingsService) {}
 
-  // Provider API keys come from the caller's COUNTRY FABRIC configuration (a google_maps /
-  // ideal_postcodes data source added in Platform Admin). Per-fabric, never env.
+  // Provider API keys come from the COUNTRY FABRIC configuration (a google_maps / ideal_postcodes
+  // data source added in Platform Admin). The Google Maps key is OPERATIONAL config (not personal
+  // data), so it resolves across cells — configure it once and address search + the map picker work
+  // for every country (India / UK / US). Ideal Postcodes stays UK-specific.
+  private async googleField(region: Principal['region'], field: string): Promise<string | undefined> {
+    for (const r of [region, ...REGIONS.filter((x) => x !== region)] as Principal['region'][]) {
+      const v = await this.settings.resolveByKind(r, 'google_maps', field);
+      if (v) return v;
+    }
+    return undefined;
+  }
   private async keys(region: Principal['region']): Promise<AddressKeys> {
-    const googleMapsKey = await this.settings.resolveByKind(region, 'google_maps', 'api_key');
+    const googleMapsKey = await this.googleField(region, 'api_key');
     const idealKey = await this.settings.resolveByKind(region, 'ideal_postcodes', 'api_key');
     return { ...(googleMapsKey ? { googleMapsKey } : {}), ...(idealKey ? { idealKey } : {}) };
   }
@@ -70,8 +79,9 @@ export class AddressController {
   async mapConfig(@CurrentUser() p: Principal, @Query('region') region?: string): Promise<{ configured: boolean; key?: string }> {
     const r = pickRegion(region, p.region);
     // Prefer the REFERRER-RESTRICTED browser key for the in-page Maps JS map; fall back to the
-    // server key when no separate browser key is configured (single-key setups still work).
-    const browser = await this.settings.resolveByKind(r, 'google_maps', 'browser_key');
+    // server key when no separate browser key is configured (single-key setups still work). Both
+    // resolve across cells, so the map + Street View work for UK/US once configured anywhere.
+    const browser = await this.googleField(r, 'browser_key');
     const key = browser || (await this.keys(r)).googleMapsKey;
     return key ? { configured: true, key } : { configured: false };
   }

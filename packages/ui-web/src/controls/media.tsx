@@ -292,18 +292,27 @@ const POSTAL_LABEL: Record<string, string> = { IN: 'PIN code', UK: 'Postcode', U
 // filled (so a verified value can't be accidentally overwritten); an EMPTY map field stays editable.
 type AddrFieldDef = { key: keyof AddressValue; label: string; user?: boolean; full?: boolean };
 function addrFieldsFor(code: string): AddrFieldDef[] {
-  const flat: AddrFieldDef = { key: 'flat', label: code === 'US' ? 'Apt / Suite / Unit no.' : 'Flat / Door / Plot no.', user: true };
-  const building: AddrFieldDef = { key: 'building', label: 'Building / apartment / society' };
-  const street: AddrFieldDef = { key: 'line1', label: code === 'US' ? 'Street address' : 'Street / road', full: true };
-  const area: AddrFieldDef = { key: 'line2', label: 'Area / locality' };
-  const city: AddrFieldDef = { key: 'city', label: code === 'UK' ? 'Town / city' : 'City / town' };
-  const district: AddrFieldDef = { key: 'district', label: code === 'UK' ? 'County' : 'District' };
-  const state: AddrFieldDef = { key: 'state', label: 'State' };
+  // Each jurisdiction shows only the fields it actually uses, with native labels — UK uses
+  // County (no State); US uses City/State/ZIP (no district/area/building); India is the fullest.
+  const street: AddrFieldDef = { key: 'line1', label: code === 'US' ? 'Street address' : code === 'UK' ? 'Street' : 'Street / road', full: true };
+  const city: AddrFieldDef = { key: 'city', label: code === 'UK' ? 'Town / city' : 'City' };
   const postcode: AddrFieldDef = { key: 'postcode', label: POSTAL_LABEL[code] ?? 'Postal code' };
   const landmark: AddrFieldDef = { key: 'landmark', label: 'Landmark (optional)', user: true };
-  if (code === 'US') return [flat, building, street, city, state, postcode, landmark];          // no district/area
-  if (code === 'UK') return [flat, building, street, area, city, district, postcode, landmark]; // county, no state
-  return [flat, building, street, area, city, district, state, postcode, landmark];             // IN + default
+  if (code === 'US') return [
+    { key: 'flat', label: 'Apt / Suite / Unit (optional)', user: true },
+    street, city, { key: 'state', label: 'State' }, postcode,
+  ];
+  if (code === 'UK') return [
+    { key: 'flat', label: 'Flat / unit (optional)', user: true },
+    { key: 'building', label: 'Building / estate (optional)' },
+    street, city, { key: 'district', label: 'County' }, postcode, landmark,
+  ];
+  return [ // India + default — the fullest set
+    { key: 'flat', label: 'Flat / Door / Plot no.', user: true },
+    { key: 'building', label: 'Building / apartment / society' },
+    street, { key: 'line2', label: 'Area / locality' }, { key: 'city', label: 'City / town' },
+    { key: 'district', label: 'District' }, { key: 'state', label: 'State' }, postcode, landmark,
+  ];
 }
 
 interface AddressValue {
