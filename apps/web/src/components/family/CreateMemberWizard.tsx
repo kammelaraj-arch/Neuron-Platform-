@@ -29,8 +29,8 @@ const DISPLAY_NAME_FIELD: RecordField = { key: 'displayName', label: 'Display na
 const LEGAL_FIRST_FIELD: RecordField = { key: 'legalFirstName', label: 'Legal first name(s)', info: 'Given name(s) exactly as on official documents.' };
 const SURNAME_FIELD: RecordField = { key: 'surname', label: 'Surname', info: 'Family / last name as on official documents.' };
 const DOB_FIELD: RecordField = { key: 'dob', label: 'Date of birth', type: 'date', controlOptions: { calendar: true }, info: 'Used with the legal name to check this person isn’t already in your family, and to apply the right rules (adult vs under-18).' };
-const EMAIL_FIELD: RecordField = { key: 'email', label: 'Email', type: 'email', info: 'For an adult: where we send their confirmation so they can accept and manage their own profile.' };
-const PHONE_FIELD: RecordField = { key: 'phone', label: 'Mobile', type: 'phone' };
+const EMAIL_FIELD: RecordField = { key: 'email', label: 'Email (optional)', type: 'email', info: 'Not everyone has one. For an adult, an email (or mobile) is how we send their confirmation so they can accept and manage their own profile.' };
+const PHONE_FIELD: RecordField = { key: 'phone', label: 'Mobile (optional)', type: 'phone', info: 'Uses the dialling format of the country selected above.' };
 const ADDRESS_FIELD: RecordField = { key: 'residentialAddress', label: 'Current residential address', type: 'address', wide: true };
 
 export function CreateMemberWizard() {
@@ -83,6 +83,9 @@ export function CreateMemberWizard() {
   const step1Valid = !!name && relValid;
   const step2Valid = countries.length > 0;
 
+  // Country FIRST — phone dialling format + address/ID formats all depend on it. Picking the home
+  // country here sets the phone prefix and ensures that country is one of their profiles.
+  const pickHome = (r: RegionCode) => { setHome(r); setCountries((cs) => (cs.includes(r) ? cs : [...cs, r])); };
   const toggleCountry = (r: RegionCode) => setCountries((cs) => {
     const next = cs.includes(r) ? cs.filter((x) => x !== r) : [...cs, r];
     if (!next.includes(home) && next.length) setHome(next[0]!);
@@ -173,7 +176,20 @@ export function CreateMemberWizard() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Who are you adding?</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Their name and date of birth — we use the legal name + DOB to make sure they’re not already in your family.</p>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Their country, name and date of birth — we use the legal name + DOB to make sure they’re not already in your family.</p>
+            </div>
+            <div>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Which country do they live in?</span>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                {HOSTED.map(({ region, label }) => {
+                  const on = home === region;
+                  return (
+                    <button key={region} type="button" onClick={() => pickHome(region)}
+                      className="anv-btn" style={on ? { borderColor: 'var(--fam-accent,#4F46E5)', color: '#3730A3', background: 'rgba(99,102,241,.06)', fontWeight: 700 } : undefined}>{label}</button>
+                  );
+                })}
+              </div>
+              <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#98A2B3' }}>Sets their phone, address and ID formats. You can add more countries in the next step.</p>
             </div>
             <div>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>How are they related to you?</span>
@@ -249,8 +265,8 @@ export function CreateMemberWizard() {
         {step === 1 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Where do they have a profile?</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Pick one or more countries — e.g. India, the UK, or both. This sets the address and ID formats and where each country’s data is stored.</p>
+              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Which countries do they have a profile in?</h2>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Their home country is already selected. Add others if they hold documents or data there too (e.g. India <b>and</b> the UK). Each country’s data is stored in that country.</p>
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               {HOSTED.map(({ region, label }) => {

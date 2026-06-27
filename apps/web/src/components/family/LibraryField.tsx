@@ -40,7 +40,10 @@ export function LibraryField({ field, country, value, onChange, circleId = 'prof
   // When a value is already set the field shows READ-ONLY with an edit (✎) icon — click it to
   // change just that field. Empty fields open directly editable. (Restores the per-field edit
   // affordance.) Validation errors render inline beneath the control.
-  const hasValue = value != null && String(value).trim() !== '';
+  // A date is built across three dropdowns (day · month · year); if we flipped it to read-only the
+  // moment it became complete, the field would switch under the user's hands mid-entry (the month
+  // pick "wouldn't hold"). So dates stay editable inline; other fields keep the view+✎ affordance.
+  const hasValue = value != null && String(value).trim() !== '' && field.type !== 'date';
   const shareable = SHAREABLE.has(field.type);
   return (
     <ThemeProvider>
