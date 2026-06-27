@@ -39,10 +39,21 @@ function loadMaps(key: string): Promise<void> {
   if (mapsApi()) return Promise.resolve();
   if (loaderPromise) return loaderPromise;
   loaderPromise = new Promise<void>((resolve, reject) => {
+    // The classic loader populates `google.maps` (incl. the places library) by the time the script
+    // fires onload — no `loading=async`, which would defer it and leave the namespace empty here.
+    // We still poll briefly in case the namespace is attached a tick after onload.
+    const waitReady = (tries: number) => {
+      if (mapsApi()?.Map && mapsApi()?.places) { resolve(); return; }
+      if (tries <= 0) { reject(new Error('Google Maps not ready')); return; }
+      setTimeout(() => waitReady(tries - 1), 100);
+    };
+    const existing = document.querySelector('script[data-anvaya-gmaps]');
+    if (existing) { waitReady(60); return; }
     const s = document.createElement('script');
-    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places&loading=async`;
-    s.async = true;
-    s.onload = () => resolve();
+    s.setAttribute('data-anvaya-gmaps', '1');
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places`;
+    s.async = true; s.defer = true;
+    s.onload = () => waitReady(60);
     s.onerror = () => { loaderPromise = null; reject(new Error('Could not load Google Maps')); };
     document.head.appendChild(s);
   });
