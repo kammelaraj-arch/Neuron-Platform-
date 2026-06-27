@@ -585,20 +585,22 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
   // --- MANUAL / COMPLETE: full structured fields (incl. flat/door/plot, building, landmark that no
   // map database holds). Reached after a lookup/map pick (pre-filled + verified) or via manual entry.
   const verifiedFromLookup = !!(addr.verified && (addr.line1 || addr.city || addr.building));
-  // The UK's authoritative source is Ideal Postcodes (not Google/the map), and the user must be able
-  // to correct it — so UK fields are ALWAYS editable. For IN/US a Google/map-verified value is locked
-  // so it isn't accidentally overwritten (the user still edits flat/landmark + any empty field).
-  const lockVerified = contract.jurisdiction.code !== 'UK';
+  // A verified field (from the per-country lookup OR a map pick) is LOCKED so the authoritative
+  // address can't be accidentally overwritten — the user only adds flat/door/plot + landmark. The
+  // SOURCE label reflects where it came from: a map pin says "from map", a provider lookup (UK Ideal
+  // Postcodes, IN/US Google Places, etc.) says "verified".
+  const fromMap = addr.provider === 'google-map';
+  const lockNote = fromMap ? 'from map' : 'verified';
   const labelStyle: React.CSSProperties = { fontSize: 11.5, fontWeight: 700, color: colors.neutral600, marginBottom: 3, display: 'block' };
   const fieldCol = (label: string, node: React.ReactNode, locked = false) => (
     <label style={{ display: 'block' }}>
-      <span style={labelStyle}>{label}{locked ? <span style={{ marginLeft: 6, fontWeight: 600, color: '#98A2B3' }}>· from map 🔒</span> : null}</span>
+      <span style={labelStyle}>{label}{locked ? <span style={{ marginLeft: 6, fontWeight: 600, color: '#98A2B3' }}>· {lockNote} 🔒</span> : null}</span>
       {node}
     </label>
   );
   const inp = (k: keyof AddressValue, placeholder: string, locked = false) => (
     <input className="anv-input" aria-label={placeholder} placeholder={placeholder} value={(addr[k] as string) ?? ''} onChange={set(k)}
-      disabled={disabled} readOnly={locked} title={locked ? 'Filled from the map — verified. Re-pick on the map to change it.' : undefined}
+      disabled={disabled} readOnly={locked} title={locked ? `Filled from the ${fromMap ? 'map' : 'address lookup'} — verified. ${fromMap ? 'Re-pick on the map' : 'Search again'} to change it.` : undefined}
       style={{ width: '100%', ...(locked ? { background: '#F2F4F7', color: colors.neutral600, cursor: 'not-allowed' } : {}) }} />
   );
   return (
@@ -618,19 +620,17 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
         )}
       </div>
       <p style={{ margin: 0, fontSize: 12, color: colors.neutral500 }}>
-        {verifiedFromLookup && lockVerified
-          ? 'Map-filled fields are locked to keep the verified address accurate — just add your flat / door / plot number and any landmark. To change a locked field, re-pick it on the map.'
-          : verifiedFromLookup
-          ? 'Pre-filled from the lookup — review and edit any field, then add your flat / unit and any landmark.'
+        {verifiedFromLookup
+          ? `Verified fields are locked to keep the address accurate — just add your flat / door / plot number and any landmark. To change a locked field, ${fromMap ? 're-pick it on the map' : 'search again'}.`
           : 'Enter the address. Add the flat / door / plot number and any landmark — maps don’t hold these.'}
       </p>
       {mapPicker}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         {addrFieldsFor(contract.jurisdiction.code).map((f) => {
           const val = ((addr[f.key] as string) ?? '').trim();
-          // Lock a GOOGLE/map-populated field that already has a value (IN/US only); user fields,
-          // empty fields, and ALL UK fields stay editable.
-          const locked = lockVerified && !f.user && verifiedFromLookup && !!val;
+          // Lock a lookup/map-populated field that already has a value (all countries); user fields
+          // (flat/landmark) and empty fields stay editable so the resident can complete the address.
+          const locked = !f.user && verifiedFromLookup && !!val;
           return (
             <div key={f.key} style={f.full ? { gridColumn: '1 / -1' } : undefined}>
               {fieldCol(f.label, inp(f.key, f.label, locked), locked)}
