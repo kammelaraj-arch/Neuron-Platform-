@@ -585,6 +585,10 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
   // --- MANUAL / COMPLETE: full structured fields (incl. flat/door/plot, building, landmark that no
   // map database holds). Reached after a lookup/map pick (pre-filled + verified) or via manual entry.
   const verifiedFromLookup = !!(addr.verified && (addr.line1 || addr.city || addr.building));
+  // The UK's authoritative source is Ideal Postcodes (not Google/the map), and the user must be able
+  // to correct it — so UK fields are ALWAYS editable. For IN/US a Google/map-verified value is locked
+  // so it isn't accidentally overwritten (the user still edits flat/landmark + any empty field).
+  const lockVerified = contract.jurisdiction.code !== 'UK';
   const labelStyle: React.CSSProperties = { fontSize: 11.5, fontWeight: 700, color: colors.neutral600, marginBottom: 3, display: 'block' };
   const fieldCol = (label: string, node: React.ReactNode, locked = false) => (
     <label style={{ display: 'block' }}>
@@ -614,16 +618,19 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
         )}
       </div>
       <p style={{ margin: 0, fontSize: 12, color: colors.neutral500 }}>
-        {verifiedFromLookup
+        {verifiedFromLookup && lockVerified
           ? 'Map-filled fields are locked to keep the verified address accurate — just add your flat / door / plot number and any landmark. To change a locked field, re-pick it on the map.'
+          : verifiedFromLookup
+          ? 'Pre-filled from the lookup — review and edit any field, then add your flat / unit and any landmark.'
           : 'Enter the address. Add the flat / door / plot number and any landmark — maps don’t hold these.'}
       </p>
       {mapPicker}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         {addrFieldsFor(contract.jurisdiction.code).map((f) => {
           const val = ((addr[f.key] as string) ?? '').trim();
-          // Lock a GOOGLE-populated field that already has a value; user fields and empty fields stay editable.
-          const locked = !f.user && verifiedFromLookup && !!val;
+          // Lock a GOOGLE/map-populated field that already has a value (IN/US only); user fields,
+          // empty fields, and ALL UK fields stay editable.
+          const locked = lockVerified && !f.user && verifiedFromLookup && !!val;
           return (
             <div key={f.key} style={f.full ? { gridColumn: '1 / -1' } : undefined}>
               {fieldCol(f.label, inp(f.key, f.label, locked), locked)}
