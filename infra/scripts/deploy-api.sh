@@ -177,6 +177,20 @@ docker run --rm --network "$NET" -v "$API_DIR":/app -w /app \
   -e DATABASE_URL_IN="$DB_URL_IN" -e DATABASE_URL_UK="$DB_URL_UK" -e DATABASE_URL_US="$DB_URL_US" \
   "$NODE_IMAGE" node dist/db/split.js || { echo "WARN: data split reported an issue (legacy DB untouched)"; }
 
+# One-time FACTORY RESET (testing): purge all accounts + family data across every cell, the Common
+# DB AND the legacy single DB, keeping config/catalog/audit. Gated by ANVAYA_RESET=WIPE-ALL (set via
+# the deploy's reset_data input) so it can never fire on an ordinary deploy. Runs AFTER the split so
+# the split can't re-copy old legacy rows back into the cells.
+if [ "${ANVAYA_RESET:-}" = "WIPE-ALL" ]; then
+  echo "==> FACTORY RESET requested (ANVAYA_RESET=WIPE-ALL) — purging all accounts + family data"
+  docker run --rm --network "$NET" -v "$API_DIR":/app -w /app \
+    -e ANVAYA_RESET="WIPE-ALL" \
+    -e COMMON_DATABASE_URL="$COMMON_URL" \
+    -e DATABASE_URL_IN="$DB_URL_IN" -e DATABASE_URL_UK="$DB_URL_UK" -e DATABASE_URL_US="$DB_URL_US" \
+    -e DATABASE_URL="$LEGACY_URL" \
+    "$NODE_IMAGE" node dist/db/reset.js || { echo "ERROR: factory reset failed"; exit 1; }
+fi
+
 echo "==> Fabric services — one per country + a gateway (4 containers)"
 # Retire any previous single-process API.
 docker rm -f anvaya-api >/dev/null 2>&1 || true

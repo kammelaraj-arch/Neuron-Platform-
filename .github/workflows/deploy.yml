@@ -27,6 +27,10 @@ on:
         description: 'Why are you promoting to production? (shown in the run)'
         required: false
         default: 'manual promote'
+      reset_data:
+        description: 'TESTING ONLY — type WIPE-ALL to factory-reset (delete ALL accounts + family data; config/catalog/audit kept)'
+        required: false
+        default: 'no'
 
 concurrency:
   group: deploy-anvaya
@@ -141,7 +145,7 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           password: ${{ secrets.DEPLOY_PASSWORD }}
           command_timeout: "20m"
-          envs: CERTBOT_EMAIL,SESSION_SECRET,POSTGRES_PASSWORD,NEO4J_PASSWORD
+          envs: CERTBOT_EMAIL,SESSION_SECRET,POSTGRES_PASSWORD,NEO4J_PASSWORD,ANVAYA_RESET
           script: |
             set -euo pipefail
             SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
@@ -149,9 +153,12 @@ jobs:
               SESSION_SECRET="${SESSION_SECRET:-}" \
               POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}" \
               NEO4J_PASSWORD="${NEO4J_PASSWORD:-}" \
+              ANVAYA_RESET="${ANVAYA_RESET:-}" \
               bash /var/www/anvaya/infra/scripts/deploy-api.sh
         env:
           CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           NEO4J_PASSWORD: ${{ secrets.NEO4J_PASSWORD }}
+          # Only the exact sentinel WIPE-ALL triggers the factory reset; any other value is ignored.
+          ANVAYA_RESET: ${{ github.event.inputs.reset_data == 'WIPE-ALL' && 'WIPE-ALL' || '' }}
