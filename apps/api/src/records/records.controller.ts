@@ -82,35 +82,61 @@ export class RecordsController {
     return this.access.callerCircle(p);
   }
 
+  /** The home region of a person, found by scanning cells (a cross-region member resides in their
+   *  own country cell). Returns undefined if the person isn't found in any cell. */
+  private async personRegion(personId: string): Promise<RegionCode | undefined> {
+    for (const region of this.router.regions()) {
+      const row = (await this.router.db(region).select({ id: s.persons.id }).from(s.persons).where(eq(s.persons.id, personId)))[0];
+      if (row) return region;
+    }
+    return undefined;
+  }
+
+  /** Locate a record across cells — a document filed against a cross-region member lives in that
+   *  member's region cell, not necessarily the caller's. Returns the row + the region it's in. */
+  private async findRecordCell(recordId: string): Promise<{ rec: typeof s.records.$inferSelect; region: RegionCode } | undefined> {
+    for (const region of this.router.regions()) {
+      const rec = (await this.router.db(region).select().from(s.records).where(eq(s.records.id, recordId)))[0];
+      if (rec) return { rec, region };
+    }
+    return undefined;
+  }
+
   @Get()
   async list(@CurrentUser() p: Principal, @Query('category') category?: string, @Query('type') type?: string, @Query('history') history?: string) {
     const circleId = await this.callerCircle(p);
-    const db = this.router.db(p.region);
-    const where = [eq(s.records.circleId, circleId)];
-    if (category) where.push(eq(s.records.category, category));
-    if (type) where.push(eq(s.records.type, type));
-    // Default to current versions only; ?history=1 includes superseded versions.
-    if (history !== '1') where.push(eq(s.records.status, 'current'));
-    const rows = await db.select().from(s.records).where(and(...where));
     const callerPerson = await this.access.callerPersonId(p);
-    // attach file metadata + decrypt data for the response (over TLS to the authed owner)
-    const result = [] as Array<Omit<typeof rows[number], 'data'> & { data: Record<string, unknown>; files: { id: string; name: string; mime: string; size: number }[] }>;
-    for (const r of rows) {
-      // Person-private records are only revealed to their owner (not other family members).
-      if (r.ownerScope === 'person' && r.ownerPersonId && r.ownerPersonId !== callerPerson) continue;
-      const files = await db.select({ id: s.recordFiles.id, name: s.recordFiles.name, mime: s.recordFiles.mime, size: s.recordFiles.size }).from(s.recordFiles).where(eq(s.recordFiles.recordId, r.id));
-      result.push({ ...r, data: await this.revealData(r), files });
+    // The family's records span cells: the circle's own records in its region + each member's
+    // documents in their residency cell. Gather across every cell, keyed by this circle.
+    const result = [] as Array<{ data: Record<string, unknown>; files: { id: string; name: string; mime: string; size: number }[] } & Record<string, unknown>>;
+    for (const region of this.router.regions()) {
+      const db = this.router.db(region);
+      const where = [eq(s.records.circleId, circleId)];
+      if (category) where.push(eq(s.records.category, category));
+      if (type) where.push(eq(s.records.type, type));
+      // Default to current versions only; ?history=1 includes superseded versions.
+      if (history !== '1') where.push(eq(s.records.status, 'current'));
+      const rows = await db.select().from(s.records).where(and(...where));
+      for (const r of rows) {
+        // Person-private records are only revealed to their owner (not other family members).
+        if (r.ownerScope === 'person' && r.ownerPersonId && r.ownerPersonId !== callerPerson) continue;
+        const files = await db.select({ id: s.recordFiles.id, name: s.recordFiles.name, mime: s.recordFiles.mime, size: s.recordFiles.size }).from(s.recordFiles).where(eq(s.recordFiles.recordId, r.id));
+        result.push({ ...r, data: await this.revealData(r), files });
+      }
     }
-    return result.sort((a, b) => b.createdAt - a.createdAt);
+    return result.sort((a, b) => (b.createdAt as number) - (a.createdAt as number));
   }
 
   /** Per-category/type counts of CURRENT records — powers the library tree badges. */
   @Get('counts')
   async counts(@CurrentUser() p: Principal) {
     const circleId = await this.callerCircle(p);
-    const rows = await this.router.db(p.region).select().from(s.records).where(and(eq(s.records.circleId, circleId), eq(s.records.status, 'current')));
     const counts: Record<string, number> = {};
-    for (const r of rows) counts[`${r.category}.${r.type}`] = (counts[`${r.category}.${r.type}`] ?? 0) + 1;
+    // Count across every cell so members' documents (stored in their own region) are included.
+    for (const region of this.router.regions()) {
+      const rows = await this.router.db(region).select().from(s.records).where(and(eq(s.records.circleId, circleId), eq(s.records.status, 'current')));
+      for (const r of rows) counts[`${r.category}.${r.type}`] = (counts[`${r.category}.${r.type}`] ?? 0) + 1;
+    }
     return counts;
   }
 
@@ -121,7 +147,11 @@ export class RecordsController {
     }
     const circleId = await this.callerCircle(p);
     await this.access.assertMember(p, circleId);
-    const db = this.router.db(p.region);
+    // RESIDENCY: a document filed against a family member is stored in THAT member's home-region
+    // cell (e.g. a parent living in India keeps their documents in the India cell while you manage
+    // them). Shared / your own records stay in the circle's region.
+    const recRegion = body.personId ? (await this.personRegion(body.personId)) ?? p.region : p.region;
+    const db = this.router.db(recRegion);
     const now = Date.now();
     let version = 1;
     // New version of an existing record: retire the old one (kept as history).
@@ -132,7 +162,7 @@ export class RecordsController {
       version = (old.version ?? 1) + 1;
       await db.update(s.records).set({ status: 'historic', validTo: now, updatedAt: now }).where(eq(s.records.id, old.id));
     }
-    const country = body.country ?? p.region;
+    const country = body.country ?? recRegion;
     // De-duplicate on STRONG identifiers (national IDs / passport / licence): within a country,
     // a given identifier can belong to only one profile. We match on a region-scoped BLIND
     // INDEX (HMAC) — never the plaintext — so two profiles in the same country can't claim the
@@ -157,9 +187,9 @@ export class RecordsController {
     // Owner of the record: the person (private) or the family circle (shared). The data is sealed
     // under that owner's key (region KEK → owner key → record DEK).
     const owner: Owner = body.private ? { scope: 'person', id: body.personId ?? await this.access.callerPersonId(p) } : { scope: 'circle', id: circleId };
-    const sealed: SealedData = { __sealed: await this.keys.sealJson(body.data ?? {}, p.region, owner, `record:${id}:${p.region}`) };
+    const sealed: SealedData = { __sealed: await this.keys.sealJson(body.data ?? {}, recRegion, owner, `record:${id}:${recRegion}`) };
     await db.insert(s.records).values({
-      id, circleId, region: p.region, personId: body.personId ?? null,
+      id, circleId, region: recRegion, personId: body.personId ?? null,
       ownerScope: owner.scope, ownerPersonId: owner.scope === 'person' ? owner.id : null,
       category: body.category, type: body.type, entityId, country, zone, compliance: regimesFor(country),
       title: body.title.trim(),
@@ -175,7 +205,7 @@ export class RecordsController {
     // Mirror into the country knowledge graph (best-effort): a Document node + HOLDS edge.
     // Non-sensitive metadata only — the sealed field data never leaves Postgres.
     try {
-      await new GraphRepo(this.router.graph(p.region)).upsertRecord({
+      await new GraphRepo(this.router.graph(recRegion)).upsertRecord({
         id, circleId, personId: body.personId ?? null, entity: entityId, type: body.type,
       });
     } catch (err) {
@@ -188,13 +218,14 @@ export class RecordsController {
    *  keeps the same version. Use Renew (supersede) for a genuinely new edition. */
   @Patch(':id')
   async update(@CurrentUser() p: Principal, @Param('id') id: string, @Body() body: { title?: string; data?: Record<string, unknown> }) {
-    const db = this.router.db(p.region);
-    const rec = (await db.select().from(s.records).where(eq(s.records.id, id)))[0];
-    if (!rec) throw new NotFoundException('Record not found');
+    const found = await this.findRecordCell(id);
+    if (!found) throw new NotFoundException('Record not found');
+    const { rec, region } = found;
+    const db = this.router.db(region);
     await this.access.assertMember(p, rec.circleId);
     if (rec.status === 'historic') throw new BadRequestException('This is a historic version — edit the current one');
     const now = Date.now();
-    const country = (rec.country as string) || p.region;
+    const country = (rec.country as string) || region;
     const data = body.data ?? {};
     // Re-run the national-ID duplicate gate (allow this record's own profile/circle to keep its IDs).
     const subject = rec.personId || `circle:${rec.circleId}`;
@@ -205,7 +236,7 @@ export class RecordsController {
         throw new ConflictException(`This ${c.label} is already registered to another profile in ${country}.`);
       }
     }
-    const sealed: SealedData = { __sealed: await this.keys.sealJson(data, p.region, this.ownerOf(rec), `record:${id}:${p.region}`) };
+    const sealed: SealedData = { __sealed: await this.keys.sealJson(data, region, this.ownerOf(rec), `record:${id}:${region}`) };
     await db.update(s.records).set({
       ...(body.title?.trim() ? { title: body.title.trim() } : {}),
       data: sealed, updatedBy: p.userId, updatedAt: now,
@@ -218,11 +249,11 @@ export class RecordsController {
     return { id, title: body.title?.trim() ?? rec.title, data, status: rec.status, version: rec.version ?? 1, updatedAt: now };
   }
 
-  private async assertRecord(p: Principal, recordId: string, circleId: string) {
-    const rec = (await this.router.db(p.region).select().from(s.records).where(eq(s.records.id, recordId)))[0];
-    if (!rec) throw new NotFoundException('Record not found');
-    if (rec.circleId !== circleId) throw new ForbiddenException('Not your record');
-    return rec;
+  private async assertRecord(p: Principal, recordId: string, circleId: string): Promise<{ rec: typeof s.records.$inferSelect; region: RegionCode }> {
+    const found = await this.findRecordCell(recordId);
+    if (!found) throw new NotFoundException('Record not found');
+    if (found.rec.circleId !== circleId) throw new ForbiddenException('Not your record');
+    return found;
   }
 
   @Post(':id/files')
@@ -232,13 +263,14 @@ export class RecordsController {
     if ((body.size ?? 0) > MAX_FILE) throw new BadRequestException('File too large (max 8 MB)');
     const circleId = await this.callerCircle(p);
     await this.access.assertMember(p, circleId);
-    await this.assertRecord(p, recordId, circleId);
+    const { region } = await this.assertRecord(p, recordId, circleId);
     const now = Date.now();
     const id = `file_${rid()}`;
-    // Seal the file bytes at rest; the column then holds the envelope JSON, not the scan.
-    const sealed = JSON.stringify(this.crypto.sealText(body.dataBase64, p.region, `file:${id}:${p.region}`));
-    await this.router.db(p.region).insert(s.recordFiles).values({
-      id, recordId, circleId, region: p.region, name: body.name, mime: body.mime, size: body.size ?? 0,
+    // Seal the file bytes at rest in the RECORD's region (member docs live in the member's cell);
+    // the column then holds the envelope JSON, not the scan.
+    const sealed = JSON.stringify(this.crypto.sealText(body.dataBase64, region, `file:${id}:${region}`));
+    await this.router.db(region).insert(s.recordFiles).values({
+      id, recordId, circleId, region, name: body.name, mime: body.mime, size: body.size ?? 0,
       dataBase64: sealed, status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
     });
     return { id, recordId, name: body.name, mime: body.mime, size: body.size ?? 0, createdAt: now };
@@ -247,18 +279,24 @@ export class RecordsController {
   @Get(':id/files')
   async listFiles(@CurrentUser() p: Principal, @Param('id') recordId: string) {
     const circleId = await this.callerCircle(p);
-    await this.assertRecord(p, recordId, circleId);
-    return this.router.db(p.region).select({ id: s.recordFiles.id, name: s.recordFiles.name, mime: s.recordFiles.mime, size: s.recordFiles.size, createdAt: s.recordFiles.createdAt }).from(s.recordFiles).where(eq(s.recordFiles.recordId, recordId));
+    const { region } = await this.assertRecord(p, recordId, circleId);
+    return this.router.db(region).select({ id: s.recordFiles.id, name: s.recordFiles.name, mime: s.recordFiles.mime, size: s.recordFiles.size, createdAt: s.recordFiles.createdAt }).from(s.recordFiles).where(eq(s.recordFiles.recordId, recordId));
   }
 
   @Get('file/:fileId')
   async serveFile(@CurrentUser() p: Principal, @Param('fileId') fileId: string, @Res() res: Response) {
     const circleId = await this.callerCircle(p);
-    const f = (await this.router.db(p.region).select().from(s.recordFiles).where(eq(s.recordFiles.id, fileId)))[0];
+    // The file lives in its record's region cell — scan cells to find it.
+    let f: typeof s.recordFiles.$inferSelect | undefined;
+    let fileRegion: RegionCode = p.region;
+    for (const region of this.router.regions()) {
+      const row = (await this.router.db(region).select().from(s.recordFiles).where(eq(s.recordFiles.id, fileId)))[0];
+      if (row) { f = row; fileRegion = region; break; }
+    }
     if (!f) throw new NotFoundException('File not found');
     if (f.circleId !== circleId) throw new ForbiddenException('Not your file');
     // A person-private record's files are only served to that person, not other family members.
-    const rec = (await this.router.db(p.region).select().from(s.records).where(eq(s.records.id, f.recordId)))[0];
+    const rec = (await this.router.db(fileRegion).select().from(s.records).where(eq(s.records.id, f.recordId)))[0];
     if (rec?.ownerScope === 'person' && rec.ownerPersonId && rec.ownerPersonId !== (await this.access.callerPersonId(p))) {
       throw new ForbiddenException('This document is private to another family member');
     }
@@ -283,8 +321,8 @@ export class RecordsController {
   async remove(@CurrentUser() p: Principal, @Param('id') recordId: string) {
     const circleId = await this.callerCircle(p);
     await this.access.assertMember(p, circleId);
-    const rec = await this.assertRecord(p, recordId, circleId);
-    const db = this.router.db(p.region);
+    const { rec, region } = await this.assertRecord(p, recordId, circleId);
+    const db = this.router.db(region);
     // Release identity claims this record established (recomputed from its decrypted values),
     // so deleting a wrong entry frees the national ID to be entered correctly again.
     try {

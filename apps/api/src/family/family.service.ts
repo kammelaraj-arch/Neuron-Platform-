@@ -363,10 +363,13 @@ export class FamilyService {
     const genderOf = (id: string): Gender => (pmap.get(id)?.gender as Gender) ?? Gender.unknown;
     const relByPerson = new Map(mems.map((m) => [m.personId, m.relationship]));
     // Per-member document counts (current records filed AGAINST each person in this circle), so the
-    // roster can show "3 documents" at a glance. Records live in the circle's region.
+    // roster can show "3 documents" at a glance. A member's documents live in THEIR residency cell,
+    // so count across every region cell, keyed by this circle.
     const docCount = new Map<string, number>();
-    for (const r of await db.select({ personId: s.records.personId }).from(s.records).where(and(eq(s.records.circleId, circleId), eq(s.records.status, 'current')))) {
-      if (r.personId) docCount.set(r.personId, (docCount.get(r.personId) ?? 0) + 1);
+    for (const region of this.router.regions()) {
+      for (const r of await this.router.db(region).select({ personId: s.records.personId }).from(s.records).where(and(eq(s.records.circleId, circleId), eq(s.records.status, 'current')))) {
+        if (r.personId) docCount.set(r.personId, (docCount.get(r.personId) ?? 0) + 1);
+      }
     }
     return Promise.all(
       memberIds
