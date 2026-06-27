@@ -75,23 +75,10 @@ jobs:
           # self-contained API bundle: dist + production node_modules (workspace deps injected)
           pnpm --filter=@anvaya/api deploy --prod deploy-pkg/anvaya-api
           test -f deploy-pkg/anvaya-api/dist/main.js && echo "api bundle ok"
-          # Safety net: iconv-lite's dynamically-required encodings/ dir (used by imapflow→libmime)
-          # can be dropped from the bundle by some pnpm-deploy versions, crashing the API at startup.
-          # Copy it from the runner's full install when missing (no-op when already present).
-          node - <<'JS'
-          const fs = require('fs'), path = require('path');
-          const root = 'deploy-pkg/anvaya-api/node_modules/.pnpm';
-          let fixed = 0;
-          const srcEnc = path.join(path.dirname(require.resolve('iconv-lite/package.json')), 'encodings');
-          for (const d of (fs.existsSync(root) ? fs.readdirSync(root) : [])) {
-            if (!d.startsWith('iconv-lite@')) continue;
-            const dest = path.join(root, d, 'node_modules/iconv-lite/encodings');
-            if (fs.existsSync(dest) && fs.readdirSync(dest).length) continue;
-            fs.cpSync(srcEnc, dest, { recursive: true });
-            fixed++;
-          }
-          console.log('iconv-lite encodings repaired in bundle:', fixed);
-          JS
+          # Safety net: ensure iconv-lite's dynamically-required encodings/ dir survives in the
+          # bundle (imapflow → libmime → iconv-lite). Never fails the build (the API also lazy-loads
+          # imapflow), so this just enables the optional IMAP connector when pnpm deploy drops it.
+          node infra/scripts/repair-bundle.cjs deploy-pkg/anvaya-api
           # infra: nginx vhosts + scripts for provisioning on the server
           cp -r infra deploy-pkg/infra
           tar -czf deploy-pkg.tgz -C deploy-pkg .
