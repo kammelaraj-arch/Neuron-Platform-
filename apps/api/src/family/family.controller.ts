@@ -129,9 +129,9 @@ export class FamilyController {
   /** Provision an Anvaya account for a managed member — reserves the identity (prevents duplicate
    *  accounts) or raises a consent link request if a real human already holds that email. */
   @Post(':personId/account')
-  async provisionAccount(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Param('personId') personId: string) {
+  async provisionAccount(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Param('personId') personId: string, @Body() b: { shareLevel?: 'basic' | 'full' }) {
     await this.access.assertManager(p, circleId);
-    return this.auth.provisionManagedAccount(p, personId);
+    return this.auth.provisionManagedAccount(p, personId, b?.shareLevel);
   }
 
   /** Pending/active invitations in the circle. */

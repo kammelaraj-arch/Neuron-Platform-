@@ -10,6 +10,7 @@ import type { GridDataSource } from '@anvaya/ui-core';
 import { api, apiEnabled, type Relative, type FamilyGraph } from '@/lib/api';
 import { Pill } from '@/components/cells';
 import { FamilyTree } from '@/components/family/FamilyTree';
+import { ConnectionRequests } from '@/components/family/ConnectionRequests';
 
 type View = 'cards' | 'grid' | 'tree';
 
@@ -85,6 +86,8 @@ export default function FamilyPage() {
             <Icon name="add" size={15} color="#fff" /> Add family member
           </button>
         </div>
+
+        <ConnectionRequests />
 
         {relatives.length > 0 ? (
           <>

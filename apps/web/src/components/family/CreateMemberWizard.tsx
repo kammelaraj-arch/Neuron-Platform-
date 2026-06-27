@@ -71,6 +71,8 @@ export function CreateMemberWizard() {
   const [createAccount, setCreateAccount] = useState(true);
   const [mgmt, setMgmt] = useState<'self' | 'onbehalf' | 'both'>('both');
   const [existing, setExisting] = useState(false); // they already have an Anvaya account → light connect
+  const [shareLevel, setShareLevel] = useState<'basic' | 'full'>('basic');
+  const [callerSurname, setCallerSurname] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [createdId, setCreatedId] = useState('');
@@ -82,8 +84,17 @@ export function CreateMemberWizard() {
       if (m.circleId) setCircleId(m.circleId);
       if (m.region) { setHome(m.region); setOrigin(m.region); }
     }).catch(() => undefined);
+    // Your own surname → smart default for blood relatives who usually share it.
+    api.profile.me().then((m) => { const sn = (m.person as { surname?: string } | null)?.surname; if (sn) setCallerSurname(sn); }).catch(() => undefined);
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Pre-fill the surname for immediate blood relatives (father, mother, brother, sister, son,
+  // daughter…) from yours — they usually share it. Editable, and never overwrites a typed value.
+  const SHARES_SURNAME = new Set(['Father', 'Mother', 'Brother', 'Sister', 'Son', 'Daughter', 'Grandfather', 'Grandmother']);
+  useEffect(() => {
+    if (flow === 'immediate' && relChoice && SHARES_SURNAME.has(relChoice) && callerSurname && !surname) setSurname(callerSurname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [relChoice, flow, callerSurname]);
   useEffect(() => {
     if (!circleId) return;
     api.family.relatives(circleId).then((rs) => setMembers(rs.map((r) => ({ personId: r.personId, name: r.name })))).catch(() => undefined);
@@ -141,7 +152,7 @@ export function CreateMemberWizard() {
       const mode = isMinor ? 'onbehalf' : mgmt;
       let msg = '';
       if (createAccount) {
-        const res = await api.family.provisionAccount(circleId, r.personId);
+        const res = await api.family.provisionAccount(circleId, r.personId, shareLevel);
         if (res.status === 'link_requested') msg = `${effectiveName} already has an Anvaya account — we’ve sent a request for them to accept and connect, so no duplicate account is created.`;
         else if (res.status === 'no_email') msg = 'No account was created yet — add an email or mobile to create their account or invite them.';
         else if (existing && res.status === 'created') msg = `We couldn’t find an Anvaya account for ${email.trim()} — we’ve created their profile and emailed them an invitation to join and connect.`;
@@ -223,6 +234,13 @@ export function CreateMemberWizard() {
           <div className="anv-field-grid">
             <LibraryField field={{ key: 'email', label: 'Their Anvaya email', type: 'email' }} country={home} editing value={email} onChange={setEmail} />
             <LibraryField field={{ key: 'displayName', label: 'Name (optional)', info: 'Just to show in your family list until they accept.' }} country={home} editing value={displayName} onChange={setDisplayName} />
+          </div>
+          <div>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>What you’ll share with them on accept</span>
+            <div style={{ marginTop: 8 }}>
+              <SegmentedControl options={[{ value: 'basic', label: 'Basic info' }, { value: 'full', label: 'Full profile' }]} value={shareLevel} onChange={(v) => setShareLevel(v as 'basic' | 'full')} ariaLabel="Sharing level" />
+            </div>
+            <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#98A2B3' }}>{shareLevel === 'full' ? 'They’ll see your full profile (contacts, address…) once they accept.' : 'They’ll see your name and relationship only. You can share more later.'}</p>
           </div>
           {error && <p style={{ margin: 0, fontSize: 12.5, color: '#B42318', fontWeight: 600 }}>{error}</p>}
         </div>

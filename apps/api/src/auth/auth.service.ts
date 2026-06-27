@@ -1,4 +1,4 @@
-import { Injectable, ConflictException, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import { Injectable, ConflictException, UnauthorizedException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { and, eq, inArray } from 'drizzle-orm';
 import { createAccount, accountReference, profileReference, hashToken, effectiveState, transitionRequest } from '@anvaya/domain';
@@ -433,7 +433,7 @@ export class AuthService {
    *  - a reserved account already exists for THIS person → idempotent ('already').
    * Returns no_email when the member has no contact to bind to (caller asks for one).
    */
-  async provisionManagedAccount(p: Principal, personId: string): Promise<{ status: 'created' | 'already' | 'link_requested' | 'no_email' }> {
+  async provisionManagedAccount(p: Principal, personId: string, shareLevel?: 'basic' | 'full'): Promise<{ status: 'created' | 'already' | 'link_requested' | 'no_email' }> {
     const found = await this.findPersonAcrossCells(personId);
     if (!found) throw new BadRequestException('Member not found.');
     const { row: person, region } = found;
@@ -446,10 +446,13 @@ export class AuthService {
     if (existing) {
       if (existing.personId === personId) return { status: 'already' };
       // A real human already holds an account on this email — never duplicate it; ask for consent.
+      // The request carries who's asking (fromPersonId → name + photo) and the sharing level the
+      // requester offers, so the recipient sees it before accepting.
       const me = (await this.activeAccount(p)).personId;
       await this.router.db(p.region).insert(s.connectionRequests).values({
         id: `cr_${rid()}`, circleId: person.circleId, region: p.region, kind: 'link_account',
         fromPersonId: me, toPersonId: personId, targetCredentialKey: this.crypto.blindIndexPlatform(email),
+        shareLevel: shareLevel ?? 'basic',
         state: 'pending', expiresAt: now + 7 * 24 * 3600 * 1000, status: 'active',
         createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
       });
@@ -471,5 +474,84 @@ export class AuthService {
       label: displayName, isDefault: true, status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
     });
     return { status: 'created' };
+  }
+
+  /** Decrypt a person's sealed attributes (for the photo on a request card). */
+  private async openPersonAttrs(person: typeof s.persons.$inferSelect): Promise<Record<string, unknown>> {
+    const a = person.attributes as { __sealed?: EnvelopeEnvelope } | null;
+    if (a && a.__sealed) {
+      try { return await this.keys.openJson<Record<string, unknown>>(a.__sealed, person.region as RegionCode, `person:${person.id}:${person.region}`); }
+      catch { return {}; }
+    }
+    return (person.attributes as Record<string, unknown>) ?? {};
+  }
+
+  private async callerEmail(p: Principal): Promise<string | undefined> {
+    const user = (await this.common().select().from(s.users).where(eq(s.users.id, p.userId)))[0];
+    return user ? revealIdentity(this.crypto, user).email : undefined;
+  }
+
+  /** Pending connection requests addressed to the signed-in user (matched by their email's blind
+   *  index), with the requester's name + photo + offered sharing level — so they see WHO is asking
+   *  before accepting. Scans all cells (a request lives in the requester's circle region). */
+  async incomingRequests(p: Principal): Promise<Array<{ id: string; fromName: string; fromPhoto?: string; relationship?: string; shareLevel: string; createdAt: number }>> {
+    const email = await this.callerEmail(p);
+    if (!email) return [];
+    const credKey = this.crypto.blindIndexPlatform(email);
+    const now = Date.now();
+    const out: Array<{ id: string; fromName: string; fromPhoto?: string; relationship?: string; shareLevel: string; createdAt: number }> = [];
+    for (const region of this.router.regions()) {
+      const rows = await this.router.db(region).select().from(s.connectionRequests).where(and(
+        eq(s.connectionRequests.targetCredentialKey, credKey), eq(s.connectionRequests.kind, 'link_account'),
+        eq(s.connectionRequests.status, 'active'), eq(s.connectionRequests.state, 'pending')));
+      for (const r of rows) {
+        if (r.expiresAt && now >= r.expiresAt) continue;
+        const fp = await this.findPersonAcrossCells(r.fromPersonId);
+        const fromName = fp ? nameString(await revealPersonNames(this.keys, fp.row)) || 'Someone' : 'Someone';
+        let fromPhoto: string | undefined;
+        if (fp) { const a = await this.openPersonAttrs(fp.row); if (typeof a.photo === 'string' && a.photo) fromPhoto = a.photo; }
+        out.push({ id: r.id, fromName, ...(fromPhoto ? { fromPhoto } : {}), ...(r.relationshipType ? { relationship: r.relationshipType } : {}), shareLevel: r.shareLevel ?? 'basic', createdAt: r.createdAt });
+      }
+    }
+    return out.sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  private async findRequest(id: string): Promise<{ row: typeof s.connectionRequests.$inferSelect; region: RegionCode } | undefined> {
+    for (const region of this.router.regions()) {
+      const row = (await this.router.db(region).select().from(s.connectionRequests).where(eq(s.connectionRequests.id, id)))[0];
+      if (row) return { row, region };
+    }
+    return undefined;
+  }
+
+  /** Accept a connection request addressed to me: confirm the link (the requester's placeholder
+   *  for me becomes contact-verified) and close the request. */
+  async acceptRequest(p: Principal, id: string): Promise<{ ok: boolean }> {
+    const email = await this.callerEmail(p);
+    const credKey = email ? this.crypto.blindIndexPlatform(email) : '';
+    const found = await this.findRequest(id);
+    if (!found) throw new BadRequestException('Request not found.');
+    if (found.row.targetCredentialKey !== credKey) throw new ForbiddenException('This request is not addressed to you.');
+    const now = Date.now();
+    const next = transitionRequest(effectiveState({ state: found.row.state as ConnReqState, expiresAt: found.row.expiresAt }, now), ConnectionRequestState.accepted);
+    await this.router.db(found.region).update(s.connectionRequests).set({ state: next, updatedBy: p.userId, updatedAt: now }).where(eq(s.connectionRequests.id, id));
+    if (found.row.toPersonId) {
+      const ph = await this.findPersonAcrossCells(found.row.toPersonId);
+      if (ph) await this.router.db(ph.region).update(s.persons).set({ hasAccount: true, assuranceLevel: 'contact_verified', updatedBy: p.userId, updatedAt: now }).where(eq(s.persons.id, found.row.toPersonId));
+    }
+    return { ok: true };
+  }
+
+  /** Decline a connection request addressed to me. */
+  async declineRequest(p: Principal, id: string): Promise<{ ok: boolean }> {
+    const email = await this.callerEmail(p);
+    const credKey = email ? this.crypto.blindIndexPlatform(email) : '';
+    const found = await this.findRequest(id);
+    if (!found) throw new BadRequestException('Request not found.');
+    if (found.row.targetCredentialKey !== credKey) throw new ForbiddenException('This request is not addressed to you.');
+    const now = Date.now();
+    const next = transitionRequest(effectiveState({ state: found.row.state as ConnReqState, expiresAt: found.row.expiresAt }, now), ConnectionRequestState.rejected);
+    await this.router.db(found.region).update(s.connectionRequests).set({ state: next, updatedBy: p.userId, updatedAt: now }).where(eq(s.connectionRequests.id, id));
+    return { ok: true };
   }
 }

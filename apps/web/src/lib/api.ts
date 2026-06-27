@@ -37,6 +37,16 @@ export interface ClaimInfo {
   familyName: string | null;
 }
 
+/** A pending connection request addressed to the signed-in user (who's asking, with their photo). */
+export interface IncomingRequest {
+  id: string;
+  fromName: string;
+  fromPhoto?: string;
+  relationship?: string;
+  shareLevel: string;
+  createdAt: number;
+}
+
 /** One of the accounts a login can switch between (e.g. an India account + a UK account). */
 export interface AccountSummary {
   circleId: string;
@@ -266,6 +276,12 @@ export interface FieldInput {
 }
 
 export const api = {
+  // Incoming connection requests addressed to the signed-in user (who's asking + their photo).
+  requests: {
+    incoming: () => call<IncomingRequest[]>('/requests/incoming'),
+    accept: (id: string) => call<{ ok: true }>(`/requests/${id}/accept`, { method: 'POST' }),
+    decline: (id: string) => call<{ ok: true }>(`/requests/${id}/decline`, { method: 'POST' }),
+  },
   profile: {
     me: () => call<ProfileMe>('/me'),
     person: (personId: string) => call<PersonRecord>(`/persons/${personId}`),
@@ -331,8 +347,8 @@ export const api = {
     invite: (circleId: string, personId: string) =>
       call<{ token: string; claimPath: string; expiresAt: number; emailed?: { to: string; via?: string } | { error: string } }>(`/circles/${circleId}/members/${personId}/invite`, { method: 'POST' }),
     // Provision a managed account for a member (reserves identity / prevents duplicate accounts).
-    provisionAccount: (circleId: string, personId: string) =>
-      call<{ status: 'created' | 'already' | 'link_requested' | 'no_email' }>(`/circles/${circleId}/members/${personId}/account`, { method: 'POST' }),
+    provisionAccount: (circleId: string, personId: string, shareLevel?: 'basic' | 'full') =>
+      call<{ status: 'created' | 'already' | 'link_requested' | 'no_email' }>(`/circles/${circleId}/members/${personId}/account`, { method: 'POST', body: JSON.stringify({ shareLevel }) }),
     invites: (circleId: string) =>
       call<Array<{ id: string; toPersonId: string | null; toName: string; state: string; expiresAt: number | null; createdAt: number }>>(`/circles/${circleId}/members/invites`),
     revokeInvite: (circleId: string, id: string) =>

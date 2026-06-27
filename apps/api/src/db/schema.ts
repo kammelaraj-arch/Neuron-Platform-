@@ -118,6 +118,8 @@ export const connectionRequests = pgTable('connection_requests', {
   tokenHash: varchar('token_hash', { length: 80 }),
   state: varchar('state', { length: 16 }).notNull().default('pending'),
   expiresAt: bigint('expires_at', { mode: 'number' }),
+  /** How much of the requester's profile they offer to share on accept: 'basic' | 'full'. */
+  shareLevel: varchar('share_level', { length: 8 }),
   ...audit,
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),

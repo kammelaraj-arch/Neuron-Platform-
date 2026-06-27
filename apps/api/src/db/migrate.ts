@@ -267,6 +267,8 @@ CREATE TABLE IF NOT EXISTS connection_requests (
 );
 CREATE INDEX IF NOT EXISTS connection_requests_circle_idx ON connection_requests (circle_id);
 CREATE INDEX IF NOT EXISTS connection_requests_target_idx ON connection_requests (to_person_id);
+ALTER TABLE connection_requests ADD COLUMN IF NOT EXISTS share_level varchar(8);
+CREATE INDEX IF NOT EXISTS connection_requests_cred_idx ON connection_requests (target_credential_key);
 -- Person identity-assurance + the attributes kinship/resolution need. gender is server-side (drives
 -- kinship label derivation); DOB / country-of-birth stay SEALED in attributes (only their blind
 -- indexes land in party_identifiers), so no new plaintext PII column is added.
