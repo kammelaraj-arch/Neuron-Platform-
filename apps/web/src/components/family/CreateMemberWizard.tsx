@@ -199,7 +199,17 @@ export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'acc
     // (their real name comes from their own profile once they accept).
     const effectiveName = name || (existing && email.trim() ? (email.trim().split('@')[0] ?? '') : '');
     if (!effectiveName) { setStep(0); setError('Enter a name.'); return; }
-    if (!circleId) { setError('Couldn’t load your family — please reload.'); return; }
+    // Resolve the family circle. It's normally loaded on mount, but re-fetch here to cover a race
+    // (submit before load finished) or a transient failure. A 401 means the session expired (e.g.
+    // signed out / data reset) — tell the user to sign in again rather than a vague reload.
+    let circle = circleId;
+    if (!circle) {
+      try { const m = await api.me(); circle = m.circleId ?? ''; if (circle) setCircleId(circle); }
+      catch (e) {
+        if (e instanceof ApiError && e.status === 401) { setError('Your session has expired — please sign in again.'); return; }
+      }
+    }
+    if (!circle) { setError('Couldn’t load your family — please reload, or sign out and sign in again.'); return; }
     // "All relationships" is a UI convenience: an immediate pick maps to its atomic edge; anything
     // else is filed with the stated relationship label (backend 'social' flow stores the label).
     const isImmediatePick = (flow === 'immediate' || flow === 'all') && !!IMMEDIATE[relChoice];
@@ -227,7 +237,7 @@ export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'acc
     const addressAttr = address.trim() ? { permanentAddress: address.trim(), residentialAddress: address.trim() } : {};
     setBusy(true); setError('');
     try {
-      const r = await api.family.addRelative(circleId, body);
+      const r = await api.family.addRelative(circle, body);
       await api.profile.update(r.personId, {
         ...(legalFirst.trim() ? { legalFirstName: legalFirst.trim() } : {}),
         ...(surname.trim() ? { surname: surname.trim() } : {}),
@@ -246,12 +256,12 @@ export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'acc
       const mode = isMinor ? 'onbehalf' : mgmt;
       let msg = '';
       if (createAccount) {
-        const res = await api.family.provisionAccount(circleId, r.personId, shareLevel);
+        const res = await api.family.provisionAccount(circle, r.personId, shareLevel);
         if (res.status === 'link_requested') msg = `${effectiveName} already has an Anvaya account — we’ve sent a request for them to accept and connect, so no duplicate account is created.`;
         else if (res.status === 'no_email') msg = 'No account was created yet — add an email or mobile to create their account or invite them.';
         else if (existing && res.status === 'created') msg = `We couldn’t find an Anvaya account for ${email.trim()} — we’ve created their profile and emailed them an invitation to join and connect.`;
         if (res.status !== 'link_requested' && !isMinor && (mode === 'self' || mode === 'both') && email.trim()) {
-          try { await api.family.invite(circleId, r.personId); } catch { /* can invite later from their profile */ }
+          try { await api.family.invite(circle, r.personId); } catch { /* can invite later from their profile */ }
         }
       }
       if (msg) { setNotice(msg); setCreatedId(r.personId); setBusy(false); return; }
