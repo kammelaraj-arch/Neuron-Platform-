@@ -32,6 +32,7 @@ const DOB_FIELD: RecordField = { key: 'dob', label: 'Date of birth', type: 'date
 const EMAIL_FIELD: RecordField = { key: 'email', label: 'Email (optional)', type: 'email', info: 'Not everyone has one. For an adult, an email (or mobile) is how we send their confirmation so they can accept and manage their own profile.' };
 const PHONE_FIELD: RecordField = { key: 'phone', label: 'Mobile (optional)', type: 'phone', info: 'Uses the dialling format of their country of residence.' };
 const ADDRESS_FIELD: RecordField = { key: 'residentialAddress', label: 'Current residential address', type: 'address', wide: true };
+const PHOTO_FIELD: RecordField = { key: 'photo', label: 'Profile photo (optional)', type: 'image' };
 
 function CountryChips({ value, onPick }: { value: RegionCode; onPick: (r: RegionCode) => void }) {
   return (
@@ -66,6 +67,7 @@ export function CreateMemberWizard() {
   const [origin, setOrigin] = useState<RegionCode>('UK'); // country of origin / nationality
   const [originSet, setOriginSet] = useState(false);      // has the user chosen origin explicitly?
   const [address, setAddress] = useState('');
+  const [photo, setPhoto] = useState('');
   const [createAccount, setCreateAccount] = useState(true);
   const [mgmt, setMgmt] = useState<'self' | 'onbehalf' | 'both'>('both');
   const [busy, setBusy] = useState(false);
@@ -127,6 +129,7 @@ export function CreateMemberWizard() {
           nationality: REGION_COUNTRY_LABEL[origin],
           countryProfiles: countries,
           ...(dob ? { dob } : {}),
+          ...(photo ? { photo } : {}),
           ...(address.trim() ? { residentialAddress: address.trim() } : {}),
         },
       });
@@ -222,6 +225,10 @@ export function CreateMemberWizard() {
                 )}
                 <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'immediate' ? 'Relationship to you' : 'Direct relationship', type: 'select', options: relOptions }} country={home} editing value={relChoice} onChange={setRelChoice} />
               </div>
+            </div>
+            <div>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 8 }}>Profile photo</span>
+              <LibraryField field={PHOTO_FIELD} country={home} editing value={photo} onChange={setPhoto} />
             </div>
             <div>
             <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 8 }}>Their name <span style={{ color: '#D92D20' }}>*</span> &amp; date of birth</span>
