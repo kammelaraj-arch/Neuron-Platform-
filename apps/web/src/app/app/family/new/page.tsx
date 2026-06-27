@@ -1,10 +1,10 @@
 'use client';
 
-// Add a family member — the SAME ProfileView capability (full person record) plus a relationship
-// picker, not a separate slim form.
+// Add a family member — the modern, mobile-first 3-step Create flow (Who → Where → Address),
+// then land on their profile (country tabs → category tree) to enrich progressively.
 
-import { ProfileView } from '@/components/family/ProfileView';
+import { CreateMemberWizard } from '@/components/family/CreateMemberWizard';
 
 export default function AddFamilyMemberPage() {
-  return <ProfileView addMode />;
+  return <CreateMemberWizard />;
 }

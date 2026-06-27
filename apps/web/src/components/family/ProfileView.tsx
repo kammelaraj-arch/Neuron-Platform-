@@ -75,6 +75,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   const [access, setAccess] = useState<'full' | 'basic'>('full');
   const [memberHasAccount, setMemberHasAccount] = useState(false);
   const [memberMinor, setMemberMinor] = useState(false);
+  const [memberProfiles, setMemberProfiles] = useState<RegionCode[]>([]);
   const [inviteLink, setInviteLink] = useState('');
   const [inviting, setInviting] = useState(false);
   // Add-mode relationship picker.
@@ -111,6 +112,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
         maritalName: target.maritalName ?? '', dob: String(a.dob ?? ''), gender: String(a.gender ?? ''),
         preferredLanguage: String(a.preferredLanguage ?? ''), countryOfResidence: String(a.countryOfResidence ?? ''),
       });
+      setMemberProfiles(Array.isArray(a.countryProfiles) ? (a.countryProfiles as RegionCode[]) : []);
       setPhoto(String(a.photo ?? ''));
       setContacts(Array.isArray(a.contacts) ? (a.contacts as ContactPoint[]) : []);
       setPermanentAddr(String(a.permanentAddress ?? ''));
@@ -481,7 +483,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
           {/* Country profiles — each country (India / UK…) holds the full category tree (Identity →
               Passport/licence, Address, Finance, Health…). Replaces the old flat documents list. */}
           {personId && !addMode && access === 'full' && targetId && (
-            <CountryProfiles personId={targetId} personName={values.displayName} homeRegion={formCountry} />
+            <CountryProfiles personId={targetId} personName={values.displayName} homeRegion={formCountry} profiles={memberProfiles} />
           )}
 
           {!isReadOnly && (

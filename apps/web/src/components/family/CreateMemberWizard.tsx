@@ -1,0 +1,242 @@
+'use client';
+
+// The reusable, mobile-first CREATE flow — a short 3-step guided start, then progressive
+// enrichment on the profile (not one long form). Steps:
+//   1. Who      — display name, legal first name(s), surname, date of birth (+ relationship).
+//                 Legal name + DOB feed the uniqueness rules (name+DOB blind index, national-ID
+//                 claims, one-human-one-Person) so a duplicate/existing person is detected.
+//   2. Where    — country profile(s): India / UK / US, one or more. Drives jurisdiction
+//                 (address shape, ID types, languages) immediately, and which cell stores data.
+//   3. Address  — current residential address, in the chosen home country's format.
+// On create it lands on the new person's profile (country tabs → category tree) to enrich.
+
+import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Icon, SegmentedControl } from '@anvaya/ui-web';
+import type { RegionCode } from '@anvaya/contracts';
+import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput } from '@/lib/api';
+import { LibraryField } from './LibraryField';
+import type { RecordField } from '@/lib/record-fields';
+import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, genderCode, FLOW_OPTS } from '@/lib/family-relationships';
+
+const HOSTED: { region: RegionCode; label: string }[] = [
+  { region: 'IN', label: '🇮🇳 India' }, { region: 'UK', label: '🇬🇧 United Kingdom' }, { region: 'US', label: '🇺🇸 United States' },
+];
+const REGION_COUNTRY_LABEL: Record<RegionCode, string> = { IN: 'India', UK: 'United Kingdom', US: 'United States' };
+const STEPS = ['Who', 'Where', 'Address'] as const;
+
+const DISPLAY_NAME_FIELD: RecordField = { key: 'displayName', label: 'Display name', info: 'The name shown across Anvaya.' };
+const LEGAL_FIRST_FIELD: RecordField = { key: 'legalFirstName', label: 'Legal first name(s)', info: 'Given name(s) exactly as on official documents.' };
+const SURNAME_FIELD: RecordField = { key: 'surname', label: 'Surname', info: 'Family / last name as on official documents.' };
+const DOB_FIELD: RecordField = { key: 'dob', label: 'Date of birth', type: 'date', controlOptions: { calendar: true }, info: 'Used with the legal name to check this person isn’t already in your family, and to apply the right rules (adult vs under-18).' };
+const EMAIL_FIELD: RecordField = { key: 'email', label: 'Email', type: 'email', info: 'For an adult: where we send their confirmation so they can accept and manage their own profile.' };
+const PHONE_FIELD: RecordField = { key: 'phone', label: 'Mobile', type: 'phone' };
+const ADDRESS_FIELD: RecordField = { key: 'residentialAddress', label: 'Current residential address', type: 'address', wide: true };
+
+export function CreateMemberWizard() {
+  const router = useRouter();
+  const [circleId, setCircleId] = useState('');
+  const [members, setMembers] = useState<{ personId: string; name: string }[]>([]);
+
+  const [step, setStep] = useState(0);
+  const [flow, setFlow] = useState<AddFlow>('immediate');
+  const [relChoice, setRelChoice] = useState('');
+  const [relatedTo, setRelatedTo] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [legalFirst, setLegalFirst] = useState('');
+  const [surname, setSurname] = useState('');
+  const [dob, setDob] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [countries, setCountries] = useState<RegionCode[]>([]);
+  const [home, setHome] = useState<RegionCode>('UK'); // current residence (drives address + base cell)
+  const [address, setAddress] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(() => {
+    if (!apiEnabled()) return;
+    api.me().then((m) => {
+      if (m.circleId) setCircleId(m.circleId);
+      if (m.region) { setHome(m.region); setCountries([m.region]); }
+    }).catch(() => undefined);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!circleId) return;
+    api.family.relatives(circleId).then((rs) => setMembers(rs.map((r) => ({ personId: r.personId, name: r.name })))).catch(() => undefined);
+  }, [circleId]);
+
+  const relOptions = flow === 'immediate' ? Object.keys(IMMEDIATE) : flow === 'extended' ? Object.keys(EXTENDED) : SOCIAL_LABELS;
+  const name = displayName.trim() || `${legalFirst} ${surname}`.trim();
+  // Age decides the model: an ADULT must consent (we email/text them an accept-link and check if
+  // they already have an Anvaya account); an UNDER-18 is guardian-managed (no child consent).
+  const ageYears = (() => { if (!dob) return null; const t = Date.parse(dob); if (Number.isNaN(t)) return null; return (Date.now() - t) / (365.25 * 86_400_000); })();
+  const isMinor = ageYears !== null && ageYears < 18;
+  const isAdult = ageYears !== null && ageYears >= 18;
+  const hasContact = !!(email.trim() || phone.trim());
+  const relValid = flow === 'immediate' ? !!IMMEDIATE[relChoice] : flow === 'extended' ? !!EXTENDED[relChoice] && !!relatedTo : !!relChoice;
+  const step1Valid = !!name && relValid;
+  const step2Valid = countries.length > 0;
+
+  const toggleCountry = (r: RegionCode) => setCountries((cs) => {
+    const next = cs.includes(r) ? cs.filter((x) => x !== r) : [...cs, r];
+    if (!next.includes(home) && next.length) setHome(next[0]!);
+    return next;
+  });
+
+  const create = async () => {
+    if (busy) return;
+    if (!name) { setStep(0); setError('Enter a name.'); return; }
+    if (!circleId) { setError('Couldn’t load your family — please reload.'); return; }
+    const body: AddRelativeInput = { flow, name, region: home };
+    if (dob) body.dob = dob;
+    if (email.trim()) body.emails = [email.trim()];
+    if (phone.trim()) body.phones = [phone.trim()];
+    if (flow === 'immediate') { const m = IMMEDIATE[relChoice]!; body.relationshipType = m.type; body.gender = m.gender; }
+    else if (flow === 'extended') {
+      const rel = members.find((x) => x.name === relatedTo)?.personId;
+      body.relationshipType = EXTENDED[relChoice]; body.relatedToPersonId = rel;
+    } else { body.socialLabel = relChoice; }
+    setBusy(true); setError('');
+    try {
+      const r = await api.family.addRelative(circleId, body);
+      // Persist legal names + the residential address + the chosen country profiles onto the person.
+      await api.profile.update(r.personId, {
+        ...(legalFirst.trim() ? { legalFirstName: legalFirst.trim() } : {}),
+        ...(surname.trim() ? { surname: surname.trim() } : {}),
+        attributes: {
+          countryOfResidence: REGION_COUNTRY_LABEL[home],
+          countryProfiles: countries,
+          ...(dob ? { dob } : {}),
+          ...(address.trim() ? { residentialAddress: address.trim() } : {}),
+        },
+      });
+      // ADULT consent: if we have a contact, send the accept/claim invitation so they confirm and
+      // manage their own profile. Minors are guardian-managed (the server also refuses to invite
+      // a minor), so we don't send anything for them.
+      if (isAdult && email.trim()) { try { await api.family.invite(circleId, r.personId); } catch { /* they can be invited later from their profile */ } }
+      router.push(`/app/family/${r.personId}`);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not create this profile.');
+      setBusy(false);
+    }
+  };
+
+  const next = () => { setError(''); if (step < STEPS.length - 1) setStep(step + 1); else void create(); };
+  const back = () => { setError(''); if (step > 0) setStep(step - 1); else router.push('/app/family'); };
+  const canNext = step === 0 ? step1Valid : step === 1 ? step2Valid : true;
+
+  return (
+    <div style={{ maxWidth: 560, margin: '0 auto' }}>
+      {/* Progress header */}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
+        {STEPS.map((s, i) => (
+          <div key={s} style={{ flex: 1 }}>
+            <div style={{ height: 5, borderRadius: 999, background: i <= step ? 'var(--fam-accent,#4F46E5)' : '#E4E7EC', transition: 'background .2s' }} />
+            <div style={{ marginTop: 6, fontSize: 11.5, fontWeight: i === step ? 700 : 500, color: i === step ? '#3730A3' : '#98A2B3' }}>{i + 1}. {s}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="anv-card" style={{ padding: 22, minHeight: 280 }}>
+        {step === 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Who are you adding?</h2>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Their name and date of birth — we use the legal name + DOB to make sure they’re not already in your family.</p>
+            </div>
+            <div>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>How are they related to you?</span>
+              <div style={{ margin: '8px 0' }}>
+                <SegmentedControl options={FLOW_OPTS} value={flow} onChange={(v) => { setFlow(v as AddFlow); setRelChoice(''); }} ariaLabel="Relationship type" />
+              </div>
+              <div className="anv-field-grid">
+                {flow === 'extended' && (
+                  <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={home} value={relatedTo} onChange={setRelatedTo} />
+                )}
+                <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'immediate' ? 'Relationship to you' : 'Direct relationship', type: 'select', options: relOptions }} country={home} value={relChoice} onChange={setRelChoice} />
+              </div>
+            </div>
+            <div className="anv-field-grid">
+              <LibraryField field={DISPLAY_NAME_FIELD} country={home} value={displayName} onChange={setDisplayName} />
+              <LibraryField field={DOB_FIELD} country={home} value={dob} onChange={setDob} />
+              <LibraryField field={LEGAL_FIRST_FIELD} country={home} value={legalFirst} onChange={setLegalFirst} />
+              <LibraryField field={SURNAME_FIELD} country={home} value={surname} onChange={setSurname} />
+            </div>
+
+            {/* Contact + consent — age-aware. Adult → needs a channel to consent; minor → guardian-managed. */}
+            {flow !== 'extended' && (
+              <div style={{ borderTop: '1px solid var(--fam-line,#EEF1F5)', paddingTop: 14 }}>
+                <div className="anv-field-grid">
+                  <LibraryField field={EMAIL_FIELD} country={home} value={email} onChange={setEmail} />
+                  <LibraryField field={PHONE_FIELD} country={home} value={phone} onChange={setPhone} />
+                </div>
+                {isMinor ? (
+                  <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'flex-start', padding: '9px 12px', borderRadius: 9, background: '#FFF8EB', border: '1px solid #F5D9A8', fontSize: 12, color: '#7A5700' }}>
+                    <Icon name="lock" size={14} color="#9A6700" /><span>Under 18 — <b>you manage their profile</b> as guardian. No confirmation from them is needed.</span>
+                  </div>
+                ) : isAdult ? (
+                  <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'flex-start', padding: '9px 12px', borderRadius: 9, background: hasContact ? '#ECFDF3' : '#F4F7FF', border: `1px solid ${hasContact ? '#A6F4C5' : '#D6E4FF'}`, fontSize: 12, color: hasContact ? '#067647' : '#3538CD' }}>
+                    <Icon name="mail" size={14} color={hasContact ? '#067647' : '#3538CD'} />
+                    <span>{hasContact ? 'We’ll send them a confirmation so they can accept the link and manage their own profile (their consent). If they already have an Anvaya account, we link it instead of creating a duplicate.' : 'Add an email or mobile so we can get their consent — an adult confirms before they’re linked. You can also do this later from their profile.'}</span>
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </div>
+        )}
+
+        {step === 1 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Where do they have a profile?</h2>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Pick one or more countries — e.g. India, the UK, or both. This sets the address and ID formats and where each country’s data is stored.</p>
+            </div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              {HOSTED.map(({ region, label }) => {
+                const on = countries.includes(region);
+                return (
+                  <button key={region} type="button" onClick={() => toggleCountry(region)}
+                    className="anv-btn" style={{ padding: '12px 16px', fontSize: 14, ...(on ? { borderColor: 'var(--fam-accent,#4F46E5)', color: '#3730A3', background: 'rgba(99,102,241,.06)', fontWeight: 700 } : {}) }}>
+                    {on ? <Icon name="check" size={15} color="#4F46E5" /> : null} {label}
+                  </button>
+                );
+              })}
+            </div>
+            {countries.length > 1 && (
+              <div>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Where do they currently live?</span>
+                <div style={{ marginTop: 8 }}>
+                  <SegmentedControl options={countries.map((r) => ({ value: r, label: REGION_COUNTRY_LABEL[r] }))} value={home} onChange={(v) => setHome(v as RegionCode)} ariaLabel="Current residence" />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {step === 2 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Current home address</h2>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Their address where they live now ({REGION_COUNTRY_LABEL[home]} format). You can add documents and the rest of their details next — this is just to get started.</p>
+            </div>
+            <LibraryField field={ADDRESS_FIELD} country={home} value={address} onChange={setAddress} />
+            <p style={{ margin: 0, fontSize: 12, color: '#98A2B3' }}>Optional — you can skip and add it later.</p>
+          </div>
+        )}
+
+        {error && <p style={{ margin: '14px 0 0', fontSize: 12.5, color: '#B42318', fontWeight: 600 }}>{error}</p>}
+      </div>
+
+      {/* Sticky action bar (mobile-friendly) */}
+      <div style={{ position: 'sticky', bottom: 12, marginTop: 16, display: 'flex', gap: 12, alignItems: 'center', padding: '12px 14px', borderRadius: 14, background: '#fff', border: '1px solid var(--fam-line,#E4E7EC)', boxShadow: '0 8px 24px rgba(16,24,40,.12)' }}>
+        <button type="button" className="anv-btn" onClick={back} disabled={busy}>{step === 0 ? 'Cancel' : '← Back'}</button>
+        <div style={{ flex: 1 }} />
+        <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none', padding: '12px 20px', fontSize: 15 }} onClick={next} disabled={busy || !canNext}>
+          {busy ? 'Creating…' : step < STEPS.length - 1 ? 'Continue →' : 'Create profile →'}
+        </button>
+      </div>
+    </div>
+  );
+}

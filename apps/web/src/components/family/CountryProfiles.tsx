@@ -20,7 +20,7 @@ const REGION_LABEL: Record<string, string> = { IN: '🇮🇳 India', UK: '🇬�
 const LABEL_TO_REGION: Record<string, RegionCode> = { India: 'IN', 'United Kingdom': 'UK', 'United States': 'US' };
 const ADD_COUNTRY_FIELD: RecordField = { key: 'addCountry', label: 'Add a country profile', type: 'select', options: ['Add a country…', 'India', 'United Kingdom', 'United States'] };
 
-export function CountryProfiles({ personId, personName, homeRegion }: { personId: string; personName: string; homeRegion: RegionCode }) {
+export function CountryProfiles({ personId, personName, homeRegion, profiles = [] }: { personId: string; personName: string; homeRegion: RegionCode; profiles?: RegionCode[] }) {
   const [recCountries, setRecCountries] = useState<RegionCode[]>([]);
   const [added, setAdded] = useState<RegionCode[]>([]);
   const [country, setCountry] = useState<RegionCode>(homeRegion);
@@ -43,7 +43,7 @@ export function CountryProfiles({ personId, personName, homeRegion }: { personId
   }, [personId]);
   useEffect(() => { load(); }, [load]);
 
-  const countries = useMemo(() => [...new Set([homeRegion, ...recCountries, ...added])], [homeRegion, recCountries, added]);
+  const countries = useMemo(() => [...new Set([homeRegion, ...profiles, ...recCountries, ...added])], [homeRegion, profiles, recCountries, added]);
   const category = INFO_LIBRARY.find((x) => x.id === catId) ?? INFO_LIBRARY[0]!;
   const typesHere = category.types.filter((t) => !t.regions || t.regions.includes(country));
   const countFor = (cat: string, type: string) => counts[`${country}:${cat}.${type}`] ?? 0;
