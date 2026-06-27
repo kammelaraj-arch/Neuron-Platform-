@@ -51,8 +51,12 @@ export function CreateMemberWizard() {
   const [countries, setCountries] = useState<RegionCode[]>([]);
   const [home, setHome] = useState<RegionCode>('UK'); // current residence (drives address + base cell)
   const [address, setAddress] = useState('');
+  const [createAccount, setCreateAccount] = useState(true);
+  const [mgmt, setMgmt] = useState<'self' | 'onbehalf' | 'both'>('both');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [createdId, setCreatedId] = useState('');
+  const [notice, setNotice] = useState('');
 
   const load = useCallback(() => {
     if (!apiEnabled()) return;
@@ -112,10 +116,20 @@ export function CreateMemberWizard() {
           ...(address.trim() ? { residentialAddress: address.trim() } : {}),
         },
       });
-      // ADULT consent: if we have a contact, send the accept/claim invitation so they confirm and
-      // manage their own profile. Minors are guardian-managed (the server also refuses to invite
-      // a minor), so we don't send anything for them.
-      if (isAdult && email.trim()) { try { await api.family.invite(circleId, r.personId); } catch { /* they can be invited later from their profile */ } }
+      // ACCOUNT + duplicate prevention. A minor's account is always guardian-managed (on-behalf);
+      // an adult can self-manage (invite), be managed on their behalf, or both.
+      const mode = isMinor ? 'onbehalf' : mgmt;
+      let msg = '';
+      if (createAccount) {
+        const res = await api.family.provisionAccount(circleId, r.personId);
+        if (res.status === 'link_requested') msg = `${name} already has an Anvaya account — we’ve sent a link request for them to accept, so no duplicate account is created.`;
+        else if (res.status === 'no_email') msg = 'No account was created yet — add an email or mobile to create their account or invite them.';
+        // Self-management: send the accept/claim invite for adults choosing self / both.
+        if (res.status !== 'link_requested' && !isMinor && (mode === 'self' || mode === 'both') && email.trim()) {
+          try { await api.family.invite(circleId, r.personId); } catch { /* can invite later from their profile */ }
+        }
+      }
+      if (msg) { setNotice(msg); setCreatedId(r.personId); setBusy(false); return; }
       router.push(`/app/family/${r.personId}`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not create this profile.');
@@ -126,6 +140,21 @@ export function CreateMemberWizard() {
   const next = () => { setError(''); if (step < STEPS.length - 1) setStep(step + 1); else void create(); };
   const back = () => { setError(''); if (step > 0) setStep(step - 1); else router.push('/app/family'); };
   const canNext = step === 0 ? step1Valid : step === 1 ? step2Valid : true;
+
+  if (createdId) {
+    return (
+      <div style={{ maxWidth: 480, margin: '0 auto' }}>
+        <div className="anv-card" style={{ padding: 26, textAlign: 'center' }}>
+          <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#ECFDF3', display: 'grid', placeItems: 'center', margin: '0 auto 12px' }}><Icon name="check" size={24} color="#067647" /></div>
+          <h2 style={{ margin: '0 0 6px', fontSize: 19, fontWeight: 800, color: '#101828' }}>{name} added</h2>
+          <p style={{ margin: '0 0 18px', fontSize: 13, color: '#475467', lineHeight: 1.5 }}>{notice}</p>
+          <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none', padding: '12px 20px' }} onClick={() => router.push(`/app/family/${createdId}`)}>
+            Open their profile →
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ maxWidth: 560, margin: '0 auto' }}>
@@ -182,6 +211,36 @@ export function CreateMemberWizard() {
                     <span>{hasContact ? 'We’ll send them a confirmation so they can accept the link and manage their own profile (their consent). If they already have an Anvaya account, we link it instead of creating a duplicate.' : 'Add an email or mobile so we can get their consent — an adult confirms before they’re linked. You can also do this later from their profile.'}</span>
                   </div>
                 ) : null}
+              </div>
+            )}
+
+            {/* Account + duplicate prevention — ask permission to create an account; choose how it's
+                managed. We never create a duplicate: if their email already has an account we link. */}
+            {flow !== 'social' && (
+              <div style={{ borderTop: '1px solid var(--fam-line,#EEF1F5)', paddingTop: 14 }}>
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+                  <input data-util type="checkbox" checked={createAccount} onChange={(e) => setCreateAccount(e.target.checked)} style={{ marginTop: 3, width: 16, height: 16 }} />
+                  <span>
+                    <span style={{ fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Create an Anvaya account for them</span>
+                    <span style={{ display: 'block', fontSize: 12, color: '#667085', marginTop: 2 }}>Reserves their identity so a duplicate account can never be created. If they already have one, we send a link request instead.</span>
+                  </span>
+                </label>
+                {createAccount && !isMinor && (
+                  <div style={{ marginTop: 12 }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Who manages it?</span>
+                    <div style={{ marginTop: 8 }}>
+                      <SegmentedControl
+                        options={[{ value: 'self', label: 'They self-manage' }, { value: 'onbehalf', label: 'I manage it' }, { value: 'both', label: 'Both' }]}
+                        value={mgmt} onChange={(v) => setMgmt(v as 'self' | 'onbehalf' | 'both')} ariaLabel="Account management" />
+                    </div>
+                    <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#667085' }}>
+                      {mgmt === 'self' ? 'We invite them to set a password and manage their own profile.' : mgmt === 'onbehalf' ? 'You manage their profile on their behalf; they’re not invited (yet).' : 'You manage it now, and we also invite them to take it over when ready.'}
+                    </p>
+                  </div>
+                )}
+                {createAccount && isMinor && (
+                  <p style={{ margin: '10px 0 0', fontSize: 11.5, color: '#7A5700' }}>Under 18 — the account is <b>guardian-managed</b> by you. They can take it over later, following the age rules.</p>
+                )}
               </div>
             )}
           </div>

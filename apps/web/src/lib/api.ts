@@ -330,6 +330,9 @@ export const api = {
       call<{ ok: true }>(`/circles/${circleId}/members/divorce`, { method: 'POST', body: JSON.stringify(body) }),
     invite: (circleId: string, personId: string) =>
       call<{ token: string; claimPath: string; expiresAt: number; emailed?: { to: string; via?: string } | { error: string } }>(`/circles/${circleId}/members/${personId}/invite`, { method: 'POST' }),
+    // Provision a managed account for a member (reserves identity / prevents duplicate accounts).
+    provisionAccount: (circleId: string, personId: string) =>
+      call<{ status: 'created' | 'already' | 'link_requested' | 'no_email' }>(`/circles/${circleId}/members/${personId}/account`, { method: 'POST' }),
     invites: (circleId: string) =>
       call<Array<{ id: string; toPersonId: string | null; toName: string; state: string; expiresAt: number | null; createdAt: number }>>(`/circles/${circleId}/members/invites`),
     revokeInvite: (circleId: string, id: string) =>

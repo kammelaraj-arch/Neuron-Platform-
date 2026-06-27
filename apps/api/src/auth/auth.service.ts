@@ -369,12 +369,17 @@ export class AuthService {
     const email = this.personEmail(person);
     if (!email) throw new BadRequestException('This profile has no email address to bind an account to.');
 
-    // Principle 0: one human = at most one Account. Reject if a login already exists for this email.
+    // Principle 0: one human = at most one Account. Look up any login for this email.
     const common = this.common();
     const uk = usernameKey(this.crypto, email);
-    const existing = await common.select({ id: s.users.id }).from(s.users)
+    const existingRows = await common.select().from(s.users)
       .where(inArray(s.users.username, [uk, email, normalizeEmail(email)]));
-    if (existing.length) throw new ConflictException('An account with this email already exists — please sign in instead.');
+    // A RESERVED, guardian-managed account for THIS person (mustChangePassword, never self-claimed)
+    // is the one we claim — set the password and activate self-management on that same row, so no
+    // duplicate account is created. A row for a DIFFERENT person means a real human already has an
+    // account → refuse (they should sign in / link instead).
+    const reserved = existingRows.find((u) => u.personId === person.id && u.mustChangePassword);
+    if (!reserved && existingRows.length) throw new ConflictException('An account with this email already exists — please sign in instead.');
 
     // The Account belongs to the family circle (its region); the Person's personal data stays in
     // their own residency cell and is reached cross-region by the profile/family services.
@@ -383,21 +388,26 @@ export class AuthService {
     if (!circle) throw new BadRequestException('The family for this claim no longer exists.');
     const org = (await circleDb.select().from(s.organisations).where(eq(s.organisations.id, circle.organisationId)))[0];
 
-    const userId = `u_${rid()}`;
+    const userId = reserved?.id ?? `u_${rid()}`;
     const by = userId;
     const displayName = nameString(await revealPersonNames(this.keys, person)) || email;
     const passwordHash = await bcrypt.hash(password, 10);
 
-    await common.insert(s.users).values({
-      id: userId, organisationId: circle.organisationId, personId: person.id, accountRef: accountReference(),
-      ...sealedIdentityColumns(this.crypto, userId, email, displayName), passwordHash, region: circleRegion,
-      mustChangePassword: false, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now,
-    });
-    await common.insert(s.userAccounts).values({
-      userId, circleId: circle.circleId, organisationId: circle.organisationId, personId: person.id,
-      region: circleRegion, label: org?.name ?? 'My family', isDefault: true, status: 'active',
-      createdBy: by, updatedBy: by, createdAt: now, updatedAt: now,
-    });
+    if (reserved) {
+      // Claim the reserved account: set a usable password and mark it self-managed.
+      await common.update(s.users).set({ passwordHash, mustChangePassword: false, updatedBy: by, updatedAt: now }).where(eq(s.users.id, reserved.id));
+    } else {
+      await common.insert(s.users).values({
+        id: userId, organisationId: circle.organisationId, personId: person.id, accountRef: accountReference(),
+        ...sealedIdentityColumns(this.crypto, userId, email, displayName), passwordHash, region: circleRegion,
+        mustChangePassword: false, status: 'active', createdBy: by, updatedBy: by, createdAt: now, updatedAt: now,
+      });
+      await common.insert(s.userAccounts).values({
+        userId, circleId: circle.circleId, organisationId: circle.organisationId, personId: person.id,
+        region: circleRegion, label: org?.name ?? 'My family', isDefault: true, status: 'active',
+        createdBy: by, updatedBy: by, createdAt: now, updatedAt: now,
+      });
+    }
     // The Person now self-manages, and accepting an emailed link raises identity assurance.
     await this.router.db(personRegion).update(s.persons)
       .set({ hasAccount: true, assuranceLevel: 'contact_verified', updatedBy: by, updatedAt: now })
@@ -409,5 +419,57 @@ export class AuthService {
       .where(eq(s.connectionRequests.id, row.id));
 
     return { userId, region: circleRegion, circleId: circle.circleId };
+  }
+
+  /**
+   * Provision an Anvaya account for a managed family member, preventing duplicate accounts.
+   *
+   * Duplicate prevention is keyed on the blind-indexed EMAIL in the global users table:
+   *  - no login for that email  → RESERVE a guardian-managed account bound to this person (the
+   *    owner already manages the person via the circle; self-management comes later by claiming a
+   *    set-password link). Reserving the email makes a second account impossible.
+   *  - a login already exists for a DIFFERENT person → a real human is already on Anvaya; we do
+   *    NOT create a second account. We raise a `link_account` consent request for them to accept.
+   *  - a reserved account already exists for THIS person → idempotent ('already').
+   * Returns no_email when the member has no contact to bind to (caller asks for one).
+   */
+  async provisionManagedAccount(p: Principal, personId: string): Promise<{ status: 'created' | 'already' | 'link_requested' | 'no_email' }> {
+    const found = await this.findPersonAcrossCells(personId);
+    if (!found) throw new BadRequestException('Member not found.');
+    const { row: person, region } = found;
+    const email = this.personEmail(person);
+    if (!email) return { status: 'no_email' };
+    const common = this.common();
+    const uk = usernameKey(this.crypto, email);
+    const now = Date.now();
+    const existing = (await common.select().from(s.users).where(inArray(s.users.username, [uk, email, normalizeEmail(email)])))[0];
+    if (existing) {
+      if (existing.personId === personId) return { status: 'already' };
+      // A real human already holds an account on this email — never duplicate it; ask for consent.
+      const me = (await this.activeAccount(p)).personId;
+      await this.router.db(p.region).insert(s.connectionRequests).values({
+        id: `cr_${rid()}`, circleId: person.circleId, region: p.region, kind: 'link_account',
+        fromPersonId: me, toPersonId: personId, targetCredentialKey: this.crypto.blindIndexPlatform(email),
+        state: 'pending', expiresAt: now + 7 * 24 * 3600 * 1000, status: 'active',
+        createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
+      });
+      return { status: 'link_requested' };
+    }
+    // Reserve the guardian-managed account (no usable password until claimed).
+    const circle = (await this.router.db(region).select().from(s.circles).where(eq(s.circles.circleId, person.circleId)))[0];
+    const orgId = circle?.organisationId ?? person.circleId;
+    const userId = `u_${rid()}`;
+    const displayName = nameString(await revealPersonNames(this.keys, person)) || email;
+    const passwordHash = await bcrypt.hash(`reserved_${rid()}${rid()}`, 10);
+    await common.insert(s.users).values({
+      id: userId, organisationId: orgId, personId, accountRef: accountReference(),
+      ...sealedIdentityColumns(this.crypto, userId, email, displayName), passwordHash, region,
+      mustChangePassword: true, status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
+    });
+    await common.insert(s.userAccounts).values({
+      userId, circleId: person.circleId, organisationId: orgId, personId, region,
+      label: displayName, isDefault: true, status: 'active', createdBy: p.userId, updatedBy: p.userId, createdAt: now, updatedAt: now,
+    });
+    return { status: 'created' };
   }
 }

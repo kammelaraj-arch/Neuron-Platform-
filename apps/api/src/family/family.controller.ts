@@ -8,6 +8,7 @@ import type { Principal } from '../auth/auth.service';
 import { KeyService } from '../crypto/key.service';
 import { EncryptionService } from '../crypto/encryption.service';
 import { FamilyService, type AddFlow, type AddPersonInput } from './family.service';
+import { AuthService } from '../auth/auth.service';
 import { revealPersonNames, sealedPersonNameColumns, nameString, graphNameToken } from '../profile/person-names';
 import { GraphRepo } from '../graph/graph-repo';
 import { profileReference } from '@anvaya/domain';
@@ -24,7 +25,7 @@ const isRelType = (t: unknown): t is RelationshipType =>
 @Controller('circles/:circleId/members')
 @UseGuards(AuthGuard)
 export class FamilyController {
-  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess, private readonly keys: KeyService, private readonly crypto: EncryptionService, private readonly family: FamilyService) {}
+  constructor(private readonly router: RegionRouter, private readonly access: CircleAccess, private readonly keys: KeyService, private readonly crypto: EncryptionService, private readonly family: FamilyService, private readonly auth: AuthService) {}
 
   @Get()
   async list(@CurrentUser() p: Principal, @Param('circleId') circleId: string) {
@@ -123,6 +124,14 @@ export class FamilyController {
   async invite(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Param('personId') personId: string) {
     await this.access.assertManager(p, circleId);
     return this.family.invite(circleId, p, personId);
+  }
+
+  /** Provision an Anvaya account for a managed member — reserves the identity (prevents duplicate
+   *  accounts) or raises a consent link request if a real human already holds that email. */
+  @Post(':personId/account')
+  async provisionAccount(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Param('personId') personId: string) {
+    await this.access.assertManager(p, circleId);
+    return this.auth.provisionManagedAccount(p, personId);
   }
 
   /** Pending/active invitations in the circle. */
