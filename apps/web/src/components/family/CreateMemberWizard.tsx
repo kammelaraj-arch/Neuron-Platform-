@@ -70,6 +70,7 @@ export function CreateMemberWizard() {
   const [photo, setPhoto] = useState('');
   const [createAccount, setCreateAccount] = useState(true);
   const [mgmt, setMgmt] = useState<'self' | 'onbehalf' | 'both'>('both');
+  const [existing, setExisting] = useState(false); // they already have an Anvaya account → light connect
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [createdId, setCreatedId] = useState('');
@@ -107,9 +108,12 @@ export function CreateMemberWizard() {
 
   const create = async () => {
     if (busy) return;
-    if (!name) { setStep(0); setError('Enter a name.'); return; }
+    // In the light "already on Anvaya" path the name is optional — fall back to their email handle
+    // (their real name comes from their own profile once they accept).
+    const effectiveName = name || (existing && email.trim() ? (email.trim().split('@')[0] ?? '') : '');
+    if (!effectiveName) { setStep(0); setError('Enter a name.'); return; }
     if (!circleId) { setError('Couldn’t load your family — please reload.'); return; }
-    const body: AddRelativeInput = { flow, name, region: home };
+    const body: AddRelativeInput = { flow, name: effectiveName, region: home };
     if (dob) body.dob = dob;
     if (email.trim()) body.emails = [email.trim()];
     if (phone.trim()) body.phones = [phone.trim()];
@@ -138,8 +142,9 @@ export function CreateMemberWizard() {
       let msg = '';
       if (createAccount) {
         const res = await api.family.provisionAccount(circleId, r.personId);
-        if (res.status === 'link_requested') msg = `${name} already has an Anvaya account — we’ve sent a link request for them to accept, so no duplicate account is created.`;
+        if (res.status === 'link_requested') msg = `${effectiveName} already has an Anvaya account — we’ve sent a request for them to accept and connect, so no duplicate account is created.`;
         else if (res.status === 'no_email') msg = 'No account was created yet — add an email or mobile to create their account or invite them.';
+        else if (existing && res.status === 'created') msg = `We couldn’t find an Anvaya account for ${email.trim()} — we’ve created their profile and emailed them an invitation to join and connect.`;
         if (res.status !== 'link_requested' && !isMinor && (mode === 'self' || mode === 'both') && email.trim()) {
           try { await api.family.invite(circleId, r.personId); } catch { /* can invite later from their profile */ }
         }
@@ -174,11 +179,58 @@ export function CreateMemberWizard() {
     return (
       <div style={{ maxWidth: 480, margin: '0 auto' }}>
         <div className="anv-card" style={{ padding: 26, textAlign: 'center' }}>
-          <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#ECFDF3', display: 'grid', placeItems: 'center', margin: '0 auto 12px' }}><Icon name="check" size={24} color="#067647" /></div>
-          <h2 style={{ margin: '0 0 6px', fontSize: 19, fontWeight: 800, color: '#101828' }}>{name} added</h2>
+          <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#ECFDF3', display: 'grid', placeItems: 'center', margin: '0 auto 12px' }}><Icon name={existing ? 'share' : 'check'} size={24} color="#067647" /></div>
+          <h2 style={{ margin: '0 0 6px', fontSize: 19, fontWeight: 800, color: '#101828' }}>{existing ? 'Connection request sent' : `${name || 'Member'} added`}</h2>
           <p style={{ margin: '0 0 18px', fontSize: 13, color: '#475467', lineHeight: 1.5 }}>{notice}</p>
-          <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none', padding: '12px 20px' }} onClick={() => router.push(`/app/family/${createdId}`)}>
-            Open their profile →
+          <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none', padding: '12px 20px' }} onClick={() => router.push(existing ? '/app/family' : `/app/family/${createdId}`)}>
+            {existing ? 'Back to family' : 'Open their profile →'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // LIGHT PATH — they already have an Anvaya account. We don't need their details (those are
+  // theirs); just their email + how they're related. We send a connection/link request; they
+  // accept and keep their own profile. Reuses create() (which detects the existing account and
+  // sends a link request instead of duplicating).
+  if (existing) {
+    const emailValid = /.+@.+\..+/.test(email.trim());
+    const sendConnect = () => {
+      if (!relValid) { setError(flow === 'extended' ? 'Pick the existing relative and the relationship.' : 'Choose how they’re related to you.'); return; }
+      if (!emailValid) { setError('Enter their Anvaya email so we can send the request.'); return; }
+      setError(''); void create();
+    };
+    return (
+      <div style={{ maxWidth: 520, margin: '0 auto' }}>
+        <div className="anv-card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div>
+            <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Connect with someone on Anvaya</h2>
+            <p style={{ margin: 0, fontSize: 13, color: '#667085', lineHeight: 1.5 }}>They already have an account, so we only need their email and how they’re related. We’ll send them a request to connect — they keep their own profile and choose what to share. No need to fill in their details.</p>
+          </div>
+          <div>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>How are they related to you? <span style={{ color: '#D92D20' }}>*</span></span>
+            <div style={{ margin: '8px 0' }}>
+              <SegmentedControl options={FLOW_OPTS} value={flow} onChange={(v) => { setFlow(v as AddFlow); setRelChoice(''); }} ariaLabel="Relationship type" />
+            </div>
+            <div className="anv-field-grid">
+              {flow === 'extended' && (
+                <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={home} editing value={relatedTo} onChange={setRelatedTo} />
+              )}
+              <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'immediate' ? 'Relationship to you' : 'Direct relationship', type: 'select', options: relOptions }} country={home} editing value={relChoice} onChange={setRelChoice} />
+            </div>
+          </div>
+          <div className="anv-field-grid">
+            <LibraryField field={{ key: 'email', label: 'Their Anvaya email', type: 'email' }} country={home} editing value={email} onChange={setEmail} />
+            <LibraryField field={{ key: 'displayName', label: 'Name (optional)', info: 'Just to show in your family list until they accept.' }} country={home} editing value={displayName} onChange={setDisplayName} />
+          </div>
+          {error && <p style={{ margin: 0, fontSize: 12.5, color: '#B42318', fontWeight: 600 }}>{error}</p>}
+        </div>
+        <div style={{ position: 'sticky', bottom: 12, marginTop: 16, display: 'flex', gap: 12, alignItems: 'center', padding: '12px 14px', borderRadius: 14, background: '#fff', border: '1px solid var(--fam-line,#E4E7EC)', boxShadow: '0 8px 24px rgba(16,24,40,.12)' }}>
+          <button type="button" className="anv-btn" onClick={() => { setExisting(false); setError(''); }} disabled={busy}>← New member</button>
+          <div style={{ flex: 1 }} />
+          <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none', padding: '12px 20px', fontSize: 15 }} onClick={sendConnect} disabled={busy}>
+            {busy ? 'Sending…' : 'Send connection request →'}
           </button>
         </div>
       </div>
@@ -187,6 +239,12 @@ export function CreateMemberWizard() {
 
   return (
     <div style={{ maxWidth: 560, margin: '0 auto' }}>
+      {/* Light path entry — skip the full form if they're already on Anvaya. */}
+      <button type="button" onClick={() => { setExisting(true); setError(''); }}
+        style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', marginBottom: 14, padding: '10px 14px', borderRadius: 12, border: '1px solid #D6E4FF', background: '#F5F8FF', cursor: 'pointer', textAlign: 'left' }}>
+        <Icon name="share" size={15} color="#3538CD" />
+        <span style={{ fontSize: 12.5, color: '#3538CD', fontWeight: 600 }}>Already on Anvaya? Connect with just their email →</span>
+      </button>
       <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
         {STEPS.map((s, i) => (
           <div key={s} style={{ flex: 1 }}>

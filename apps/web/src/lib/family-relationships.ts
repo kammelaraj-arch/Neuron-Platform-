@@ -26,7 +26,7 @@ export const EXTENDED: Record<string, string> = {
   'Spouse of them': 'spouse_of',
 };
 
-export const SOCIAL_LABELS = ['Friend', 'Family friend', 'Colleague', 'Neighbour', 'Carer', 'Professional contact'];
+export const SOCIAL_LABELS = ['Friend', 'Family friend', 'Colleague', 'Neighbour', 'Carer', 'Professional contact', 'Acquaintance', 'Other'];
 export const GENDERS = ['Male', 'Female', 'Other', 'Prefer not to say'];
 
 export const genderCode = (g: string): AddRelativeInput['gender'] =>
