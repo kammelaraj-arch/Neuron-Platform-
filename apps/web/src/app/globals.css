@@ -459,9 +459,11 @@ button {
 .anv-modal { width: 100%; max-width: 560px; background: #fff; border-radius: 20px; box-shadow: 0 24px 64px rgba(16,24,40,.3); overflow: hidden; max-height: 90vh; display: flex; flex-direction: column; }
 .anv-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid var(--fam-line); }
 .anv-modal-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 13px; overflow-y: auto; }
-/* Responsive by CONTENT width (not just viewport): two columns when there's room (≥220px each),
-   collapsing to one column in a narrow card/screen — so forms adapt wherever they're placed. */
-.anv-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+/* MOBILE-FIRST form grid: one column by default (phones), two columns from tablet up. Fields keep
+   a usable width on laptops/PCs/wide screens (the card itself is width-capped), and single fields
+   take one column rather than stretching across the whole row. */
+.anv-field-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 600px) { .anv-field-grid { grid-template-columns: 1fr 1fr; } }
 .anv-modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--fam-line); background: #FBFCFE; }
 
 /* ── Information Library: two-pane (left tree + records) ───────────────────── */

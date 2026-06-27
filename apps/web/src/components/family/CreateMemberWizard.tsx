@@ -212,7 +212,7 @@ export function CreateMemberWizard() {
       setError(''); void create();
     };
     return (
-      <div style={{ maxWidth: 520, margin: '0 auto' }}>
+      <div style={{ maxWidth: 640, margin: '0 auto' }}>
         <div className="anv-card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
             <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Connect with someone on Anvaya</h2>
@@ -255,7 +255,7 @@ export function CreateMemberWizard() {
   }
 
   return (
-    <div style={{ maxWidth: 560, margin: '0 auto' }}>
+    <div style={{ maxWidth: 880, margin: '0 auto' }}>
       {/* Light path entry — skip the full form if they're already on Anvaya. */}
       <button type="button" onClick={() => { setExisting(true); setError(''); }}
         style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', marginBottom: 14, padding: '10px 14px', borderRadius: 12, border: '1px solid #D6E4FF', background: '#F5F8FF', cursor: 'pointer', textAlign: 'left' }}>
