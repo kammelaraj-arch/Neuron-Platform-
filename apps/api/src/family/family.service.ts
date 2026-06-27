@@ -425,13 +425,26 @@ export class FamilyService {
 
   /** Full profile-style detail for one family member: revealed names, contact points, sealed
    *  DOB/country (opened), gender, assurance, account status, membership + derived kinship. */
+  /** Find a circle member's PERSON row across cells — their record may live in their RESIDENCY cell
+   *  (e.g. an India-resident parent added by a UK owner), not the circle/owner's cell. Memberships,
+   *  relationship edges and connection requests stay in the circle's region; only the person row
+   *  (names/attributes/contacts) is region-routed to where the member lives. */
+  private async findCirclePerson(p: Principal, circleId: string, personId: string): Promise<typeof s.persons.$inferSelect | undefined> {
+    const order = [p.region, ...this.router.regions().filter((r) => r !== p.region)];
+    for (const region of order) {
+      const row = (await this.router.db(region).select().from(s.persons).where(and(eq(s.persons.id, personId), eq(s.persons.circleId, circleId))))[0];
+      if (row) return row;
+    }
+    return undefined;
+  }
+
   async memberDetail(circleId: string, p: Principal, personId: string): Promise<{
     personId: string; displayName: string; legalFirstName: string | null; surname: string | null; maritalName: string | null;
     gender: string; assuranceLevel: string; hasAccount: boolean; emails: string[]; phones: string[];
     dob?: string; countryOfBirth?: string; label?: string; hindi?: string; relationship?: string; since?: number;
   }> {
     const db = this.router.db(p.region);
-    const person = (await db.select().from(s.persons).where(and(eq(s.persons.id, personId), eq(s.persons.circleId, circleId))))[0];
+    const person = await this.findCirclePerson(p, circleId, personId);
     if (!person) throw new BadRequestException('Member not found in this family');
     const names = await revealPersonNames(this.keys, person);
     let dob: string | undefined;
@@ -467,7 +480,7 @@ export class FamilyService {
   // stored). The inviter shares the returned link; the invitee claims it to manage their own record.
   async invite(circleId: string, p: Principal, personId: string): Promise<{ token: string; claimPath: string; expiresAt: number; emailed?: { to: string; via?: string } | { error: string } }> {
     const db = this.router.db(p.region);
-    const person = (await db.select().from(s.persons).where(and(eq(s.persons.id, personId), eq(s.persons.circleId, circleId))))[0];
+    const person = await this.findCirclePerson(p, circleId, personId);
     if (!person) throw new BadRequestException('Member not found in this family');
     // Eligibility (no existing account, not a minor) — the tested domain policy decides.
     const a = await this.openAttrs(person);

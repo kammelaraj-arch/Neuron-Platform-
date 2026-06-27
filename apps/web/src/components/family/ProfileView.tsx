@@ -79,6 +79,11 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   const [memberProfiles, setMemberProfiles] = useState<RegionCode[]>([]);
   const [inviteLink, setInviteLink] = useState('');
   const [inviting, setInviting] = useState(false);
+  // How this managed member is governed: invite them to self-manage, invite AND keep managing on
+  // their behalf, or manage on their behalf only (no invite). Plus the access level the invitee
+  // agrees to when they accept (Basic by default; they confirm or decline on the consent screen).
+  const [mgmtMode, setMgmtMode] = useState<'invite' | 'both' | 'onbehalf'>('invite');
+  const [mgmtLevel, setMgmtLevel] = useState<'basic' | 'full'>('basic');
   // Add-mode relationship picker.
   const [flow, setFlow] = useState<AddFlow>('immediate');
   const [relChoice, setRelChoice] = useState('');
@@ -273,16 +278,32 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
     catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not remove this person.'); setDisconnecting(false); }
   };
 
-  const sendInvite = async () => {
+  // Apply the chosen management arrangement. "On behalf only" records the arrangement and creates no
+  // link. "Invite"/"Invite + on behalf" reserve the account at the chosen access level (prevents
+  // duplicates / routes a link-request if they already have an account) and create the claim link
+  // the recipient accepts — they confirm or decline the access level on the consent screen.
+  const applyManagement = async () => {
     if (!circleId || !personId || inviting) return;
-    setInviting(true);
+    setInviting(true); setMsg('');
     try {
+      // Persist the arrangement on the member's profile so it's auditable and shown on return.
+      await api.profile.update(personId, { attributes: { management: { mode: mgmtMode, shareLevel: mgmtLevel } } });
+      if (mgmtMode === 'onbehalf') {
+        setMsg(`You’ll manage ${values.displayName || 'their'} record on their behalf. No invitation sent — you can invite them to self-manage anytime.`);
+        return;
+      }
+      // Reserve the account / prevent duplicates at the agreed access level.
+      const prov = await api.family.provisionAccount(circleId, personId, mgmtLevel);
+      if (prov.status === 'link_requested') {
+        setMsg(`${values.displayName || 'They'} already have an Anvaya account — we’ve sent them a request to accept and connect (no duplicate account is created).`);
+        return;
+      }
       const r = await api.family.invite(circleId, personId);
       setInviteLink(typeof window !== 'undefined' ? window.location.origin + r.claimPath : r.claimPath);
       if (r.emailed && 'to' in r.emailed) setMsg(`Invitation emailed to ${r.emailed.to}${r.emailed.via ? ` via ${r.emailed.via}` : ''}.`);
       else if (r.emailed && 'error' in r.emailed) setMsg(`Link created — couldn’t email it (${r.emailed.error}). Copy and share it below.`);
     } catch (e) {
-      setMsg(e instanceof ApiError ? e.message : 'Could not create an invitation.');
+      setMsg(e instanceof ApiError ? e.message : 'Could not apply this arrangement.');
     } finally { setInviting(false); }
   };
 
@@ -471,20 +492,45 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
             </section>
           )}
 
-          {/* Invite a MANAGED ADULT (no login of their own) to claim & self-manage their record. */}
+          {/* Manage a MANAGED ADULT (no login of their own): invite to self-manage, invite + on-behalf,
+              or on-behalf-only — with the access level the invitee agrees to on the consent screen. */}
           {personId && !addMode && access === 'full' && !memberHasAccount && !memberMinor && (
             <section className="anv-card" style={{ padding: 20, background: '#F5F8FF', border: '1px solid #D6E4FF' }}>
-              <h3 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: '#1F2A3D' }}>Let {values.displayName || 'them'} manage their own record</h3>
+              <h3 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 700, color: '#1F2A3D' }}>How should {values.displayName || 'they'} be managed?</h3>
               <p style={{ margin: '0 0 14px', fontSize: 13, color: '#475467', lineHeight: 1.5 }}>
-                They don’t have their own Anvaya account yet. Invite them to claim and manage their own profile — your family link stays, but their personal data becomes theirs to control. (One real person = one account; the link never duplicates them.)
+                They don’t have their own Anvaya account yet. Choose whether to invite them to self-manage, keep managing on their behalf, or both. (One real person = one account; the link never duplicates them.)
               </p>
               {!inviteLink ? (
-                <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={sendInvite} disabled={inviting}>
-                  <Icon name="share" size={15} color="#fff" /> {inviting ? 'Creating…' : 'Create invitation link'}
-                </button>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: '#3538CD', marginBottom: 6 }}>Management</div>
+                    <SegmentedControl
+                      options={[{ value: 'invite', label: 'Invite to self-manage' }, { value: 'both', label: 'Invite + on behalf' }, { value: 'onbehalf', label: 'On behalf of only' }]}
+                      value={mgmtMode} onChange={(v) => setMgmtMode(v as 'invite' | 'both' | 'onbehalf')} ariaLabel="Management mode" />
+                    <p style={{ margin: '6px 0 0', fontSize: 12, color: '#667085', lineHeight: 1.45 }}>
+                      {mgmtMode === 'invite' ? 'They’ll be invited to claim and control their own profile; your family link stays.'
+                        : mgmtMode === 'both' ? 'They’re invited to self-manage, and you keep managing on their behalf until they take over.'
+                        : 'You’ll manage their record on their behalf. No invitation is sent now — you can invite them anytime.'}
+                    </p>
+                  </div>
+                  {mgmtMode !== 'onbehalf' && (
+                    <div>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: '#3538CD', marginBottom: 6 }}>Access level they agree to</div>
+                      <SegmentedControl
+                        options={[{ value: 'basic', label: 'Basic' }, { value: 'full', label: 'Full' }]}
+                        value={mgmtLevel} onChange={(v) => setMgmtLevel(v as 'basic' | 'full')} ariaLabel="Access level" />
+                      <p style={{ margin: '6px 0 0', fontSize: 12, color: '#667085', lineHeight: 1.45 }}>
+                        {mgmtLevel === 'full' ? 'They’ll be asked to share their full profile (contacts, address, languages…).' : 'Name and relationship only to start — they can share more later.'} They confirm or decline this when they accept.
+                      </p>
+                    </div>
+                  )}
+                  <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none', alignSelf: 'flex-start' }} onClick={applyManagement} disabled={inviting}>
+                    <Icon name={mgmtMode === 'onbehalf' ? 'check' : 'share'} size={15} color="#fff" /> {inviting ? 'Applying…' : mgmtMode === 'onbehalf' ? 'Confirm on-behalf management' : 'Create invitation link'}
+                  </button>
+                </div>
               ) : (
                 <div>
-                  <p style={{ margin: '0 0 8px', fontSize: 12.5, color: '#475467' }}>Share this one-time link with them (valid 7 days). Email delivery is coming; for now copy and send it yourself.</p>
+                  <p style={{ margin: '0 0 8px', fontSize: 12.5, color: '#475467' }}>Share this one-time link with them (valid 7 days). They’ll review what’s shared and confirm the <b>{mgmtLevel === 'full' ? 'Full' : 'Basic'}</b> access level before connecting.</p>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                     <code style={{ flex: 1, minWidth: 240, fontSize: 12, background: '#fff', border: '1px solid #D6E4FF', borderRadius: 8, padding: '8px 10px', wordBreak: 'break-all' }}>{inviteLink}</code>
                     <button type="button" className="anv-btn" onClick={() => { if (typeof navigator !== 'undefined' && navigator.clipboard) void navigator.clipboard.writeText(inviteLink); setMsg('Invitation link copied.'); }}>
