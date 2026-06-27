@@ -154,12 +154,12 @@ export function DateFieldControl({ contract, value, onChange }: ControlBodyProps
 
   const sel: React.CSSProperties = { appearance: 'auto' };
   return (
-    <div style={{ display: 'flex', gap: 8, width: '100%' }}>
-      <select aria-label={`${contract.label} — day`} className="anv-select" style={{ ...sel, flex: '0 0 88px' }} value={d} onChange={(e) => emit(y, m, e.target.value)}>
+    <div style={{ display: 'flex', gap: 8, width: '100%', flexWrap: 'wrap' }}>
+      <select aria-label={`${contract.label} — day`} className="anv-select" style={{ ...sel, flex: '0 0 72px' }} value={d} onChange={(e) => emit(y, m, e.target.value)}>
         <option value="">Day</option>
         {days.map((dd) => <option key={dd} value={dd}>{Number(dd)}</option>)}
       </select>
-      <select aria-label={`${contract.label} — month`} className="anv-select" style={{ ...sel, flex: 1 }} value={m} onChange={(e) => emit(y, e.target.value, d)}>
+      <select aria-label={`${contract.label} — month`} className="anv-select" style={{ ...sel, flex: '1 1 120px', minWidth: 110 }} value={m} onChange={(e) => emit(y, e.target.value, d)}>
         <option value="">Month</option>
         {MONTH_NAMES.map((name, i) => <option key={name} value={String(i + 1).padStart(2, '0')}>{name}</option>)}
       </select>
