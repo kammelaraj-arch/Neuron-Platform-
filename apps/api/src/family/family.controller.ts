@@ -54,12 +54,13 @@ export class FamilyController {
     return { personId, name: b.name, role: b.role, relationship: b.relationship };
   }
 
+  /** Disconnect a member / friend: remove them from the family roster and deactivate their
+   *  relationship edges — the PROFILE and its documents are kept, and the same relationship can be
+   *  added again later (re-adding reuses the kept record). A relationship is a link, not the person. */
   @Delete(':personId')
   async remove(@CurrentUser() p: Principal, @Param('circleId') circleId: string, @Param('personId') personId: string) {
     await this.access.assertManager(p, circleId);
-    const db = this.router.db(p.region);
-    await db.delete(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.personId, personId)));
-    return { ok: true };
+    return this.family.disconnectMember(circleId, p, personId);
   }
 
   // --- Command pipeline: relationship-edge model + kinship + identity-resolution gate ----------

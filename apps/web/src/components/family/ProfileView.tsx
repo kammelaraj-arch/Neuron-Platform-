@@ -11,7 +11,7 @@ import { Icon, SegmentedControl } from '@anvaya/ui-web';
 import type { AudienceScope, RegionCode } from '@anvaya/contracts';
 import { LibraryField } from '@/components/family/LibraryField';
 import type { RecordField } from '@/lib/record-fields';
-import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput } from '@/lib/api';
+import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput, type CrudGrant } from '@/lib/api';
 import { useOnboarding } from '@/context/onboarding';
 import { AlsoKnownAs } from '@/components/family/AlsoKnownAs';
 import { CountryProfiles } from '@/components/family/CountryProfiles';
@@ -73,6 +73,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [access, setAccess] = useState<'full' | 'basic'>('full');
+  const [perms, setPerms] = useState<{ permissions?: CrudGrant; sensitive?: CrudGrant; rule?: string }>({});
   const [memberHasAccount, setMemberHasAccount] = useState(false);
   const [memberMinor, setMemberMinor] = useState(false);
   const [memberProfiles, setMemberProfiles] = useState<RegionCode[]>([]);
@@ -101,6 +102,8 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
       const target = personId ? await api.profile.person(personId) : m.person;
       if (!target) { setLoading(false); return; }
       setAccess(personId && (target as { access?: 'full' | 'basic' }).access === 'basic' ? 'basic' : 'full');
+      const tg = target as { permissions?: CrudGrant; sensitivePermissions?: CrudGrant; permissionRule?: string };
+      setPerms({ ...(tg.permissions ? { permissions: tg.permissions } : {}), ...(tg.sensitivePermissions ? { sensitive: tg.sensitivePermissions } : {}), ...(tg.permissionRule ? { rule: tg.permissionRule } : {}) });
       setMemberHasAccount(!!(target as { hasAccount?: boolean }).hasAccount);
       setMemberMinor(!!(target as { minor?: boolean }).minor);
       setTargetId(target.id);
@@ -259,6 +262,17 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
     }
   };
 
+  const [disconnecting, setDisconnecting] = useState(false);
+  // Disconnect a relationship — removes them from your family roster and the relationship link,
+  // but KEEPS their profile + documents. You can add the same relationship again later.
+  const disconnectMember = async () => {
+    if (!circleId || !personId || disconnecting) return;
+    if (typeof window !== 'undefined' && !window.confirm(`Remove ${values.displayName || 'this person'} from your family?\n\nThis only disconnects the relationship — their profile and documents are kept. You can add the same relationship again later.`)) return;
+    setDisconnecting(true);
+    try { await api.family.disconnect(circleId, personId); router.push('/app/family'); }
+    catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not remove this person.'); setDisconnecting(false); }
+  };
+
   const sendInvite = async () => {
     if (!circleId || !personId || inviting) return;
     setInviting(true);
@@ -280,7 +294,12 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   // formats). Only supported jurisdictions map; others fall back to your account's region.
   const formCountry: RegionCode = COUNTRY_REGION[values.countryOfResidence] ?? (region as RegionCode);
   const title = addMode ? 'Add a family member' : personId ? (values.displayName || 'Family member') : 'My profile';
-  const isReadOnly = !addMode && access === 'basic';
+  // Server-authoritative CRUD grant (Stage C). When the server returns a grant, the edit UI follows
+  // it (a viewer of a self-managed adult, or a 12+ minor on their own profile, is view-only even with
+  // 'full' visibility). Self via /me carries no grant ⇒ keep the prior behaviour (editable).
+  const canEdit = addMode ? true : perms.permissions ? perms.permissions.edit : access === 'full';
+  const canEditSensitive = perms.sensitive ? perms.sensitive.edit : canEdit;
+  const isReadOnly = !addMode && !canEdit;
   const relOptions = flow === 'immediate' ? Object.keys(IMMEDIATE) : flow === 'extended' ? Object.keys(EXTENDED) : SOCIAL_LABELS;
 
   return (
@@ -483,7 +502,46 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
           {/* Country profiles — each country (India / UK…) holds the full category tree (Identity →
               Passport/licence, Address, Finance, Health…). Replaces the old flat documents list. */}
           {personId && !addMode && access === 'full' && targetId && (
-            <CountryProfiles personId={targetId} personName={values.displayName} homeRegion={formCountry} profiles={memberProfiles} />
+            <CountryProfiles personId={targetId} personName={values.displayName} homeRegion={formCountry} profiles={memberProfiles} canEdit={canEdit} canEditSensitive={canEditSensitive} />
+          )}
+
+          {/* Access & permissions — transparent, server-decided "who can do what" on this profile. */}
+          {personId && !addMode && perms.permissions && (
+            <section className="anv-card" style={{ padding: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                <Icon name="shield-check" size={16} color="#3538CD" />
+                <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>Access &amp; permissions</h3>
+              </div>
+              {perms.rule && <p style={{ margin: '0 0 12px', fontSize: 12.5, color: '#667085', lineHeight: 1.5 }}>{perms.rule}</p>}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {([['view', 'View'], ['create', 'Add'], ['edit', 'Edit'], ['delete', 'Delete']] as const).map(([k, lbl]) => {
+                  const on = perms.permissions![k];
+                  return (
+                    <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600, borderRadius: 999, padding: '3px 11px', color: on ? '#067647' : '#98A2B3', background: on ? '#ECFDF3' : '#F2F4F7', border: `1px solid ${on ? '#A6F4C5' : '#E4E7EC'}` }}>
+                      <Icon name={on ? 'check' : 'lock'} size={12} color={on ? '#067647' : '#98A2B3'} /> {lbl}
+                    </span>
+                  );
+                })}
+              </div>
+              {perms.sensitive && (perms.sensitive.view !== perms.permissions.view || perms.sensitive.edit !== perms.permissions.edit) && (
+                <p style={{ margin: '12px 0 0', fontSize: 12, color: '#667085', lineHeight: 1.5 }}>
+                  <b>Sensitive records</b> (national IDs, documents, finance, health){perms.sensitive.view ? perms.sensitive.edit ? '' : ' are view-only' : ' are hidden'} for you{perms.sensitive.view && !perms.sensitive.edit ? ' — they can only be changed by the person themselves or their guardian.' : '.'}
+                </p>
+              )}
+            </section>
+          )}
+
+          {/* Disconnect relationship — keeps the profile + documents; re-addable later. Manager only. */}
+          {personId && !addMode && canEdit && (
+            <section className="anv-card" style={{ padding: 20, border: '1px solid #FECDCA', background: '#FFFBFA' }}>
+              <h3 style={{ margin: '0 0 4px', fontSize: 13.5, fontWeight: 700, color: '#B42318' }}>Remove from family</h3>
+              <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#7A271A', lineHeight: 1.5 }}>
+                Disconnect this relationship. {values.displayName || 'This person'} is removed from your family roster and the relationship link is cleared — but their <b>profile and documents are kept</b>, and you can add the same relationship again later.
+              </p>
+              <button type="button" className="anv-btn" style={{ color: '#B42318', borderColor: '#FDA29B' }} onClick={disconnectMember} disabled={disconnecting}>
+                <Icon name="close" size={14} color="#B42318" /> {disconnecting ? 'Removing…' : 'Remove from family'}
+              </button>
+            </section>
           )}
 
           {!isReadOnly && (

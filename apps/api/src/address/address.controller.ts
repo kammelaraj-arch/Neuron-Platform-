@@ -6,7 +6,11 @@ import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import type { Principal } from '../auth/auth.service';
 import { SettingsService } from '../settings/settings.service';
-import { lookupAddress, providerInfo, type AddressCandidate, type AddressKeys } from './address.providers';
+import { lookupAddress, resolveAddress, reverseAddress, providerInfo, type AddressCandidate, type AddressKeys } from './address.providers';
+
+const REGIONS = ['IN', 'UK', 'US'] as const;
+const pickRegion = (region: string | undefined, fallback: Principal['region']): Principal['region'] =>
+  (REGIONS as readonly string[]).includes(region ?? '') ? (region as Principal['region']) : fallback;
 
 @Controller('address')
 @UseGuards(AuthGuard)
@@ -32,10 +36,34 @@ export class AddressController {
    *  address) selects THAT country's provider — so an India lookup never returns UK results. */
   @Get('lookup')
   async lookup(@CurrentUser() p: Principal, @Query('q') q?: string, @Query('region') region?: string): Promise<{ provider: string; configured: boolean; candidates: AddressCandidate[] }> {
-    const r = (['IN', 'UK', 'US'] as const).includes(region as 'IN' | 'UK' | 'US') ? (region as Principal['region']) : p.region;
+    const r = pickRegion(region, p.region);
     const keys = await this.keys(r);
     const info = providerInfo(r, keys);
     const candidates = info.configured ? await lookupAddress(r, q ?? '', keys) : [];
     return { ...info, candidates };
+  }
+
+  /** Resolve a Google Places prediction (place id) to its full structured address. */
+  @Get('resolve')
+  async resolve(@CurrentUser() p: Principal, @Query('placeId') placeId?: string, @Query('region') region?: string): Promise<{ candidate: AddressCandidate | null }> {
+    const r = pickRegion(region, p.region);
+    return { candidate: placeId ? await resolveAddress(r, placeId, await this.keys(r)) : null };
+  }
+
+  /** Reverse-geocode a dropped/dragged map pin to a full structured address. */
+  @Get('reverse')
+  async reverse(@CurrentUser() p: Principal, @Query('lat') lat?: string, @Query('lng') lng?: string, @Query('region') region?: string): Promise<{ candidate: AddressCandidate | null }> {
+    const r = pickRegion(region, p.region);
+    return { candidate: await reverseAddress(r, Number(lat), Number(lng), await this.keys(r)) };
+  }
+
+  /** Whether an interactive Google map is configured for this region (and the browser key if so).
+   *  Powers the OPTIONAL "pick on a map" button — the key is a browser key (restrict it by HTTP
+   *  referrer in Google Cloud). Absent ⇒ the control hides the map button. */
+  @Get('map-config')
+  async mapConfig(@CurrentUser() p: Principal, @Query('region') region?: string): Promise<{ configured: boolean; key?: string }> {
+    const r = pickRegion(region, p.region);
+    const key = await this.keys(r).then((k) => k.googleMapsKey);
+    return key ? { configured: true, key } : { configured: false };
   }
 }

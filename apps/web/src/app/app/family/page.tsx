@@ -59,6 +59,12 @@ export default function FamilyPage() {
     return cap(raw) || '—';
   };
   const open = (personId: string) => router.push(`/app/family/${personId}`);
+  // Disconnect a relationship — keeps the profile + documents; re-addable later.
+  const removeMember = async (r: Relative) => {
+    if (!circleId) return;
+    if (typeof window !== 'undefined' && !window.confirm(`Remove ${r.name || 'this person'} from your family?\n\nThis only disconnects the relationship — their profile and documents are kept. You can add the same relationship again later.`)) return;
+    try { await api.family.disconnect(circleId, r.personId); await load(circleId); } catch { /* leave the roster as-is */ }
+  };
   const badgesFor = (r: Relative): { label: string; tone: 'green' | 'blue' | 'grey' | 'violet' }[] => {
     const out: { label: string; tone: 'green' | 'blue' | 'grey' | 'violet' }[] = [{ label: relLabel(r), tone: 'green' }];
     if (showNative && r.hindi) out.push({ label: r.hindi, tone: 'blue' });
@@ -129,7 +135,10 @@ export default function FamilyPage() {
                   gender: (r: Relative) => <span style={{ textTransform: 'capitalize', color: '#475467' }}>{r.gender}</span>,
                   documents: (r: Relative) => (r.documents ? <Pill tone="violet" label={String(r.documents)} /> : <span style={{ color: '#98A2B3' }}>—</span>),
                 }}
-                rowActions={[{ label: 'Open', icon: 'eye', onClick: (r) => open(r.personId) }]}
+                rowActions={[
+                  { label: 'Open', icon: 'eye', onClick: (r) => open(r.personId) },
+                  { label: 'Remove', icon: 'close', onClick: (r) => void removeMember(r) },
+                ]}
               />
             )}
 

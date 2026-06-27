@@ -1,0 +1,171 @@
+'use client';
+
+// Optional Google-Maps address picker for the AddressControl. Loads the Maps JS API (Places
+// library) with the region's browser key, lets the user search (Places Autocomplete) AND
+// fine-tune the exact spot by dragging the pin / clicking the map; the chosen point is
+// reverse-geocoded into the SAME structured fields (line, area, city, district, state, postcode)
+// the rest of the form uses. Shown only when a map key is configured — never required.
+
+import { useEffect, useRef, useState } from 'react';
+import { colors } from '@anvaya/design-tokens';
+import { Icon } from '../primitives/Icon';
+
+export interface PickedAddress {
+  line1: string; line2: string; city: string; district: string; state: string; postcode: string;
+  country?: string; latitude?: number; longitude?: number; label?: string;
+}
+
+// --- Minimal typing for the slice of the Google Maps JS API we use (avoids a heavy @types dep). ---
+interface GLatLng { lat(): number; lng(): number }
+interface GComponent { long_name: string; short_name: string; types: string[] }
+interface GGeometry { location?: GLatLng }
+interface GPlace { geometry?: GGeometry; address_components?: GComponent[]; formatted_address?: string }
+interface GResult { address_components: GComponent[]; formatted_address: string }
+interface GMarker { getPosition(): GLatLng | null; setPosition(p: { lat: number; lng: number }): void; addListener(ev: string, cb: () => void): void }
+interface GMap { setCenter(p: { lat: number; lng: number }): void; setZoom(z: number): void; addListener(ev: string, cb: (e: { latLng: GLatLng }) => void): void }
+interface GAutocomplete { addListener(ev: string, cb: () => void): void; getPlace(): GPlace; bindTo(k: string, m: GMap): void }
+interface GGeocoder { geocode(req: { location: { lat: number; lng: number } }, cb: (res: GResult[] | null, status: string) => void): void }
+interface GMapsApi {
+  Map: new (el: HTMLElement, opts: Record<string, unknown>) => GMap;
+  Marker: new (opts: Record<string, unknown>) => GMarker;
+  Geocoder: new () => GGeocoder;
+  places: { Autocomplete: new (el: HTMLInputElement, opts: Record<string, unknown>) => GAutocomplete };
+}
+const mapsApi = (): GMapsApi | undefined => (typeof window === 'undefined' ? undefined : (window as unknown as { google?: { maps?: GMapsApi } }).google?.maps);
+
+let loaderPromise: Promise<void> | null = null;
+function loadMaps(key: string): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
+  if (mapsApi()) return Promise.resolve();
+  if (loaderPromise) return loaderPromise;
+  loaderPromise = new Promise<void>((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places&loading=async`;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => { loaderPromise = null; reject(new Error('Could not load Google Maps')); };
+    document.head.appendChild(s);
+  });
+  return loaderPromise;
+}
+
+const REGION_CENTER: Record<string, { lat: number; lng: number; zoom: number }> = {
+  IN: { lat: 22.9734, lng: 78.6569, zoom: 5 },
+  UK: { lat: 54.0, lng: -2.5, zoom: 5 },
+  US: { lat: 39.8283, lng: -98.5795, zoom: 4 },
+};
+
+// Google address_components → the form's structured fields (per region, mirrors the server mapping).
+function toAddress(components: GComponent[], region: string, formatted: string, lat: number, lng: number): PickedAddress {
+  const pick = (type: string) => components.find((c) => c.types.includes(type))?.long_name;
+  const line1 = [pick('street_number'), pick('route')].filter(Boolean).join(' ');
+  const area = pick('sublocality') || pick('sublocality_level_1') || pick('neighborhood') || '';
+  const city = pick('locality') || pick('postal_town') || '';
+  const district = pick('administrative_area_level_2') || pick('administrative_area_level_3') || '';
+  const state = pick('administrative_area_level_1') || '';
+  const postcode = pick('postal_code') || '';
+  const country = pick('country') || '';
+  return {
+    line1: line1 || (region === 'IN' ? area : ''),
+    line2: region === 'IN' ? '' : area,
+    city: city || (region === 'IN' ? area : ''),
+    district, state, postcode, country, latitude: lat, longitude: lng, label: formatted,
+  };
+}
+
+export function GoogleAddressPicker({ apiKey, region, initial, onPick, onClose }: {
+  apiKey: string; region: string; initial?: { lat: number; lng: number } | null;
+  onPick: (a: PickedAddress) => void; onClose: () => void;
+}) {
+  const mapRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const markerRef = useRef<GMarker | null>(null);
+  const mapObjRef = useRef<GMap | null>(null);
+  const geocoderRef = useRef<GGeocoder | null>(null);
+  const [picked, setPicked] = useState<PickedAddress | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  // Reverse-geocode a point (pin drag / map click) into structured fields.
+  const reverse = (lat: number, lng: number) => {
+    const g = geocoderRef.current;
+    if (!g) { setPicked((p) => ({ ...(p ?? { line1: '', line2: '', city: '', district: '', state: '', postcode: '' }), latitude: lat, longitude: lng })); return; }
+    g.geocode({ location: { lat, lng } }, (res, st) => {
+      if (st === 'OK' && res && res[0]) setPicked(toAddress(res[0].address_components, region, res[0].formatted_address, lat, lng));
+      else setPicked((p) => ({ ...(p ?? { line1: '', line2: '', city: '', district: '', state: '', postcode: '' }), latitude: lat, longitude: lng }));
+    });
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    loadMaps(apiKey).then(() => {
+      if (cancelled) return;
+      const maps = mapsApi();
+      if (!maps || !mapRef.current) { setStatus('error'); return; }
+      const center = initial ?? REGION_CENTER[region] ?? { lat: 20, lng: 0, zoom: 2 };
+      const zoom = initial ? 16 : (REGION_CENTER[region]?.zoom ?? 2);
+      const map = new maps.Map(mapRef.current, { center: { lat: center.lat, lng: center.lng }, zoom, mapTypeControl: false, streetViewControl: false, fullscreenControl: false });
+      const marker = new maps.Marker({ map, position: { lat: center.lat, lng: center.lng }, draggable: true });
+      const geocoder = new maps.Geocoder();
+      mapObjRef.current = map; markerRef.current = marker; geocoderRef.current = geocoder;
+      // Drag the pin or click the map → move marker + reverse-geocode.
+      marker.addListener('dragend', () => { const pos = marker.getPosition(); if (pos) reverse(pos.lat(), pos.lng()); });
+      map.addListener('click', (e) => { const lat = e.latLng.lat(), lng = e.latLng.lng(); marker.setPosition({ lat, lng }); reverse(lat, lng); });
+      // Places Autocomplete on the search box → jump map + marker to the chosen place.
+      if (inputRef.current) {
+        const ac = new maps.places.Autocomplete(inputRef.current, { fields: ['address_components', 'geometry', 'formatted_address'], ...(REGION_CC[region] ? { componentRestrictions: { country: REGION_CC[region] } } : {}) });
+        ac.bindTo('bounds', map);
+        ac.addListener('place_changed', () => {
+          const place = ac.getPlace();
+          const loc = place.geometry?.location;
+          if (!loc) return;
+          const lat = loc.lat(), lng = loc.lng();
+          map.setCenter({ lat, lng }); map.setZoom(17); marker.setPosition({ lat, lng });
+          if (place.address_components) setPicked(toAddress(place.address_components, region, place.formatted_address ?? '', lat, lng));
+          else reverse(lat, lng);
+        });
+      }
+      if (initial) reverse(initial.lat, initial.lng);
+      setStatus('ready');
+    }).catch(() => { if (!cancelled) setStatus('error'); });
+    return () => { cancelled = true; };
+  }, [apiKey, region]);
+
+  const summary = picked ? [[picked.line1, picked.line2].filter(Boolean).join(', '), [picked.city, picked.district, picked.state, picked.postcode].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : '';
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Pick address on map"
+      style={{ position: 'fixed', inset: 0, background: 'rgba(16,24,40,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 16 }}
+      onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(720px, 100%)', maxHeight: '92vh', display: 'flex', flexDirection: 'column', background: '#fff', borderRadius: 16, overflow: 'hidden', boxShadow: '0 20px 60px rgba(16,24,40,.35)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: `1px solid ${colors.neutral100}` }}>
+          <Icon name="place" size={18} color={colors.blue600} />
+          <strong style={{ flex: 1, fontSize: 15, color: colors.neutral900 }}>Find the address on the map</strong>
+          <button type="button" className="anv-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={15} /></button>
+        </div>
+        <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
+          <input ref={inputRef} data-util className="anv-input" placeholder="Search a place, street or area…" aria-label="Search a place" />
+          <div ref={mapRef} style={{ width: '100%', height: 340, borderRadius: 12, background: '#EEF1F5', overflow: 'hidden' }} />
+          {status === 'error' && (
+            <div style={{ padding: '10px 12px', background: '#FEF3F2', border: '1px solid #FECDCA', borderRadius: 10, fontSize: 12.5, color: '#B42318' }}>
+              The map couldn’t load. Check the Maps JavaScript API + Places API are enabled on the key and that anvaya.one is an allowed referrer.
+            </div>
+          )}
+          <p style={{ margin: 0, fontSize: 12, color: colors.neutral500 }}>Search above, then drag the pin or tap the map to set the exact spot.</p>
+          {summary && (
+            <div style={{ padding: '10px 12px', background: '#F0F6FF', border: '1px solid #D6E4FF', borderRadius: 10, fontSize: 13, color: colors.neutral900 }}>
+              <Icon name="place" size={13} color={colors.blue600} /> {summary}
+            </div>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '12px 16px', borderTop: `1px solid ${colors.neutral100}` }}>
+          <button type="button" className="anv-btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} disabled={!picked} onClick={() => { if (picked) onPick(picked); }}>
+            <Icon name="check" size={14} color="#fff" /> Use this address
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const REGION_CC: Record<string, string> = { IN: 'in', UK: 'gb', US: 'us' };

@@ -20,12 +20,12 @@ const REGION_LABEL: Record<string, string> = { IN: '🇮🇳 India', UK: '🇬�
 const LABEL_TO_REGION: Record<string, RegionCode> = { India: 'IN', 'United Kingdom': 'UK', 'United States': 'US' };
 const ADD_COUNTRY_FIELD: RecordField = { key: 'addCountry', label: 'Add a country profile', type: 'select', options: ['Add a country…', 'India', 'United Kingdom', 'United States'] };
 
-export function CountryProfiles({ personId, personName, homeRegion, profiles = [] }: { personId: string; personName: string; homeRegion: RegionCode; profiles?: RegionCode[] }) {
+export function CountryProfiles({ personId, personName, homeRegion, profiles = [], canEdit = true, canEditSensitive = true }: { personId: string; personName: string; homeRegion: RegionCode; profiles?: RegionCode[]; canEdit?: boolean; canEditSensitive?: boolean }) {
   const [recCountries, setRecCountries] = useState<RegionCode[]>([]);
   const [added, setAdded] = useState<RegionCode[]>([]);
   const [country, setCountry] = useState<RegionCode>(homeRegion);
   const [catId, setCatId] = useState<string>('identity');
-  const [sel, setSel] = useState<{ category: string; type: string; label: string } | null>(null);
+  const [sel, setSel] = useState<{ category: string; type: string; label: string; sensitive: boolean } | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({}); // `${region}:${cat}.${type}` → n
 
   // A person's country profiles = their residency country + any country they already hold records
@@ -113,7 +113,7 @@ export function CountryProfiles({ personId, personName, homeRegion, profiles = [
           const on = sel?.type === t.id;
           const n = countFor(category.id, t.id);
           return (
-            <button key={t.id} type="button" onClick={() => setSel({ category: category.id, type: t.id, label: t.label })}
+            <button key={t.id} type="button" onClick={() => setSel({ category: category.id, type: t.id, label: t.label, sensitive: !!t.sensitive })}
               className="anv-btn" style={{ fontSize: 12.5, ...(on ? { borderColor: '#4F46E5', color: '#3730A3', background: 'rgba(99,102,241,.06)', fontWeight: 700 } : {}) }}>
               {t.sensitive ? <Icon name="shield-check" size={12} color={on ? '#4F46E5' : '#98A2B3'} /> : null} {t.label}{n ? <span style={{ marginLeft: 4, color: '#5B21B6', fontSize: 11 }}>{n}</span> : null}
             </button>
@@ -123,7 +123,8 @@ export function CountryProfiles({ personId, personName, homeRegion, profiles = [
 
       {sel ? (
         <RecordTypePanel key={`${country}:${sel.type}`} category={sel.category} type={sel.type} label={sel.label}
-          personId={personId} personLabel={personName} country={country} onChanged={load} />
+          personId={personId} personLabel={personName} country={country} onChanged={load}
+          canEdit={sel.sensitive ? canEditSensitive : canEdit} />
       ) : (
         <div style={{ padding: 16, borderRadius: 10, background: '#F8FAFC', border: '1px dashed #E2E8F0', fontSize: 12.5, color: '#667085' }}>
           Pick a type above (e.g. <b>Passport</b> under Identity) to view and add {personName || 'this person'}’s {REGION_LABEL[country] ?? country} records.

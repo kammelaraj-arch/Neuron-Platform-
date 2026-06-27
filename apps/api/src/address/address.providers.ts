@@ -11,6 +11,9 @@ export interface AddressCandidate {
   line1?: string; line2?: string; city?: string; locality?: string; district?: string;
   county?: string; state?: string; postcode?: string; pinCode?: string; zip?: string;
   country?: string;
+  // Google Places: a lightweight prediction carries only a placeId + label; resolveAddress turns
+  // it into a full structured address. Coordinates pinpoint the address on the map picker.
+  placeId?: string; latitude?: number; longitude?: number;
 }
 
 // Keys are resolved by the controller from the admin-managed settings store (env is the
@@ -101,16 +104,24 @@ async function lookupUK(q: string, idealKey?: string): Promise<AddressCandidate[
   return list.slice(0, 10).map((pc) => ({ label: pc, postcode: pc }));
 }
 
-// India / US — Google Geocoding. Parses address_components into structured fields.
-async function lookupGoogle(q: string, region: RegionCode, key?: string): Promise<AddressCandidate[]> {
-  if (!key) return [];
+// India / US — Google PLACES. Typing returns full street addresses (not the area-level results
+// the Geocoding API gives for partial text), so the form fills in completely. Two steps:
+//   1. Autocomplete — predictions (place id + description) as the user types.
+//   2. Place Details — resolve the chosen prediction to a full structured address + coordinates.
+interface GooglePrediction { description: string; place_id: string }
+async function lookupGooglePlaces(q: string, region: RegionCode, key: string): Promise<AddressCandidate[]> {
   const cc = region === 'IN' ? 'in' : 'us';
-  const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(q)}&region=${cc}&key=${key}`;
-  const data = await getJson(url) as { results?: GoogleResult[] } | null;
-  return (data?.results ?? []).slice(0, 8).map((res) => mapGoogle(res, region));
+  // `types=address` biases to full street addresses; `components` restricts to the country.
+  const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(q)}&types=address&components=country:${cc}&key=${key}`;
+  const data = await getJson(url) as { predictions?: GooglePrediction[]; status?: string; error_message?: string } | null;
+  if (data?.status && data.status !== 'OK' && data.status !== 'ZERO_RESULTS') {
+    // Surface a key/billing/enablement problem to the cell log instead of failing silently.
+    console.warn(`[address] Google Places autocomplete ${data.status}: ${data.error_message ?? ''}`);
+  }
+  return (data?.predictions ?? []).slice(0, 8).map((p) => ({ label: p.description, placeId: p.place_id }));
 }
 
-interface GoogleResult { formatted_address: string; address_components: { long_name: string; short_name: string; types: string[] }[] }
+interface GoogleResult { formatted_address: string; address_components: { long_name: string; short_name: string; types: string[] }[]; geometry?: { location?: { lat: number; lng: number } } }
 
 function mapGoogle(res: GoogleResult, region: RegionCode): AddressCandidate {
   const pick = (type: string) => res.address_components.find((c) => c.types.includes(type))?.long_name;
@@ -118,13 +129,40 @@ function mapGoogle(res: GoogleResult, region: RegionCode): AddressCandidate {
   const route = pick('route');
   const line1 = [streetNo, route].filter(Boolean).join(' ') || undefined;
   const city = pick('locality') || pick('postal_town');
-  const district = pick('administrative_area_level_2');
+  const district = pick('administrative_area_level_2') || pick('administrative_area_level_3');
   const state = pick('administrative_area_level_1');
   const postal = pick('postal_code');
+  const loc = res.geometry?.location;
   const base: AddressCandidate = { label: res.formatted_address, line1, city, district, state, country: pick('country') };
-  if (region === 'IN') { base.locality = pick('sublocality') || pick('neighborhood'); base.pinCode = postal; }
-  else { base.zip = postal; }
+  if (loc) { base.latitude = loc.lat; base.longitude = loc.lng; }
+  // Area / locality (e.g. an Indian colony/sector or a US neighborhood) goes into line2 when there's
+  // no premises, and into `locality` for India where it's a first-class field.
+  const area = pick('sublocality') || pick('sublocality_level_1') || pick('neighborhood');
+  if (region === 'IN') { base.locality = area; base.pinCode = postal; if (!line1 && area) base.line1 = area; }
+  else { base.zip = postal; if (area) base.line2 = area; }
   return base;
+}
+
+// Resolve a Google Places prediction (place id) to its full structured address + coordinates.
+async function resolveGooglePlace(placeId: string, region: RegionCode, key: string): Promise<AddressCandidate | null> {
+  const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=address_component,formatted_address,geometry&key=${key}`;
+  const data = await getJson(url) as { result?: GoogleResult; status?: string; error_message?: string } | null;
+  if (data?.status && data.status !== 'OK') { console.warn(`[address] Google Place details ${data.status}: ${data.error_message ?? ''}`); return null; }
+  if (!data?.result) return null;
+  const c = mapGoogle(data.result, region);
+  c.placeId = placeId;
+  return c;
+}
+
+// Reverse-geocode coordinates (from a dropped/dragged map pin) to a full structured address.
+async function reverseGoogle(lat: number, lng: number, region: RegionCode, key: string): Promise<AddressCandidate | null> {
+  const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${key}`;
+  const data = await getJson(url) as { results?: GoogleResult[]; status?: string } | null;
+  const res = data?.results?.[0];
+  if (!res) return null;
+  const c = mapGoogle(res, region);
+  c.latitude = lat; c.longitude = lng;
+  return c;
 }
 
 // Free, keyless worldwide lookup via OpenStreetMap's Nominatim. Their usage policy asks for a
@@ -192,17 +230,31 @@ async function lookupUSCensus(q: string): Promise<AddressCandidate[]> {
 export async function lookupAddress(region: RegionCode, q: string, keys: AddressKeys): Promise<AddressCandidate[]> {
   if (!q || !q.trim()) return [];
   if (region === 'UK') return lookupUK(q, keys.idealKey);
-  // India / US: Google when a key is configured (richest); otherwise the official free providers
-  // (India Post PIN directory / US Census), with OpenStreetMap as the free-text backup.
+  // India / US: Google Places when a key is configured (full street-level addresses); otherwise the
+  // official free providers (India Post PIN directory / US Census), with OpenStreetMap as backup.
   if (region === 'IN') {
-    if (keys.googleMapsKey) return lookupGoogle(q, region, keys.googleMapsKey);
+    if (keys.googleMapsKey) return lookupGooglePlaces(q, region, keys.googleMapsKey);
     const pin = await lookupIndiaPost(q);
     return pin.length ? pin : lookupNominatim(q, region);
   }
   if (region === 'US') {
-    if (keys.googleMapsKey) return lookupGoogle(q, region, keys.googleMapsKey);
+    if (keys.googleMapsKey) return lookupGooglePlaces(q, region, keys.googleMapsKey);
     const census = await lookupUSCensus(q);
     return census.length ? census : lookupNominatim(q, region);
   }
+  if (keys.googleMapsKey) return lookupGooglePlaces(q, region, keys.googleMapsKey);
   return lookupNominatim(q, region);
+}
+
+/** Resolve a Google Places prediction (place id) to a full structured address. Only Google
+ *  predictions need this; other providers return complete results from lookupAddress. */
+export async function resolveAddress(region: RegionCode, placeId: string, keys: AddressKeys): Promise<AddressCandidate | null> {
+  if (!placeId || !keys.googleMapsKey) return null;
+  return resolveGooglePlace(placeId, region, keys.googleMapsKey);
+}
+
+/** Reverse-geocode a map pin's coordinates to a full structured address (Google). */
+export async function reverseAddress(region: RegionCode, lat: number, lng: number, keys: AddressKeys): Promise<AddressCandidate | null> {
+  if (!keys.googleMapsKey || Number.isNaN(lat) || Number.isNaN(lng)) return null;
+  return reverseGoogle(lat, lng, region, keys.googleMapsKey);
 }

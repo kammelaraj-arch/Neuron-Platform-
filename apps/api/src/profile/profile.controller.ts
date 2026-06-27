@@ -12,13 +12,27 @@ import { AuditOperation } from '@anvaya/contracts';
 import { revealIdentity } from '../auth/identity';
 import { revealPersonNames, sealedPersonNameColumns, nameString, graphNameToken } from './person-names';
 import { GraphRepo } from '../graph/graph-repo';
-import { nameDobKey, isMinor, canSeeFullProfile } from '@anvaya/domain';
+import { nameDobKey, isMinor, canSeeFullProfile, resolveCrud, SELF_VIEW_AGE } from '@anvaya/domain';
+import type { PermissionContext, CrudGrant } from '@anvaya/domain';
 import * as s from '../db/schema';
 
 const GUARDIAN_FWD = new Set(['parent_of', 'guardian_of']);
 const GUARDIAN_REV = new Set(['child_of', 'ward_of']);
 // Sensitive profile attributes withheld in a BASIC (non-full-access) view of another member.
 const SENSITIVE_ATTRS = new Set(['dob', 'contacts', 'permanentAddress', 'residentialAddress', 'photos', 'akaNames', 'motherTongue', 'languages']);
+
+// A short, human-readable label for WHY the caller has the permissions they do (shown on the
+// profile's "Access & permissions" panel so the rule is transparent, not a black box).
+function describePermissionRule(f: { isSelf: boolean; isOwner: boolean; callerIsGuardian: boolean; targetIsMinor: boolean; ageYears: number | null; targetHasAccount: boolean }): string {
+  if (f.isSelf) {
+    if (!f.targetIsMinor) return 'This is your own profile — you have full control.';
+    if ((f.ageYears ?? 0) < SELF_VIEW_AGE) return 'This is your own profile, but as a minor under 12 it is managed by your guardian.';
+    return 'This is your own profile — as a minor you can view it and maintain your school information.';
+  }
+  if (f.targetIsMinor && f.callerIsGuardian) return 'You are a guardian of this minor — you have full control of their data.';
+  if (f.isOwner) return f.targetHasAccount ? 'They self-manage their own account — you can view their profile; sensitive records need their consent.' : 'You manage this family member — you have full control of their data.';
+  return f.targetHasAccount ? 'They self-manage their own account — you have view-only access (sensitive records are hidden).' : 'You can view this family member’s profile.';
+}
 
 interface ProfilePatch {
   displayName?: string; legalFirstName?: string; surname?: string; maritalName?: string;
@@ -67,25 +81,26 @@ export class ProfileController {
     };
   }
 
-  // Whether the caller may see this person's FULL record: themselves, or a guardian/parent of a
-  // MINOR (age derived from sealed DOB). Otherwise BASIC (sensitive fields withheld). This is the
-  // server-side authority — the client only renders the decision.
-  private async fullAccessTo(p: Principal, callerPersonId: string, person: { id: string; circleId: string; region: string; attributes: unknown; hasAccount: boolean }): Promise<boolean> {
+  // Gather the access FACTS for a person, then let the tested domain policies decide. Returns both
+  // whether the caller may see the FULL record (canSeeFullProfile) and the raw facts the CRUD
+  // permission model (resolveCrud) needs. Server-side authority — the client only renders it.
+  private async accessFacts(p: Principal, callerPersonId: string, person: { id: string; circleId: string; region: string; hasAccount: boolean }, attrs: Record<string, unknown>): Promise<{ isSelf: boolean; targetIsMinor: boolean; ageYears: number | null; callerIsGuardian: boolean; full: boolean }> {
     const isSelf = callerPersonId === person.id;
-    const attrs = await this.revealAttrs(person);
     const dobMs = typeof attrs.dob === 'string' ? Date.parse(attrs.dob) : NaN;
+    const ageYears = Number.isNaN(dobMs) ? null : Math.floor((Date.now() - dobMs) / (365.25 * 24 * 60 * 60 * 1000));
     const targetIsMinor = !Number.isNaN(dobMs) && isMinor(dobMs, Date.now(), person.region as RegionCode);
-    // Only the guardian edge needs a DB hit, and only when it could matter (a self-managed minor).
+    // The guardian edge needs a DB hit, and only matters when it could change the answer: another
+    // member viewing a MINOR (guardians get full view + full CRUD of the minor's data).
     let callerIsGuardian = false;
-    if (!isSelf && person.hasAccount && targetIsMinor) {
+    if (!isSelf && targetIsMinor) {
       const edges = await this.router.db(p.region).select().from(s.relationshipEdges)
         .where(and(eq(s.relationshipEdges.circleId, person.circleId), eq(s.relationshipEdges.status, 'active')));
       callerIsGuardian = edges.some((e) =>
         (e.fromPersonId === callerPersonId && e.toPersonId === person.id && GUARDIAN_FWD.has(e.type)) ||
         (e.fromPersonId === person.id && e.toPersonId === callerPersonId && GUARDIAN_REV.has(e.type)));
     }
-    // The DECISION lives in the tested domain policy (canSeeFullProfile).
-    return canSeeFullProfile({ isSelf, targetHasAccount: person.hasAccount, targetIsMinor, callerIsGuardian });
+    const full = canSeeFullProfile({ isSelf, targetHasAccount: person.hasAccount, targetIsMinor, callerIsGuardian });
+    return { isSelf, targetIsMinor, ageYears, callerIsGuardian, full };
   }
 
   // Find a Person across cells (a cross-region family member lives in their own region's cell, not
@@ -107,17 +122,25 @@ export class ProfileController {
     const names = await revealPersonNames(this.keys, person);
     const attrs = await this.revealAttrs(person);
     const me = await this.access.callerPersonId(p);
-    const full = await this.fullAccessTo(p, me, person);
+    const facts = await this.accessFacts(p, me, person, attrs);
     // Audit a SENSITIVE READ: viewing another person's profile (who saw whose record, when).
     if (me !== person.id) {
       void this.audit.record({ region: person.region as RegionCode, entity: 'persons', operation: AuditOperation.read, rowId: id, changedBy: p.userId });
     }
-    const dobMs = typeof attrs.dob === 'string' ? Date.parse(attrs.dob) : NaN;
-    const minor = !Number.isNaN(dobMs) && isMinor(dobMs, Date.now(), person.region as RegionCode);
-    if (full) return { ...person, ...names, attributes: attrs, access: 'full', minor };
+    const minor = facts.targetIsMinor;
+    // Field-level CRUD grant (Stage C): gather the facts, let the tested domain policy (resolveCrud)
+    // decide. The 'base' grant covers ordinary categories; 'sensitive' covers higher-sensitivity ones
+    // (national IDs, documents, finance, health). The client gates its add/edit/delete UI on these.
+    const isOwner = await this.access.isManager(p, person.circleId);
+    const ctxBase: PermissionContext = { isSelf: facts.isSelf, isOwner, callerIsGuardian: facts.callerIsGuardian, targetHasAccount: person.hasAccount, targetIsMinor: facts.targetIsMinor, targetAgeYears: facts.ageYears, sensitive: false };
+    const permissions: CrudGrant = resolveCrud(ctxBase);
+    const sensitivePermissions: CrudGrant = resolveCrud({ ...ctxBase, sensitive: true });
+    const permissionRule = describePermissionRule({ ...facts, isOwner, targetHasAccount: person.hasAccount });
+    const grant = { permissions, sensitivePermissions, permissionRule };
+    if (facts.full) return { ...person, ...names, attributes: attrs, access: 'full', minor, ...grant };
     // BASIC view of another adult member: name + non-sensitive fields only; sensitive ones withheld.
     const basicAttrs = Object.fromEntries(Object.entries(attrs).filter(([k]) => !SENSITIVE_ATTRS.has(k)));
-    return { ...person, ...names, maritalName: null, attributes: basicAttrs, access: 'basic', minor };
+    return { ...person, ...names, maritalName: null, attributes: basicAttrs, access: 'basic', minor, ...grant };
   }
 
   @Patch('persons/:id')

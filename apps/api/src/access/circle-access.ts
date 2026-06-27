@@ -47,4 +47,11 @@ export class CircleAccess {
       throw new ForbiddenException('Only an owner or admin can manage this circle');
     }
   }
+
+  /** Non-throwing manager check — used to compute (not enforce) the caller's permission grant. */
+  async isManager(p: Principal, circleId: string): Promise<boolean> {
+    const personId = await this.callerPersonId(p);
+    const ms = await this.membershipsOf(p, circleId);
+    return canManageCircle(ms, circleId, personId);
+  }
 }

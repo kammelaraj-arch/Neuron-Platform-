@@ -8,6 +8,7 @@ import type { ControlContract, AddressSearchResult } from '@anvaya/contracts';
 import { isBlockedFile, blockedReason } from '@anvaya/contracts';
 import { colors } from '@anvaya/design-tokens';
 import { Icon } from '../primitives/Icon';
+import { GoogleAddressPicker, type PickedAddress } from './address-map';
 
 export interface ControlBodyProps {
   contract: ControlContract;
@@ -291,6 +292,9 @@ interface AddressValue {
   line1: string; line2: string; city: string; district: string; state: string; postcode: string;
   verified?: boolean;
   provider?: string; // which lookup API produced it (saved with the address)
+  placeId?: string; // Google Places prediction key (resolved to a full address on select)
+  latitude?: number; longitude?: number; // map pin coordinates (saved with the address)
+  label?: string; // provider's human summary — used to render a prediction before it's resolved
 }
 const EMPTY_ADDR: AddressValue = { id: '', line1: '', line2: '', city: '', district: '', state: '', postcode: '' };
 const formatAddr = (a: AddressValue): string =>
@@ -311,7 +315,21 @@ function fromResult(r: AddressSearchResult): AddressValue {
     city: r.city ?? r.locality ?? '', district: r.district ?? r.county ?? '',
     state: r.state ?? '', postcode,
     verified: true,
+    ...(r.label ? { label: r.label } : {}),
     ...(r.provider ? { provider: r.provider } : {}),
+    ...(r.placeId ? { placeId: r.placeId } : {}),
+    ...(r.latitude != null ? { latitude: r.latitude } : {}),
+    ...(r.longitude != null ? { longitude: r.longitude } : {}),
+  };
+}
+// A point chosen on the map → the control's stored shape (minting a unique id, marked verified).
+function fromPicked(p: PickedAddress): AddressValue {
+  return {
+    id: addrIdFrom({ line1: p.line1, city: p.city, postcode: p.postcode, ...(p.country ? { country: p.country } : {}) }),
+    line1: p.line1, line2: p.line2, city: p.city, district: p.district, state: p.state, postcode: p.postcode,
+    verified: true, provider: 'google-map',
+    ...(p.latitude != null ? { latitude: p.latitude } : {}),
+    ...(p.longitude != null ? { longitude: p.longitude } : {}),
   };
 }
 
@@ -346,9 +364,22 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
   const [searching, setSearching] = useState(false);
   const [hover, setHover] = useState(-1);
   const [addr, setAddr] = useState<AddressValue>(seeded ?? EMPTY_ADDR);
+  const [mapCfg, setMapCfg] = useState<{ configured: boolean; key?: string } | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [resolving, setResolving] = useState(false);
+  const mapFetched = useRef(false);
   // Controlled fields persist the FULL structured address (JSON) so a saved profile keeps
   // the readable lines, not just an opaque key.
   const emit = (a: AddressValue) => { if (controlled) onChange(JSON.stringify(a)); };
+
+  // Discover (once) whether an interactive map is configured for this region — drives the
+  // OPTIONAL "Pick on map" button. No map key ⇒ the button is simply not shown.
+  useEffect(() => {
+    if (mapFetched.current || !contract.onAddressMapConfig) return;
+    mapFetched.current = true;
+    contract.onAddressMapConfig().then(setMapCfg).catch(() => undefined);
+  }, []);
+  const mapKey = mapCfg?.configured ? mapCfg.key : undefined;
 
   // Real lookup via the host-provided per-country API hook (UK postcodes.io, IN/US Google,
   // routed to the caller's country fabric). No hard-coded results: when the hook is absent the
@@ -367,7 +398,22 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
       setSearching(false);
     }
   };
-  const select = (a: AddressValue) => { setAddr(a); setResults(null); setMode('selected'); emit(a); };
+  // Select a search result. A lightweight Google prediction (placeId, no structured fields yet) is
+  // resolved to its FULL address first, so the form fills in completely.
+  const select = async (a: AddressValue) => {
+    let full = a;
+    if (a.placeId && contract.onAddressResolve && !a.city && !a.line1) {
+      setResolving(true);
+      try { const r = await contract.onAddressResolve(a.placeId); if (r) full = fromResult(r); }
+      catch { /* fall back to the prediction as-is */ } finally { setResolving(false); }
+    }
+    setAddr(full); setResults(null); setMode('selected'); emit(full);
+  };
+  const pickFromMap = (p: PickedAddress) => { const v = fromPicked(p); setAddr(v); setResults(null); setMode('selected'); setMapOpen(false); emit(v); };
+  const mapInitial = addr.latitude != null && addr.longitude != null ? { lat: addr.latitude, lng: addr.longitude } : null;
+  const mapPicker = mapOpen && mapKey ? (
+    <GoogleAddressPicker apiKey={mapKey} region={contract.jurisdiction.code} initial={mapInitial} onClose={() => setMapOpen(false)} onPick={pickFromMap} />
+  ) : null;
   // Open the selected address on a map in a new tab — reliable everywhere (no geolocation
   // permission needed). Uses the structured address, falling back to the display value.
   function showOnMap() {
@@ -414,14 +460,20 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="anv-btn" onClick={() => { setResults(null); setMode('search'); }} disabled={disabled}>
             <Icon name="edit" size={14} color={colors.neutral700} /> Change
           </button>
+          {mapKey && (
+            <button type="button" className="anv-btn" onClick={() => setMapOpen(true)} disabled={disabled}>
+              <Icon name="place" size={15} color={colors.blue600} /> Pick on map
+            </button>
+          )}
           <button type="button" className="anv-btn" onClick={showOnMap}>
             <Icon name="place" size={15} color={colors.blue600} /> Show on map
           </button>
         </div>
+        {mapPicker}
       </div>
     );
   }
@@ -443,7 +495,13 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
           <button type="button" className={query.trim() ? 'anv-btn anv-btn-primary' : 'anv-btn'} style={query.trim() ? { border: 'none' } : undefined} onClick={() => void runSearch()} disabled={disabled || searching || !lookupConfigured}>
             {searching ? 'Searching…' : 'Search'}
           </button>
+          {mapKey && (
+            <button type="button" className="anv-btn" onClick={() => setMapOpen(true)} disabled={disabled} title="Find and pin the address on a map">
+              <Icon name="place" size={15} color={colors.blue600} /> Map
+            </button>
+          )}
         </div>
+        {resolving && <div style={{ fontSize: 12.5, color: colors.neutral500 }}>Getting the full address…</div>}
         {!lookupConfigured ? (
           <div style={{ padding: '10px 12px', background: '#FFF7E6', border: '1px solid #FFE2A8', borderRadius: 10, fontSize: 12.5, color: '#9A6700' }}>
             Address lookup isn&apos;t configured for this region yet. {allowManual ? 'Enter the address manually below.' : 'Please try again later.'}
@@ -461,10 +519,10 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
             </div>
             <div style={{ maxHeight: 320, overflowY: 'auto' }}>
               {results.map((r, i) => {
-                const primary = [r.line1, r.line2].filter(Boolean).join(', ') || r.city || r.postcode;
-                const secondary = [r.city, r.district, r.state, r.postcode].filter(Boolean).join(', ');
+                const primary = [r.line1, r.line2].filter(Boolean).join(', ') || r.city || r.postcode || r.label;
+                const secondary = [r.line1, r.line2].filter(Boolean).join(', ') ? [r.city, r.district, r.state, r.postcode].filter(Boolean).join(', ') : '';
                 return (
-                  <button key={r.id} type="button" onClick={() => select(r)} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(-1)} onFocus={() => setHover(i)} onBlur={() => setHover(-1)}
+                  <button key={r.id || i} type="button" onClick={() => void select(r)} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(-1)} onFocus={() => setHover(i)} onBlur={() => setHover(-1)}
                     style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '11px 14px', border: 'none', borderBottom: i < results.length - 1 ? `1px solid ${colors.neutral100}` : 'none', background: hover === i ? '#F0F6FF' : '#fff', cursor: 'pointer', transition: 'background .12s' }}>
                     <span style={{ flexShrink: 0, width: 30, height: 30, borderRadius: '50%', background: hover === i ? '#E0EDFF' : '#F1F4F9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <Icon name="place" size={15} color={colors.blue600} />
@@ -490,6 +548,7 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
           </div>
           )
         ) : null}
+        {mapPicker}
       </div>
     );
   }
@@ -498,6 +557,12 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {keyInput}
+      {mapKey && (
+        <button type="button" className="anv-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setMapOpen(true)} disabled={disabled}>
+          <Icon name="place" size={15} color={colors.blue600} /> Pick on map instead
+        </button>
+      )}
+      {mapPicker}
       <input className="anv-input" aria-label="Address line 1" placeholder="Address line 1" value={addr.line1} onChange={set('line1')} disabled={disabled} />
       <input className="anv-input" aria-label="Address line 2" placeholder="Address line 2" value={addr.line2} onChange={set('line2')} disabled={disabled} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>

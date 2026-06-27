@@ -17,10 +17,12 @@ import { ConfirmDelete } from './ConfirmDelete';
 import { RecordDetail } from './RecordDetail';
 import { RecordQuickCard } from './RecordQuickCard';
 
-export function RecordTypePanel({ category, type, label, onChanged, personId, personLabel, country }: {
+export function RecordTypePanel({ category, type, label, onChanged, personId, personLabel, country, canEdit = true }: {
   category: string; type: string; label: string; onChanged?: () => void;
   // Member-scoped: when set, this panel shows and files documents AGAINST one family member.
   personId?: string; personLabel?: string; country?: RegionCode;
+  // Server-authoritative CRUD gate for this type (false ⇒ view-only: no add/renew/delete).
+  canEdit?: boolean;
 }) {
   const { region } = useOnboarding();
   const [items, setItems] = useState<RecordItem[]>([]);
@@ -70,9 +72,11 @@ export function RecordTypePanel({ category, type, label, onChanged, personId, pe
           <div className="lib2-eyebrow">{category.replace(/_/g, ' ')}</div>
           <h2>{label}</h2>
         </div>
-        <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={() => setAdding({})}>
-          <Icon name="add" size={15} color="#fff" /> Add {label}
-        </button>
+        {canEdit && (
+          <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={() => setAdding({})}>
+            <Icon name="add" size={15} color="#fff" /> Add {label}
+          </button>
+        )}
       </div>
 
       {!apiEnabled() ? (
@@ -82,14 +86,19 @@ export function RecordTypePanel({ category, type, label, onChanged, personId, pe
       ) : current.length === 0 ? (
         <div className="lib2-empty">
           <p style={{ margin: '0 0 14px', fontSize: 14 }}>Nothing filed under <b>{label}</b> yet.</p>
-          <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={() => setAdding({})}>
-            <Icon name="add" size={15} color="#fff" /> Add your first {label}
-          </button>
+          {canEdit ? (
+            <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={() => setAdding({})}>
+              <Icon name="add" size={15} color="#fff" /> Add your first {label}
+            </button>
+          ) : (
+            <p style={{ margin: 0, fontSize: 12.5, color: '#8A94A6' }}>You have view-only access to this person’s {label.toLowerCase()}.</p>
+          )}
         </div>
       ) : (
         current.map((it) => (
           <RecordCard key={it.id} item={it} region={region} label={label} template={template}
-            onView={() => openRecord(it)} onRenew={() => setAdding({ supersedesId: it.id, data: it.data, title: it.title })} onDelete={() => setConfirming(it)} />
+            onView={() => openRecord(it)}
+            {...(canEdit ? { onRenew: () => setAdding({ supersedesId: it.id, data: it.data, title: it.title }), onDelete: () => setConfirming(it) } : {})} />
         ))
       )}
 
@@ -120,7 +129,7 @@ export function RecordTypePanel({ category, type, label, onChanged, personId, pe
       {viewing && (
         <RecordDetail item={viewing} label={label} template={template}
           onClose={() => setViewing(null)} onSaved={() => { load(); onChanged?.(); }}
-          {...(viewing.status !== 'historic' ? {
+          {...(canEdit && viewing.status !== 'historic' ? {
             onRenew: () => { setAdding({ supersedesId: viewing.id, data: viewing.data, title: viewing.title }); setViewing(null); },
             onDelete: () => { setConfirming(viewing); setViewing(null); },
           } : {})} />

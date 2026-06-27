@@ -23,6 +23,12 @@ async function searchAddress(query: string, region?: RegionCode): Promise<Addres
   const res = await api.address.lookup(query, region);
   return res.candidates.map((c) => ({ ...c, provider: res.provider }));
 }
+// Resolve a Google Places prediction to its full structured address (called on select).
+async function resolveAddress(placeId: string, region?: RegionCode): Promise<AddressSearchResult | null> {
+  if (!apiEnabled()) return null;
+  const res = await api.address.resolve(placeId, region);
+  return res.candidate ? { ...res.candidate, provider: 'google' } : null;
+}
 
 const PRIVACY_REGIME: Record<RegionCode, string> = { IN: 'DPDP_2023', UK: 'UK_GDPR', US: 'CCPA' };
 const LOCALE: Record<RegionCode, string> = { IN: 'en-IN', UK: 'en-GB', US: 'en-US' };
@@ -83,7 +89,12 @@ export function recordFieldContract(field: RecordField, country: RegionCode, val
     // Field/control-level audit + observability: reveal/edit/view events flow here.
     onAudit: (event) => emitClientAudit(event),
     onRevealRequest: async () => ({ status: 'denied', reason: 'not-required' }),
-    // Address fields get the real per-country lookup hook (search-and-select).
-    ...(field.type === 'address' ? { onAddressSearch: (query: string) => searchAddress(query, country) } : {}),
+    // Address fields get the real per-country lookup hooks (search-and-select, resolve-to-full,
+    // and the optional map picker config — all scoped to the field's country).
+    ...(field.type === 'address' ? {
+      onAddressSearch: (query: string) => searchAddress(query, country),
+      onAddressResolve: (placeId: string) => resolveAddress(placeId, country),
+      onAddressMapConfig: () => (apiEnabled() ? api.address.mapConfig(country) : Promise.resolve({ configured: false })),
+    } : {}),
   }, { validationPatterns });
 }

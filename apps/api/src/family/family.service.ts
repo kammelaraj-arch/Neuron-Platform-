@@ -289,6 +289,28 @@ export class FamilyService {
     return { personId, decision, possibleMatches, reused };
   }
 
+  /** Disconnect a member: remove them from the circle roster and DEACTIVATE their relationship
+   *  edges — WITHOUT deleting their person record or documents. The edges are kept as history
+   *  (status 'removed' + validTo), and because the unique key is partial (active only), the SAME
+   *  relationship can be added again later — re-adding reuses the kept golden record, so their
+   *  documents reconnect. Reversible by design: a relationship is a link, not the person. */
+  async disconnectMember(circleId: string, p: Principal, personId: string): Promise<{ ok: true; deactivated: number }> {
+    const db = this.router.db(p.region);
+    const now = Date.now();
+    const edges = await db.select().from(s.relationshipEdges)
+      .where(and(eq(s.relationshipEdges.circleId, circleId), eq(s.relationshipEdges.status, 'active')));
+    let deactivated = 0;
+    for (const e of edges) {
+      if (e.fromPersonId === personId || e.toPersonId === personId) {
+        await db.update(s.relationshipEdges).set({ status: 'removed', validTo: now, updatedBy: p.userId, updatedAt: now }).where(eq(s.relationshipEdges.id, e.id));
+        deactivated += 1;
+      }
+    }
+    // Remove the circle membership so they leave the family roster (person row + records stay).
+    await db.delete(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.personId, personId)));
+    return { ok: true, deactivated };
+  }
+
   /** RecordMarriage — open a spouse_of edge (married). A second marriage is just a new edge. */
   async recordMarriage(circleId: string, p: Principal, aId: string, bId: string, at?: number): Promise<string> {
     return this.addEdge(circleId, p, aId, bId, RelationshipType.spouse_of, { spouseStatus: 'married', validFrom: at ?? Date.now() });

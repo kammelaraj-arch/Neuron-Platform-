@@ -41,6 +41,10 @@ export interface ResolveControlInput {
   controlOptions?: Record<string, unknown>;
   /** Address lookup hook — runs the per-country address API for the address control. */
   onAddressSearch?: ControlContract['onAddressSearch'];
+  /** Resolve a Google Places prediction to its full structured address. */
+  onAddressResolve?: ControlContract['onAddressResolve'];
+  /** Map-picker config hook — whether an interactive map is configured (+ the browser key). */
+  onAddressMapConfig?: ControlContract['onAddressMapConfig'];
   maskingState?: MaskingState; // server-decided; defaults from canView
   verificationState?: VerificationState;
   assuranceLevel?: number;
@@ -212,6 +216,8 @@ export function resolveControl(
     ...(input.controlOptions ? { controlOptions: input.controlOptions } : {}),
     // Address lookup hook (search-and-select via the per-country provider API).
     ...(input.onAddressSearch ? { onAddressSearch: input.onAddressSearch } : {}),
+    ...(input.onAddressResolve ? { onAddressResolve: input.onAddressResolve } : {}),
+    ...(input.onAddressMapConfig ? { onAddressMapConfig: input.onAddressMapConfig } : {}),
     // Upload capabilities by control type (dangerous types are always blocked centrally).
     ...(controlType === 'imageUpload' ? { upload: { multiple: true, camera: true, accept: 'image/*', ...input.upload } } : {}),
     ...(controlType === 'fileUpload' ? { upload: { multiple: true, folder: true, ...input.upload } } : {}),

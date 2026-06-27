@@ -160,6 +160,19 @@ export interface ControlContract {
    * results; when this is absent it shows a "lookup not configured" state (no fake data).
    */
   onAddressSearch?: (query: string) => Promise<AddressSearchResult[]>;
+  /**
+   * Resolve a search prediction to its FULL structured address. Google Places returns lightweight
+   * autocomplete predictions (a place id + description); the control calls this on select to fetch
+   * the complete address (line, area, city, district, state, postcode + coordinates). Providers
+   * that already return full results in onAddressSearch don't need this.
+   */
+  onAddressResolve?: (placeId: string) => Promise<AddressSearchResult | null>;
+  /**
+   * Map-picker config hook — returns whether an interactive map (Google Maps JS) is configured for
+   * this region and, if so, the browser API key. The control offers an OPTIONAL "pick on a map"
+   * mode (search + draggable pin) when configured; absent/unconfigured ⇒ no map button.
+   */
+  onAddressMapConfig?: () => Promise<{ configured: boolean; key?: string }>;
 }
 
 /** One address-lookup candidate returned by the per-country provider. `id` is the provider's
@@ -178,6 +191,12 @@ export interface AddressSearchResult {
   pinCode?: string;
   zip?: string;
   country?: string;
+  /** Google Places prediction key — present on a lightweight prediction that must be resolved to a
+   *  full address via onAddressResolve before it can be stored. */
+  placeId?: string;
+  /** Geographic coordinates (when known) — used to pinpoint the address on the map picker. */
+  latitude?: number;
+  longitude?: number;
   /** Which provider produced this result (e.g. 'postcodes.io', 'google') — saved with the address. */
   provider?: string;
 }

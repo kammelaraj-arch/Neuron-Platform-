@@ -156,8 +156,10 @@ export interface AuditResponse {
 export interface AddressCandidate {
   id?: string; label: string; line1?: string; line2?: string; city?: string; locality?: string; district?: string;
   county?: string; state?: string; postcode?: string; pinCode?: string; zip?: string; country?: string;
+  placeId?: string; latitude?: number; longitude?: number;
 }
 export interface AddressLookup { provider: string; configured: boolean; candidates: AddressCandidate[] }
+export interface AddressMapConfig { configured: boolean; key?: string }
 
 export interface PersonRecord {
   id: string;
@@ -175,7 +177,15 @@ export interface PersonRecord {
   /** Server access decision when fetched via /persons/:id: 'full' (self or guardian-of-minor)
    *  or 'basic' (another member — sensitive fields withheld). Absent on /me (always full). */
   access?: 'full' | 'basic';
+  /** Field-level CRUD grant for ordinary categories (server-authoritative; client gates its UI). */
+  permissions?: CrudGrant;
+  /** CRUD grant for higher-sensitivity categories (national IDs, documents, finance, health). */
+  sensitivePermissions?: CrudGrant;
+  /** Plain-language reason WHY the caller has these permissions (shown on the access panel). */
+  permissionRule?: string;
 }
+/** What the caller may do with a person's data — mirrors @anvaya/domain CrudGrant. */
+export interface CrudGrant { view: boolean; create: boolean; edit: boolean; delete: boolean }
 export interface ProfileMe {
   user: { id: string; email: string; displayName: string | null; region: RegionCode; accountRef?: string | null };
   person: PersonRecord | null;
@@ -349,6 +359,10 @@ export const api = {
     // Provision a managed account for a member (reserves identity / prevents duplicate accounts).
     provisionAccount: (circleId: string, personId: string, shareLevel?: 'basic' | 'full') =>
       call<{ status: 'created' | 'already' | 'link_requested' | 'no_email' }>(`/circles/${circleId}/members/${personId}/account`, { method: 'POST', body: JSON.stringify({ shareLevel }) }),
+    // Disconnect a member/friend: removes them from the roster + deactivates relationship edges,
+    // but KEEPS their profile and documents (re-add the same relationship later to reconnect).
+    disconnect: (circleId: string, personId: string) =>
+      call<{ ok: true; deactivated: number }>(`/circles/${circleId}/members/${personId}`, { method: 'DELETE' }),
     invites: (circleId: string) =>
       call<Array<{ id: string; toPersonId: string | null; toName: string; state: string; expiresAt: number | null; createdAt: number }>>(`/circles/${circleId}/members/invites`),
     revokeInvite: (circleId: string, id: string) =>
@@ -407,6 +421,12 @@ export const api = {
   },
   address: {
     lookup: (q: string, region?: RegionCode) => call<AddressLookup>(`/address/lookup?q=${encodeURIComponent(q)}${region ? `&region=${region}` : ''}`),
+    // Resolve a Google Places prediction (place id) to its full structured address.
+    resolve: (placeId: string, region?: RegionCode) => call<{ candidate: AddressCandidate | null }>(`/address/resolve?placeId=${encodeURIComponent(placeId)}${region ? `&region=${region}` : ''}`),
+    // Reverse-geocode a map pin's coordinates to a full structured address.
+    reverse: (lat: number, lng: number, region?: RegionCode) => call<{ candidate: AddressCandidate | null }>(`/address/reverse?lat=${lat}&lng=${lng}${region ? `&region=${region}` : ''}`),
+    // Whether an interactive Google map is configured for this region (+ the browser key if so).
+    mapConfig: (region?: RegionCode) => call<AddressMapConfig>(`/address/map-config${region ? `?region=${region}` : ''}`),
   },
   ops: {
     cells: () => call<CellsHealth>('/ops/cells'),
