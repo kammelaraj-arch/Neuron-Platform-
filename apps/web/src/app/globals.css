@@ -459,9 +459,10 @@ button {
 .anv-modal { width: 100%; max-width: 560px; background: #fff; border-radius: 20px; box-shadow: 0 24px 64px rgba(16,24,40,.3); overflow: hidden; max-height: 90vh; display: flex; flex-direction: column; }
 .anv-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid var(--fam-line); }
 .anv-modal-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 13px; overflow-y: auto; }
-.anv-field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* Responsive by CONTENT width (not just viewport): two columns when there's room (≥220px each),
+   collapsing to one column in a narrow card/screen — so forms adapt wherever they're placed. */
+.anv-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .anv-modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--fam-line); background: #FBFCFE; }
-@media (max-width: 520px) { .anv-field-grid { grid-template-columns: 1fr; } }
 
 /* ── Information Library: two-pane (left tree + records) ───────────────────── */
 .lib2 { display: grid; grid-template-columns: 312px 1fr; gap: 20px; align-items: start; }

@@ -17,12 +17,14 @@ import type { RegionCode } from '@anvaya/contracts';
 import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput } from '@/lib/api';
 import { LibraryField } from './LibraryField';
 import type { RecordField } from '@/lib/record-fields';
-import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, FLOW_OPTS } from '@/lib/family-relationships';
+import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, FLOW_OPTS, COUNTRIES } from '@/lib/family-relationships';
 
-const HOSTED: { region: RegionCode; label: string }[] = [
-  { region: 'IN', label: '🇮🇳 India' }, { region: 'UK', label: '🇬🇧 United Kingdom' }, { region: 'US', label: '🇺🇸 United States' },
-];
-const REGION_COUNTRY_LABEL: Record<RegionCode, string> = { IN: 'India', UK: 'United Kingdom', US: 'United States' };
+// Hosted countries get their own region cell; others fall back to the account region for storage.
+const COUNTRY_REGION: Record<string, RegionCode> = { India: 'IN', 'United Kingdom': 'UK', 'United States': 'US' };
+const REGION_TO_COUNTRY: Record<RegionCode, string> = { IN: 'India', UK: 'United Kingdom', US: 'United States' };
+const RESIDENCE_FIELD: RecordField = { key: 'residenceCountry', label: 'Country of residence', type: 'select', options: COUNTRIES };
+const ORIGIN_FIELD: RecordField = { key: 'originCountry', label: 'Country of origin / nationality', type: 'select', options: COUNTRIES };
+
 const STEPS = ['Who', 'Contact', 'Address'] as const;
 
 const DISPLAY_NAME_FIELD: RecordField = { key: 'displayName', label: 'Display name', info: 'The name shown across Anvaya.' };
@@ -33,20 +35,6 @@ const EMAIL_FIELD: RecordField = { key: 'email', label: 'Email (optional)', type
 const PHONE_FIELD: RecordField = { key: 'phone', label: 'Mobile (optional)', type: 'phone', info: 'Uses the dialling format of their country of residence.' };
 const ADDRESS_FIELD: RecordField = { key: 'residentialAddress', label: 'Current residential address', type: 'address', wide: true };
 const PHOTO_FIELD: RecordField = { key: 'photo', label: 'Profile photo (optional)', type: 'image' };
-
-function CountryChips({ value, onPick }: { value: RegionCode; onPick: (r: RegionCode) => void }) {
-  return (
-    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-      {HOSTED.map(({ region, label }) => {
-        const on = value === region;
-        return (
-          <button key={region} type="button" onClick={() => onPick(region)}
-            className="anv-btn" style={on ? { borderColor: 'var(--fam-accent,#4F46E5)', color: '#3730A3', background: 'rgba(99,102,241,.06)', fontWeight: 700 } : undefined}>{label}</button>
-        );
-      })}
-    </div>
-  );
-}
 
 export function CreateMemberWizard() {
   const router = useRouter();
@@ -63,8 +51,9 @@ export function CreateMemberWizard() {
   const [dob, setDob] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [home, setHome] = useState<RegionCode>('UK');     // country of residence
-  const [origin, setOrigin] = useState<RegionCode>('UK'); // country of origin / nationality
+  const [accountRegion, setAccountRegion] = useState<RegionCode>('UK'); // fallback cell for unhosted countries
+  const [homeCountry, setHomeCountry] = useState('United Kingdom');     // country of residence (any country)
+  const [originCountry, setOriginCountry] = useState('United Kingdom'); // country of origin / nationality
   const [originSet, setOriginSet] = useState(false);      // has the user chosen origin explicitly?
   const [address, setAddress] = useState('');
   const [photo, setPhoto] = useState('');
@@ -82,10 +71,16 @@ export function CreateMemberWizard() {
     if (!apiEnabled()) return;
     api.me().then((m) => {
       if (m.circleId) setCircleId(m.circleId);
-      if (m.region) { setHome(m.region); setOrigin(m.region); }
+      if (m.region) setAccountRegion(m.region);
     }).catch(() => undefined);
-    // Your own surname → smart default for blood relatives who usually share it.
-    api.profile.me().then((m) => { const sn = (m.person as { surname?: string } | null)?.surname; if (sn) setCallerSurname(sn); }).catch(() => undefined);
+    // Default the country to YOUR profile's country of residence (so the common case is pre-filled);
+    // also grab your surname as a smart default for blood relatives who usually share it.
+    api.profile.me().then((m) => {
+      const person = m.person as { surname?: string; region?: RegionCode; attributes?: { countryOfResidence?: string } } | null;
+      if (person?.surname) setCallerSurname(person.surname);
+      const c = person?.attributes?.countryOfResidence || (person?.region ? REGION_TO_COUNTRY[person.region] : '');
+      if (c) { setHomeCountry(c); setOriginCountry(c); }
+    }).catch(() => undefined);
   }, []);
   useEffect(() => { load(); }, [load]);
   // Pre-fill the surname for immediate blood relatives (father, mother, brother, sister, son,
@@ -100,10 +95,14 @@ export function CreateMemberWizard() {
     api.family.relatives(circleId).then((rs) => setMembers(rs.map((r) => ({ personId: r.personId, name: r.name })))).catch(() => undefined);
   }, [circleId]);
 
-  // Country of residence drives phone/address; origin follows it until the user picks a different
-  // origin (then it sticks). The country profiles = residence + origin (deduped).
-  const pickHome = (r: RegionCode) => { setHome(r); if (!originSet) setOrigin(r); };
-  const pickOrigin = (r: RegionCode) => { setOrigin(r); setOriginSet(true); };
+  // Any country is selectable; hosted countries (IN/UK/US) use their own cell, others fall back to
+  // the account region for storage. Region drives phone/address/ID formats. Origin follows residence
+  // until the user changes it.
+  const regionOf = (country: string): RegionCode => COUNTRY_REGION[country] ?? accountRegion;
+  const home = regionOf(homeCountry);
+  const origin = regionOf(originCountry || homeCountry);
+  const pickHome = (c: string) => { setHomeCountry(c); if (!originSet) setOriginCountry(c); };
+  const pickOrigin = (c: string) => { setOriginCountry(c); setOriginSet(true); };
   const countries = [...new Set([home, origin])];
 
   const relOptions = flow === 'immediate' ? Object.keys(IMMEDIATE) : flow === 'extended' ? Object.keys(EXTENDED) : SOCIAL_LABELS;
@@ -140,8 +139,8 @@ export function CreateMemberWizard() {
         ...(legalFirst.trim() ? { legalFirstName: legalFirst.trim() } : {}),
         ...(surname.trim() ? { surname: surname.trim() } : {}),
         attributes: {
-          countryOfResidence: REGION_COUNTRY_LABEL[home],
-          nationality: REGION_COUNTRY_LABEL[origin],
+          countryOfResidence: homeCountry,
+          nationality: originCountry || homeCountry,
           countryProfiles: countries,
           ...(dob ? { dob } : {}),
           ...(photo ? { photo } : {}),
@@ -279,17 +278,16 @@ export function CreateMemberWizard() {
               <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Who are you adding?</h2>
               <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Country first — it sets their phone, address and document formats.</p>
             </div>
-            <div>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Country of residence — where do they live?</span>
-              <CountryChips value={home} onPick={pickHome} />
+            <div className="anv-field-grid">
+              <LibraryField field={RESIDENCE_FIELD} country={home} editing value={homeCountry} onChange={pickHome} />
+              <LibraryField field={ORIGIN_FIELD} country={origin} editing value={originCountry || homeCountry} onChange={pickOrigin} />
             </div>
-            <div>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Country of origin / nationality</span>
-              <CountryChips value={origin} onPick={pickOrigin} />
-              <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#98A2B3' }}>
-                {origin === home ? 'Defaults to where they live. Change it if they’re originally from another country.' : `Different from residence — we’ll create a ${REGION_COUNTRY_LABEL[origin]} profile too, and their passport comes from ${REGION_COUNTRY_LABEL[origin]}.`}
-              </p>
-            </div>
+            <p style={{ margin: '-6px 0 0', fontSize: 11.5, color: '#98A2B3' }}>
+              {originCountry && originCountry !== homeCountry
+                ? `Origin differs from residence — we’ll keep a ${originCountry} profile too, and their passport comes from ${originCountry}.`
+                : 'Origin defaults to where they live. Change it if they’re originally from another country.'}
+              {!COUNTRY_REGION[homeCountry] ? ` (${homeCountry} data is stored in your ${REGION_TO_COUNTRY[accountRegion]} region for now.)` : ''}
+            </p>
             <div>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>How are they related to you? <span style={{ color: '#D92D20' }}>*</span></span>
               <div style={{ margin: '8px 0' }}>
@@ -307,13 +305,17 @@ export function CreateMemberWizard() {
               <LibraryField field={PHOTO_FIELD} country={home} editing value={photo} onChange={setPhoto} />
             </div>
             <div>
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 8 }}>Their name <span style={{ color: '#D92D20' }}>*</span> &amp; date of birth</span>
-            <div className="anv-field-grid">
-              <LibraryField field={DISPLAY_NAME_FIELD} country={home} editing value={displayName} onChange={setDisplayName} />
-              <LibraryField field={DOB_FIELD} country={home} editing value={dob} onChange={setDob} />
-              <LibraryField field={LEGAL_FIRST_FIELD} country={home} editing value={legalFirst} onChange={setLegalFirst} />
-              <LibraryField field={SURNAME_FIELD} country={home} editing value={surname} onChange={setSurname} />
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 8 }}>Their name <span style={{ color: '#D92D20' }}>*</span></span>
+              <div className="anv-field-grid">
+                <LibraryField field={DISPLAY_NAME_FIELD} country={home} editing value={displayName} onChange={setDisplayName} />
+                <LibraryField field={LEGAL_FIRST_FIELD} country={home} editing value={legalFirst} onChange={setLegalFirst} />
+                <LibraryField field={SURNAME_FIELD} country={home} editing value={surname} onChange={setSurname} />
+              </div>
             </div>
+            <div>
+              {/* Date of birth on its OWN full-width row so the day · month · year dropdowns have room. */}
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 8 }}>Date of birth</span>
+              <LibraryField field={DOB_FIELD} country={home} editing value={dob} onChange={setDob} />
             </div>
           </div>
         )}
@@ -384,7 +386,7 @@ export function CreateMemberWizard() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Current home address</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Where they live now ({REGION_COUNTRY_LABEL[home]} format). You can add documents and the rest of their details next — this is just to get started.</p>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Where they live now ({homeCountry} format). You can add documents and the rest of their details next — this is just to get started.</p>
             </div>
             <LibraryField field={ADDRESS_FIELD} country={home} editing value={address} onChange={setAddress} />
             <p style={{ margin: 0, fontSize: 12, color: '#98A2B3' }}>Optional — you can skip and add it later.</p>
