@@ -18,6 +18,9 @@ import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput } from '
 import { LibraryField } from './LibraryField';
 import type { RecordField } from '@/lib/record-fields';
 import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, FLOW_OPTS, COUNTRIES, ALL_RELATIONSHIPS } from '@/lib/family-relationships';
+import { useOnboarding } from '@/context/onboarding';
+import { LegalConsent } from './LegalConsent';
+import { EMPTY_CONSENT, legalConsentComplete, type LegalConsentState } from '@/lib/legal';
 
 type FlowTab = AddFlow | 'all';
 
@@ -27,7 +30,9 @@ const REGION_TO_COUNTRY: Record<RegionCode, string> = { IN: 'India', UK: 'United
 const RESIDENCE_FIELD: RecordField = { key: 'residenceCountry', label: 'Country of residence', type: 'select', options: COUNTRIES };
 const ORIGIN_FIELD: RecordField = { key: 'originCountry', label: 'Country of origin / nationality', type: 'select', options: COUNTRIES };
 
-const STEPS = ['Who', 'Contact', 'Address'] as const;
+const MEMBER_STEPS = ['Who', 'Contact', 'Address'] as const;
+const ACCOUNT_STEPS = ['You', 'Contact', 'Address', 'Secure'] as const;
+const SIGNUP_LOCALE: Record<string, string> = { IN: 'en-IN', UK: 'en-GB', US: 'en-US' };
 
 const DISPLAY_NAME_FIELD: RecordField = { key: 'displayName', label: 'Display name', info: 'The name shown across Anvaya.' };
 const LEGAL_FIRST_FIELD: RecordField = { key: 'legalFirstName', label: 'Legal first name(s)', info: 'Given name(s) exactly as on official documents.' };
@@ -53,12 +58,20 @@ function genderLabelFor(rel: string): '' | 'Female' | 'Male' {
   return '';
 }
 
-export function CreateMemberWizard() {
+export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'account' }) {
   const router = useRouter();
+  const { register } = useOnboarding();
+  // 'account' = first-time SIGNUP (your own account: no relationship, + a final password step);
+  // 'member' = adding a family member. Same wizard, same fields — one streamlined flow.
+  const isAccount = mode === 'account';
+  const STEPS: readonly string[] = isAccount ? ACCOUNT_STEPS : MEMBER_STEPS;
   const [circleId, setCircleId] = useState('');
   const [members, setMembers] = useState<{ personId: string; name: string }[]>([]);
 
   const [step, setStep] = useState(0);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [consent, setConsent] = useState<LegalConsentState>(EMPTY_CONSENT);
   const [flow, setFlow] = useState<FlowTab>('immediate');
   const [relChoice, setRelChoice] = useState('');
   const [relatedTo, setRelatedTo] = useState('');
@@ -85,7 +98,7 @@ export function CreateMemberWizard() {
   const [notice, setNotice] = useState('');
 
   const load = useCallback(() => {
-    if (!apiEnabled()) return;
+    if (!apiEnabled() || isAccount) return; // signup has no session yet
     api.me().then((m) => {
       if (m.circleId) setCircleId(m.circleId);
       if (m.region) setAccountRegion(m.region);
@@ -98,7 +111,7 @@ export function CreateMemberWizard() {
       const c = person?.attributes?.countryOfResidence || (person?.region ? REGION_TO_COUNTRY[person.region] : '');
       if (c) { setHomeCountry(c); setOriginCountry(c); }
     }).catch(() => undefined);
-  }, []);
+  }, [isAccount]);
   useEffect(() => { load(); }, [load]);
   // Pre-fill the surname for immediate blood relatives (father, mother, brother, sister, son,
   // daughter…) from yours — they usually share it. Editable, and never overwrites a typed value.
@@ -133,8 +146,40 @@ export function CreateMemberWizard() {
   const isAdult = ageYears !== null && ageYears >= 18;
   const hasContact = !!(email.trim() || phone.trim());
 
+  // SIGNUP submit — create the account holder's own account, then enrich their profile with the
+  // details captured in the wizard (legal name, DOB, address, photo). Reuses the same fields.
+  const submitAccount = async () => {
+    if (busy) return;
+    setBusy(true); setError('');
+    try {
+      const mob = phone.trim() || undefined;
+      const preferredLanguage = SIGNUP_LOCALE[home] ?? 'en-GB';
+      if (apiEnabled()) await api.signup({ displayName: name, email: email.trim(), password, region: home, preferredLanguage, ...(mob ? { mobile: mob } : {}) });
+      register({ displayName: name, email: email.trim(), password, preferredLanguage, region: home, ...(mob ? { mobile: mob } : {}) });
+      if (apiEnabled()) {
+        try {
+          const me = await api.profile.me();
+          const pid = me.person?.id;
+          if (pid) {
+            const addressAttr = address.trim() ? { permanentAddress: address.trim(), residentialAddress: address.trim() } : {};
+            await api.profile.update(pid, {
+              ...(legalFirst.trim() ? { legalFirstName: legalFirst.trim() } : {}),
+              ...(surname.trim() ? { surname: surname.trim() } : {}),
+              attributes: { countryOfResidence: homeCountry, nationality: originCountry || homeCountry, countryProfiles: countries, ...(dob ? { dob } : {}), ...(photo ? { photo } : {}), ...addressAttr },
+            });
+          }
+        } catch { /* profile enrichment is best-effort */ }
+      }
+      router.push('/app');
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not create your account. Please try again.');
+      setBusy(false);
+    }
+  };
+
   const create = async () => {
     if (busy) return;
+    if (isAccount) { void submitAccount(); return; }
     // In the light "already on Anvaya" path the name is optional — fall back to their email handle
     // (their real name comes from their own profile once they accept).
     const effectiveName = name || (existing && email.trim() ? (email.trim().split('@')[0] ?? '') : '');
@@ -206,8 +251,14 @@ export function CreateMemberWizard() {
   // (so Continue gives real feedback instead of being silently disabled).
   const validateStep = (): string => {
     if (step === 0) {
-      if (!relValid) return flow === 'extended' ? 'Pick the existing relative and the relationship.' : 'Choose how they’re related to you.';
-      if (!name) return 'Enter a name — Display name, or Legal first name + Surname.';
+      if (!isAccount && !relValid) return flow === 'extended' ? 'Pick the existing relative and the relationship.' : 'Choose how they’re related to you.';
+      if (!name) return isAccount ? 'Enter your name.' : 'Enter a name — Display name, or Legal first name + Surname.';
+    }
+    if (isAccount && step === 1 && !/.+@.+\..+/.test(email.trim())) return 'Enter a valid email — it’s how you sign in.';
+    if (isAccount && step === 3) {
+      if (password.length < 8) return 'Use a password of at least 8 characters.';
+      if (password !== confirm) return 'Passwords don’t match.';
+      if (!legalConsentComplete(consent)) return 'Please accept the Terms, Privacy Policy and the consents to continue.';
     }
     return '';
   };
@@ -217,10 +268,10 @@ export function CreateMemberWizard() {
     setError('');
     if (step < STEPS.length - 1) setStep(step + 1); else void create();
   };
-  const back = () => { setError(''); if (step > 0) setStep(step - 1); else router.push('/app/family'); };
+  const back = () => { setError(''); if (step > 0) setStep(step - 1); else router.push(isAccount ? '/login' : '/app/family'); };
   const canNext = true; // always clickable; next() validates and shows what's missing
 
-  if (createdId) {
+  if (!isAccount && createdId) {
     return (
       <div style={{ maxWidth: 480, margin: '0 auto' }}>
         <div className="anv-card" style={{ padding: 26, textAlign: 'center' }}>
@@ -239,7 +290,7 @@ export function CreateMemberWizard() {
   // theirs); just their email + how they're related. We send a connection/link request; they
   // accept and keep their own profile. Reuses create() (which detects the existing account and
   // sends a link request instead of duplicating).
-  if (existing) {
+  if (!isAccount && existing) {
     const emailValid = /.+@.+\..+/.test(email.trim());
     const sendConnect = () => {
       if (!relValid) { setError(flow === 'extended' ? 'Pick the existing relative and the relationship.' : 'Choose how they’re related to you.'); return; }
@@ -290,13 +341,25 @@ export function CreateMemberWizard() {
   }
 
   return (
-    <div style={{ maxWidth: 880, margin: '0 auto' }}>
-      {/* Light path entry — skip the full form if they're already on Anvaya. */}
-      <button type="button" onClick={() => { setExisting(true); setError(''); }}
-        style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', marginBottom: 14, padding: '10px 14px', borderRadius: 12, border: '1px solid #D6E4FF', background: '#F5F8FF', cursor: 'pointer', textAlign: 'left' }}>
-        <Icon name="share" size={15} color="#3538CD" />
-        <span style={{ fontSize: 12.5, color: '#3538CD', fontWeight: 600 }}>Already on Anvaya? Connect with just their email →</span>
-      </button>
+    <div style={{ maxWidth: isAccount ? 560 : 880, margin: '0 auto' }}>
+      {/* Account mode: a sleek welcome hero. */}
+      {isAccount && (
+        <div style={{ position: 'relative', overflow: 'hidden', borderRadius: 18, padding: '26px 26px 22px', marginBottom: 16, color: '#fff', background: 'linear-gradient(135deg,#4F46E5 0%,#6D28D9 45%,#0A84FF 100%)' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 11.5, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', background: 'rgba(255,255,255,.16)', borderRadius: 999, padding: '4px 11px' }}>
+            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#7CF5C4' }} /> Welcome to Anvaya
+          </div>
+          <h1 style={{ margin: '12px 0 5px', fontSize: 25, fontWeight: 850, letterSpacing: '-0.02em' }}>Create your account</h1>
+          <p style={{ margin: 0, fontSize: 13.5, opacity: 0.92, lineHeight: 1.5 }}>Your family’s information — organised, private, and stored in your region.</p>
+        </div>
+      )}
+      {/* Member mode: skip the full form if they're already on Anvaya. */}
+      {!isAccount && (
+        <button type="button" onClick={() => { setExisting(true); setError(''); }}
+          style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', marginBottom: 14, padding: '10px 14px', borderRadius: 12, border: '1px solid #D6E4FF', background: '#F5F8FF', cursor: 'pointer', textAlign: 'left' }}>
+          <Icon name="share" size={15} color="#3538CD" />
+          <span style={{ fontSize: 12.5, color: '#3538CD', fontWeight: 600 }}>Already on Anvaya? Connect with just their email →</span>
+        </button>
+      )}
       <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
         {STEPS.map((s, i) => (
           <div key={s} style={{ flex: 1 }}>
@@ -310,8 +373,8 @@ export function CreateMemberWizard() {
         {step === 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Who are you adding?</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Country first — it sets their phone, address and document formats.</p>
+              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>{isAccount ? 'About you' : 'Who are you adding?'}</h2>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Country first — it sets {isAccount ? 'your' : 'their'} phone, address and document formats{isAccount ? ', and where your data lives' : ''}.</p>
             </div>
             <div className="anv-field-grid">
               <LibraryField field={RESIDENCE_FIELD} country={home} editing value={homeCountry} onChange={pickHome} />
@@ -323,24 +386,26 @@ export function CreateMemberWizard() {
                 : 'Origin defaults to where they live. Change it if they’re originally from another country.'}
               {!COUNTRY_REGION[homeCountry] ? ` (${homeCountry} data is stored in your ${REGION_TO_COUNTRY[accountRegion]} region for now.)` : ''}
             </p>
-            <div>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>How are they related to you? <span style={{ color: '#D92D20' }}>*</span></span>
-              <div style={{ margin: '8px 0' }}>
-                <SegmentedControl options={FLOW_OPTS} value={flow} onChange={(v) => { setFlow(v as FlowTab); setRelChoice(''); }} ariaLabel="Relationship type" />
+            {!isAccount && (
+              <div>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>How are they related to you? <span style={{ color: '#D92D20' }}>*</span></span>
+                <div style={{ margin: '8px 0' }}>
+                  <SegmentedControl options={FLOW_OPTS} value={flow} onChange={(v) => { setFlow(v as FlowTab); setRelChoice(''); }} ariaLabel="Relationship type" />
+                </div>
+                <div className="anv-field-grid">
+                  {flow === 'extended' && (
+                    <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={home} editing value={relatedTo} onChange={setRelatedTo} />
+                  )}
+                  <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'extended' ? 'Direct relationship' : 'Relationship to you', type: 'select', options: relOptions }} country={home} editing value={relChoice} onChange={setRelChoice} />
+                </div>
               </div>
-              <div className="anv-field-grid">
-                {flow === 'extended' && (
-                  <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={home} editing value={relatedTo} onChange={setRelatedTo} />
-                )}
-                <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'extended' ? 'Direct relationship' : 'Relationship to you', type: 'select', options: relOptions }} country={home} editing value={relChoice} onChange={setRelChoice} />
-              </div>
-            </div>
+            )}
             <div>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 8 }}>Profile photo</span>
               <LibraryField field={PHOTO_FIELD} country={home} editing value={photo} onChange={setPhoto} />
             </div>
             <div>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 8 }}>Their name <span style={{ color: '#D92D20' }}>*</span></span>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 8 }}>{isAccount ? 'Your name' : 'Their name'} <span style={{ color: '#D92D20' }}>*</span></span>
               <div className="anv-field-grid">
                 <LibraryField field={DISPLAY_NAME_FIELD} country={home} editing value={displayName} onChange={setDisplayName} />
                 <LibraryField field={LEGAL_FIRST_FIELD} country={home} editing value={legalFirst} onChange={setLegalFirst} />
@@ -358,14 +423,14 @@ export function CreateMemberWizard() {
         {step === 1 && flow !== 'social' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>How do we reach them?</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Both optional. A contact lets an adult confirm and manage their own profile.</p>
+              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>{isAccount ? 'How do we reach you?' : 'How do we reach them?'}</h2>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>{isAccount ? 'Your email is how you sign in. Mobile is optional.' : 'Both optional. A contact lets an adult confirm and manage their own profile.'}</p>
             </div>
             <div className="anv-field-grid">
-              <LibraryField field={EMAIL_FIELD} country={home} editing value={email} onChange={setEmail} />
+              <LibraryField field={isAccount ? { ...EMAIL_FIELD, label: 'Email (your sign-in)', info: 'You’ll sign in with this. We never share it.' } : EMAIL_FIELD} country={home} editing value={email} onChange={setEmail} />
               <LibraryField field={PHONE_FIELD} country={home} editing value={phone} onChange={setPhone} />
             </div>
-            {isMinor ? (
+            {isAccount ? null : isMinor ? (
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '9px 12px', borderRadius: 9, background: '#FFF8EB', border: '1px solid #F5D9A8', fontSize: 12, color: '#7A5700' }}>
                 <Icon name="lock" size={14} color="#9A6700" /><span>Under 18 — <b>you manage their profile</b> as guardian. No confirmation from them is needed.</span>
               </div>
@@ -376,7 +441,7 @@ export function CreateMemberWizard() {
               </div>
             ) : null}
 
-            <div style={{ borderTop: '1px solid var(--fam-line,#EEF1F5)', paddingTop: 14 }}>
+            {!isAccount && <div style={{ borderTop: '1px solid var(--fam-line,#EEF1F5)', paddingTop: 14 }}>
               <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
                 <input data-util type="checkbox" checked={createAccount} onChange={(e) => setCreateAccount(e.target.checked)} style={{ marginTop: 3, width: 16, height: 16 }} />
                 <span>
@@ -400,7 +465,7 @@ export function CreateMemberWizard() {
               {createAccount && isMinor && (
                 <p style={{ margin: '10px 0 0', fontSize: 11.5, color: '#7A5700' }}>Under 18 — the account is <b>guardian-managed</b> by you. They can take it over later, following the age rules.</p>
               )}
-            </div>
+            </div>}
           </div>
         )}
 
@@ -421,10 +486,31 @@ export function CreateMemberWizard() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
               <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Home address</h2>
-              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Where they live now ({homeCountry} format). Saved as both their <b>permanent</b> and <b>current</b> address — you can change either later if they differ.</p>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Where {isAccount ? 'you live' : 'they live'} now ({homeCountry} format). Saved as both {isAccount ? 'your' : 'their'} <b>permanent</b> and <b>current</b> address — you can change either later if they differ.</p>
             </div>
             <LibraryField field={ADDRESS_FIELD} country={home} editing value={address} onChange={setAddress} />
             <p style={{ margin: 0, fontSize: 12, color: '#98A2B3' }}>Optional — you can skip and add it later.</p>
+          </div>
+        )}
+
+        {/* SECURE — account mode only: password + country-aware legal consent. */}
+        {isAccount && step === 3 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Secure your account</h2>
+              <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Set a password, then review what you’re agreeing to.</p>
+            </div>
+            <div>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 6 }}>Password</span>
+              <input data-util className="anv-input" type="password" autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: '100%' }} />
+              {password.length > 0 && password.length < 8 && <span style={{ fontSize: 11.5, color: '#B11F1F' }}>Use at least 8 characters.</span>}
+            </div>
+            <div>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 6 }}>Confirm password</span>
+              <input data-util className="anv-input" type="password" autoComplete="new-password" placeholder="Re-enter your password" value={confirm} onChange={(e) => setConfirm(e.target.value)} style={{ width: '100%' }} />
+              {confirm.length > 0 && confirm !== password && <span style={{ fontSize: 11.5, color: '#B11F1F' }}>Passwords don’t match.</span>}
+            </div>
+            <LegalConsent region={home} value={consent} onChange={setConsent} />
           </div>
         )}
 
@@ -435,7 +521,7 @@ export function CreateMemberWizard() {
         <button type="button" className="anv-btn" onClick={back} disabled={busy}>{step === 0 ? 'Cancel' : '← Back'}</button>
         <div style={{ flex: 1 }} />
         <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none', padding: '12px 20px', fontSize: 15 }} onClick={next} disabled={busy || !canNext}>
-          {busy ? 'Creating…' : step < STEPS.length - 1 ? 'Continue →' : 'Create profile →'}
+          {busy ? (isAccount ? 'Creating your account…' : 'Creating…') : step < STEPS.length - 1 ? 'Continue →' : isAccount ? 'Create account →' : 'Create profile →'}
         </button>
       </div>
     </div>
