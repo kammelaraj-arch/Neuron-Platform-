@@ -59,7 +59,8 @@ export const CONNECTION_TYPES: ConnectionTypeDef[] = [
   ] },
   // --- Address providers (used by the address control, per fabric) ---
   { kind: 'google_maps', label: 'Google Maps (address — India / US)', group: 'Address', fields: [
-    { key: 'api_key', label: 'API key', type: 'password', secret: true, required: true },
+    { key: 'api_key', label: 'Server key (no referrer restriction — for address search)', type: 'password', secret: true, required: true },
+    { key: 'browser_key', label: 'Browser key (HTTP-referrer restricted to anvaya.one — for the map picker; optional, falls back to the server key)', type: 'password', secret: true },
   ] },
   { kind: 'ideal_postcodes', label: 'Ideal Postcodes (address — UK house-level)', group: 'Address', fields: [
     { key: 'api_key', label: 'API key', type: 'password', secret: true, required: true },

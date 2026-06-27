@@ -69,7 +69,10 @@ export class AddressController {
   @Get('map-config')
   async mapConfig(@CurrentUser() p: Principal, @Query('region') region?: string): Promise<{ configured: boolean; key?: string }> {
     const r = pickRegion(region, p.region);
-    const key = await this.keys(r).then((k) => k.googleMapsKey);
+    // Prefer the REFERRER-RESTRICTED browser key for the in-page Maps JS map; fall back to the
+    // server key when no separate browser key is configured (single-key setups still work).
+    const browser = await this.settings.resolveByKind(r, 'google_maps', 'browser_key');
+    const key = browser || (await this.keys(r)).googleMapsKey;
     return key ? { configured: true, key } : { configured: false };
   }
 }
