@@ -14,7 +14,7 @@ import type { RecordField } from '@/lib/record-fields';
 import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput } from '@/lib/api';
 import { useOnboarding } from '@/context/onboarding';
 import { AlsoKnownAs } from '@/components/family/AlsoKnownAs';
-import { MemberDocuments } from '@/components/family/MemberDocuments';
+import { CountryProfiles } from '@/components/family/CountryProfiles';
 import { AUDIENCE_LABEL, AUDIENCE_OPTIONS, audienceFromLabel } from '@/lib/audiences';
 import { localeForLanguage, LANGUAGE_NAMES, FLUENCY_LEVELS, languagesForCountry, primaryLanguageFor } from '@/lib/locales';
 import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, GENDERS, genderCode, FLOW_OPTS, COUNTRIES } from '@/lib/family-relationships';
@@ -478,10 +478,10 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
           {/* "Also known as" — scoped to THIS person (the member, or yourself); never the viewer's. */}
           {!addMode && !isReadOnly && <AlsoKnownAs personId={personId} />}
 
-          {/* Documents — passports, driving licences etc. filed against this family member. Only on
-              a member's profile with full access (their own docs live in the section pages). */}
+          {/* Country profiles — each country (India / UK…) holds the full category tree (Identity →
+              Passport/licence, Address, Finance, Health…). Replaces the old flat documents list. */}
           {personId && !addMode && access === 'full' && targetId && (
-            <MemberDocuments personId={targetId} personName={values.displayName} country={formCountry} />
+            <CountryProfiles personId={targetId} personName={values.displayName} homeRegion={formCountry} />
           )}
 
           {!isReadOnly && (

@@ -39,11 +39,12 @@ export function RecordTypePanel({ category, type, label, onChanged, personId, pe
     if (!apiEnabled()) { setLoading(false); return; }
     setLoading(true);
     api.records.list(category, type, true)
-      // Member-scoped panels show only that member's documents; the shared (family) panel shows
-      // documents not filed against any one person.
-      .then((rows) => setItems(personId ? rows.filter((r) => r.personId === personId) : rows))
+      // Member-scoped panels show only that member's documents; when a COUNTRY profile is in view,
+      // further scope to that country's records (a person's India profile vs UK profile). The
+      // shared (family) panel shows everything for the type.
+      .then((rows) => setItems(personId ? rows.filter((r) => r.personId === personId && (!country || r.country === country)) : rows))
       .catch(() => undefined).finally(() => setLoading(false));
-  }, [category, type, personId]);
+  }, [category, type, personId, country]);
   useEffect(() => { load(); }, [load]);
   // The admin-built quick-card layout for this type (if any) drives how records display.
   useEffect(() => {

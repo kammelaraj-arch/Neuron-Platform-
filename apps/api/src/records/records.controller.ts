@@ -147,10 +147,16 @@ export class RecordsController {
     }
     const circleId = await this.callerCircle(p);
     await this.access.assertMember(p, circleId);
-    // RESIDENCY: a document filed against a family member is stored in THAT member's home-region
-    // cell (e.g. a parent living in India keeps their documents in the India cell while you manage
-    // them). Shared / your own records stay in the circle's region.
-    const recRegion = body.personId ? (await this.personRegion(body.personId)) ?? p.region : p.region;
+    // RESIDENCY / COUNTRY PROFILES: a document filed against a family member is stored in the cell
+    // of the COUNTRY PROFILE it belongs to — a person can have an India profile and a UK profile,
+    // and each country's documents live in that country's cell (the chosen `country`). If no hosted
+    // country is given, fall back to the member's residency cell. Shared / your own records stay in
+    // the circle's region.
+    const hostedRegions = this.router.regions();
+    const wantedCountry = body.country as RegionCode | undefined;
+    const recRegion = body.personId
+      ? (wantedCountry && hostedRegions.includes(wantedCountry) ? wantedCountry : (await this.personRegion(body.personId)) ?? p.region)
+      : p.region;
     const db = this.router.db(recRegion);
     const now = Date.now();
     let version = 1;
