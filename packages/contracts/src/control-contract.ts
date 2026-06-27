@@ -180,6 +180,9 @@ export interface ControlContract {
 export interface AddressSearchResult {
   id?: string;
   label: string;
+  /** Building / apartment / society / establishment name (Google `name`) — a first-class field, as
+   *  it isn't part of the postal address components. */
+  building?: string;
   line1?: string;
   line2?: string;
   city?: string;

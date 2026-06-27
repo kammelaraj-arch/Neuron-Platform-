@@ -154,7 +154,7 @@ export interface AuditResponse {
 }
 
 export interface AddressCandidate {
-  id?: string; label: string; line1?: string; line2?: string; city?: string; locality?: string; district?: string;
+  id?: string; label: string; building?: string; line1?: string; line2?: string; city?: string; locality?: string; district?: string;
   county?: string; state?: string; postcode?: string; pinCode?: string; zip?: string; country?: string;
   placeId?: string; latitude?: number; longitude?: number;
 }

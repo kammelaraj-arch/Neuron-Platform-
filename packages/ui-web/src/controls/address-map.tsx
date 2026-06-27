@@ -11,6 +11,7 @@ import { colors } from '@anvaya/design-tokens';
 import { Icon } from '../primitives/Icon';
 
 export interface PickedAddress {
+  building?: string;
   line1: string; line2: string; city: string; district: string; state: string; postcode: string;
   country?: string; latitude?: number; longitude?: number; label?: string;
 }
@@ -19,7 +20,7 @@ export interface PickedAddress {
 interface GLatLng { lat(): number; lng(): number }
 interface GComponent { long_name: string; short_name: string; types: string[] }
 interface GGeometry { location?: GLatLng }
-interface GPlace { geometry?: GGeometry; address_components?: GComponent[]; formatted_address?: string }
+interface GPlace { geometry?: GGeometry; address_components?: GComponent[]; formatted_address?: string; name?: string }
 interface GResult { address_components: GComponent[]; formatted_address: string }
 interface GMarker { getPosition(): GLatLng | null; setPosition(p: { lat: number; lng: number }): void; addListener(ev: string, cb: () => void): void }
 interface GPano { setPosition(p: { lat: number; lng: number }): void; setVisible(v: boolean): void; addListener(ev: string, cb: () => void): void }
@@ -68,17 +69,23 @@ const REGION_CENTER: Record<string, { lat: number; lng: number; zoom: number }> 
   US: { lat: 39.8283, lng: -98.5795, zoom: 4 },
 };
 
-// Google address_components → the form's structured fields (per region, mirrors the server mapping).
-function toAddress(components: GComponent[], region: string, formatted: string, lat: number, lng: number): PickedAddress {
+// Google address_components (+ the place NAME for named buildings) → the form's structured fields
+// (per region, mirrors the server mapping). `name` is the building/establishment ("Sri Sumedha
+// Apartments"), which Google keeps OUT of address_components — so we lead the address with it.
+function toAddress(components: GComponent[], region: string, formatted: string, lat: number, lng: number, name?: string): PickedAddress {
   const pick = (type: string) => components.find((c) => c.types.includes(type))?.long_name;
-  const line1 = [pick('street_number'), pick('route')].filter(Boolean).join(' ');
+  const premise = pick('premise') || pick('subpremise');
+  const line1 = [premise, pick('street_number'), pick('route')].filter(Boolean).join(' ');
   const area = pick('sublocality') || pick('sublocality_level_1') || pick('neighborhood') || '';
   const city = pick('locality') || pick('postal_town') || '';
   const district = pick('administrative_area_level_2') || pick('administrative_area_level_3') || '';
   const state = pick('administrative_area_level_1') || '';
   const postcode = pick('postal_code') || '';
   const country = pick('country') || '';
+  const bldg = name?.trim();
+  const building = bldg && !/^\d/.test(bldg) && (!line1 || !line1.toLowerCase().includes(bldg.toLowerCase())) ? bldg : undefined;
   return {
+    ...(building ? { building } : {}),
     line1: line1 || (region === 'IN' ? area : ''),
     line2: region === 'IN' ? '' : area,
     city: city || (region === 'IN' ? area : ''),
@@ -142,7 +149,7 @@ export function GoogleAddressPicker({ apiKey, region, initial, onPick, onClose }
       map.addListener('click', (e) => { const lat = e.latLng.lat(), lng = e.latLng.lng(); marker.setPosition({ lat, lng }); reverse(lat, lng); });
       // Places Autocomplete on the search box → jump map + marker to the chosen place.
       if (inputRef.current) {
-        const ac = new maps.places.Autocomplete(inputRef.current, { fields: ['address_components', 'geometry', 'formatted_address'], ...(REGION_CC[region] ? { componentRestrictions: { country: REGION_CC[region] } } : {}) });
+        const ac = new maps.places.Autocomplete(inputRef.current, { fields: ['address_components', 'geometry', 'formatted_address', 'name'], ...(REGION_CC[region] ? { componentRestrictions: { country: REGION_CC[region] } } : {}) });
         ac.bindTo('bounds', map);
         ac.addListener('place_changed', () => {
           const place = ac.getPlace();
@@ -150,7 +157,7 @@ export function GoogleAddressPicker({ apiKey, region, initial, onPick, onClose }
           if (!loc) return;
           const lat = loc.lat(), lng = loc.lng();
           map.setCenter({ lat, lng }); map.setZoom(17); marker.setPosition({ lat, lng }); panoObjRef.current?.setPosition({ lat, lng });
-          if (place.address_components) setPicked(toAddress(place.address_components, region, place.formatted_address ?? '', lat, lng));
+          if (place.address_components) setPicked(toAddress(place.address_components, region, place.formatted_address ?? '', lat, lng, place.name));
           else reverse(lat, lng);
         });
       }

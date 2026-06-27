@@ -289,6 +289,9 @@ const POSTAL_LABEL: Record<string, string> = { IN: 'PIN code', UK: 'Postcode', U
 
 interface AddressValue {
   id: string; // unique address key — this is what the field stores
+  // Flat/door/plot + landmark are user-entered (no map database has them); building is the named
+  // apartment/society (Google `name`); the rest come from the lookup/map. line1 = street; line2 = area.
+  flat?: string; building?: string; landmark?: string;
   line1: string; line2: string; city: string; district: string; state: string; postcode: string;
   verified?: boolean;
   provider?: string; // which lookup API produced it (saved with the address)
@@ -296,14 +299,15 @@ interface AddressValue {
   latitude?: number; longitude?: number; // map pin coordinates (saved with the address)
   label?: string; // provider's human summary — used to render a prediction before it's resolved
 }
-const EMPTY_ADDR: AddressValue = { id: '', line1: '', line2: '', city: '', district: '', state: '', postcode: '' };
+const EMPTY_ADDR: AddressValue = { id: '', flat: '', building: '', landmark: '', line1: '', line2: '', city: '', district: '', state: '', postcode: '' };
 const formatAddr = (a: AddressValue): string =>
-  [[a.line1, a.line2].filter(Boolean).join(', '), [a.city, a.state, a.postcode].filter(Boolean).join(' ')].filter(Boolean).join('\n');
+  [[a.flat, a.building].filter(Boolean).join(', '), a.line1, a.line2, [a.city, a.district].filter(Boolean).join(', '), [a.state, a.postcode].filter(Boolean).join(' '), a.landmark ? `Landmark: ${a.landmark}` : ''].filter(Boolean).join('\n');
 // Deterministic, unique address id from its content (so the same physical address dedupes to
-// one stored key). The provider's own id is preferred when supplied.
+// one stored key). The provider's own id is preferred when supplied. Flat no. distinguishes two
+// homes in the same building, so it's part of the key.
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-function addrIdFrom(a: { line1?: string; city?: string; postcode?: string; country?: string }): string {
-  const parts = [a.country, a.postcode, a.line1 || a.city].map((x) => slug(String(x ?? ''))).filter(Boolean);
+function addrIdFrom(a: { flat?: string; line1?: string; city?: string; postcode?: string; country?: string }): string {
+  const parts = [a.country, a.postcode, a.flat, a.line1 || a.city].map((x) => slug(String(x ?? ''))).filter(Boolean);
   return `addr_${parts.join('_') || 'new'}`;
 }
 // Map a provider result (per-country API) into the control's stored shape, minting a unique id.
@@ -311,6 +315,7 @@ function fromResult(r: AddressSearchResult): AddressValue {
   const postcode = r.postcode ?? r.pinCode ?? r.zip ?? '';
   return {
     id: r.id || addrIdFrom({ line1: r.line1 ?? '', city: r.city ?? '', postcode, country: r.country ?? '' }),
+    building: r.building ?? '',
     line1: r.line1 ?? '', line2: r.line2 ?? '',
     city: r.city ?? r.locality ?? '', district: r.district ?? r.county ?? '',
     state: r.state ?? '', postcode,
@@ -326,6 +331,7 @@ function fromResult(r: AddressSearchResult): AddressValue {
 function fromPicked(p: PickedAddress): AddressValue {
   return {
     id: addrIdFrom({ line1: p.line1, city: p.city, postcode: p.postcode, ...(p.country ? { country: p.country } : {}) }),
+    building: p.building ?? '',
     line1: p.line1, line2: p.line2, city: p.city, district: p.district, state: p.state, postcode: p.postcode,
     verified: true, provider: 'google-map',
     ...(p.latitude != null ? { latitude: p.latitude } : {}),
@@ -407,24 +413,20 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
       try { const r = await contract.onAddressResolve(a.placeId); if (r) full = fromResult(r); }
       catch { /* fall back to the prediction as-is */ } finally { setResolving(false); }
     }
-    setAddr(full); setResults(null); setMode('selected'); emit(full);
+    // Land in the editable form so the user can add the flat/door/plot no. + landmark that no map
+    // database has — Google's building/street/area/city/PIN are pre-filled and verified.
+    setAddr(full); setResults(null); setMode('manual'); emit(full);
   };
-  const pickFromMap = (p: PickedAddress) => { const v = fromPicked(p); setAddr(v); setResults(null); setMode('selected'); setMapOpen(false); emit(v); };
+  const pickFromMap = (p: PickedAddress) => { const v = fromPicked(p); setAddr(v); setResults(null); setMode('manual'); setMapOpen(false); emit(v); };
   const mapInitial = addr.latitude != null && addr.longitude != null ? { lat: addr.latitude, lng: addr.longitude } : null;
   const mapPicker = mapOpen && mapKey ? (
     <GoogleAddressPicker apiKey={mapKey} region={contract.jurisdiction.code} initial={mapInitial} onClose={() => setMapOpen(false)} onPick={pickFromMap} />
   ) : null;
-  // Open the selected address on a map in a new tab — reliable everywhere (no geolocation
-  // permission needed). Uses the structured address, falling back to the display value.
-  function showOnMap() {
-    if (typeof window === 'undefined') return;
-    const q = [addr.line1, addr.line2, addr.city, addr.district, addr.state, addr.postcode].filter(Boolean).join(', ') || contract.displayValue;
-    if (!q) return;
-    window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
-  }
   const set = (k: keyof AddressValue) => (e: React.ChangeEvent<HTMLInputElement>) => setAddr((a) => ({ ...a, [k]: e.target.value }));
   const saveManual = () => {
-    const next: AddressValue = { ...addr, id: addr.id || addrIdFrom(addr), verified: false, provider: 'manual' };
+    // Keep the lookup's verified/provider status (the flat/landmark the user adds doesn't un-verify
+    // the Google-resolved building/street/area). Re-mint the id so the flat distinguishes the home.
+    const next: AddressValue = { ...addr, id: addrIdFrom(addr), verified: addr.verified ?? false, provider: addr.provider ?? 'manual' };
     setAddr(next); setMode('selected'); emit(next);
   };
 
@@ -461,17 +463,17 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="anv-btn" onClick={() => setMode('manual')} disabled={disabled}>
+            <Icon name="edit" size={14} color={colors.neutral700} /> Edit details
+          </button>
           <button type="button" className="anv-btn" onClick={() => { setResults(null); setMode('search'); }} disabled={disabled}>
-            <Icon name="edit" size={14} color={colors.neutral700} /> Change
+            <Icon name="search" size={14} color={colors.neutral700} /> New search
           </button>
           {mapKey && (
             <button type="button" className="anv-btn" onClick={() => setMapOpen(true)} disabled={disabled}>
               <Icon name="place" size={15} color={colors.blue600} /> Pick on map
             </button>
           )}
-          <button type="button" className="anv-btn" onClick={showOnMap}>
-            <Icon name="place" size={15} color={colors.blue600} /> Show on map
-          </button>
         </div>
         {mapPicker}
       </div>
@@ -519,8 +521,8 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
             </div>
             <div style={{ maxHeight: 320, overflowY: 'auto' }}>
               {results.map((r, i) => {
-                const primary = [r.line1, r.line2].filter(Boolean).join(', ') || r.city || r.postcode || r.label;
-                const secondary = [r.line1, r.line2].filter(Boolean).join(', ') ? [r.city, r.district, r.state, r.postcode].filter(Boolean).join(', ') : '';
+                const primary = r.building || [r.line1, r.line2].filter(Boolean).join(', ') || r.city || r.postcode || r.label;
+                const secondary = (r.building || r.line1) ? [r.line1, r.line2, r.city, r.district, r.state, r.postcode].filter(Boolean).join(', ') : '';
                 return (
                   <button key={r.id || i} type="button" onClick={() => void select(r)} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(-1)} onFocus={() => setHover(i)} onBlur={() => setHover(-1)}
                     style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '11px 14px', border: 'none', borderBottom: i < results.length - 1 ? `1px solid ${colors.neutral100}` : 'none', background: hover === i ? '#F0F6FF' : '#fff', cursor: 'pointer', transition: 'background .12s' }}>
@@ -553,23 +555,44 @@ export function AddressControl({ contract, value, onChange }: ControlBodyProps) 
     );
   }
 
-  // --- MANUAL: structured fields; on save keeps/mints an id → selected. ---
+  // --- MANUAL / COMPLETE: full structured fields (incl. flat/door/plot, building, landmark that no
+  // map database holds). Reached after a lookup/map pick (pre-filled + verified) or via manual entry.
+  const verifiedFromLookup = addr.verified && (addr.line1 || addr.city);
+  const labelStyle: React.CSSProperties = { fontSize: 11.5, fontWeight: 700, color: colors.neutral600, marginBottom: 3, display: 'block' };
+  const fieldCol = (label: string, node: React.ReactNode) => (<label style={{ display: 'block' }}><span style={labelStyle}>{label}</span>{node}</label>);
+  const inp = (k: keyof AddressValue, placeholder: string) => (
+    <input className="anv-input" aria-label={placeholder} placeholder={placeholder} value={(addr[k] as string) ?? ''} onChange={set(k)} disabled={disabled} style={{ width: '100%' }} />
+  );
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {keyInput}
-      {mapKey && (
-        <button type="button" className="anv-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setMapOpen(true)} disabled={disabled}>
-          <Icon name="place" size={15} color={colors.blue600} /> Pick on map instead
-        </button>
-      )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <strong style={{ fontSize: 13, color: colors.neutral900 }}>Complete the address</strong>
+        {verifiedFromLookup && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: colors.green600, fontWeight: 600 }}>
+            <Icon name="shield-check" size={12} color={colors.green600} /> location verified
+          </span>
+        )}
+        {mapKey && (
+          <button type="button" className="anv-btn" style={{ marginLeft: 'auto' }} onClick={() => setMapOpen(true)} disabled={disabled}>
+            <Icon name="place" size={14} color={colors.blue600} /> Pick on map
+          </button>
+        )}
+      </div>
+      <p style={{ margin: 0, fontSize: 12, color: colors.neutral500 }}>Add your <b>flat / door / plot number</b> and building — maps don’t hold these. The rest is filled from the location.</p>
       {mapPicker}
-      <input className="anv-input" aria-label="Address line 1" placeholder="Address line 1" value={addr.line1} onChange={set('line1')} disabled={disabled} />
-      <input className="anv-input" aria-label="Address line 2" placeholder="Address line 2" value={addr.line2} onChange={set('line2')} disabled={disabled} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <input className="anv-input" aria-label="City" placeholder="City" value={addr.city} onChange={set('city')} disabled={disabled} />
-        <input className="anv-input" aria-label="District / County" placeholder="District / County" value={addr.district} onChange={set('district')} disabled={disabled} />
-        <input className="anv-input" aria-label="State" placeholder="State" value={addr.state} onChange={set('state')} disabled={disabled} />
-        <input className="anv-input" aria-label={postcodeLabel} placeholder={postcodeLabel} value={addr.postcode} onChange={set('postcode')} disabled={disabled} />
+        {fieldCol('Flat / Door / Plot no.', inp('flat', 'e.g. Flat 201, 2nd floor / Plot 14'))}
+        {fieldCol('Building / apartment / society', inp('building', 'e.g. Sri Sumedha Apartments'))}
+      </div>
+      {fieldCol('Street / road', inp('line1', 'Street or road name'))}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        {fieldCol('Area / locality', inp('line2', 'Area / colony / sector'))}
+        {fieldCol('City / town', inp('city', 'City'))}
+        {fieldCol('District', inp('district', 'District'))}
+        {fieldCol('State', inp('state', 'State'))}
+        {fieldCol(postcodeLabel, inp('postcode', postcodeLabel))}
+        {fieldCol('Landmark (optional)', inp('landmark', 'Nearby landmark'))}
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
         <button type="button" className="anv-btn anv-btn-primary" onClick={saveManual} disabled={disabled}>Save address</button>

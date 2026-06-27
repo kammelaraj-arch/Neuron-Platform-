@@ -8,6 +8,7 @@ import type { RegionCode } from '@anvaya/contracts';
 export interface AddressCandidate {
   id?: string; // provider's stable unique key (e.g. Ideal Postcodes UDPRN) when available
   label: string; // human-readable summary
+  building?: string; // building / apartment / society / establishment name (a first-class field)
   line1?: string; line2?: string; city?: string; locality?: string; district?: string;
   county?: string; state?: string; postcode?: string; pinCode?: string; zip?: string;
   country?: string;
@@ -124,24 +125,30 @@ async function lookupGooglePlaces(q: string, region: RegionCode, key: string): P
   return (data?.predictions ?? []).slice(0, 8).map((p) => ({ label: p.description, placeId: p.place_id }));
 }
 
-interface GoogleResult { formatted_address: string; address_components: { long_name: string; short_name: string; types: string[] }[]; geometry?: { location?: { lat: number; lng: number } } }
+interface GoogleResult { name?: string; formatted_address: string; address_components: { long_name: string; short_name: string; types: string[] }[]; geometry?: { location?: { lat: number; lng: number } } }
 
 function mapGoogle(res: GoogleResult, region: RegionCode): AddressCandidate {
   const pick = (type: string) => res.address_components.find((c) => c.types.includes(type))?.long_name;
   const streetNo = pick('street_number');
   const route = pick('route');
-  const line1 = [streetNo, route].filter(Boolean).join(' ') || undefined;
+  const premise = pick('premise') || pick('subpremise');
+  let line1 = [premise, streetNo, route].filter(Boolean).join(' ') || undefined;
   const city = pick('locality') || pick('postal_town');
   const district = pick('administrative_area_level_2') || pick('administrative_area_level_3');
   const state = pick('administrative_area_level_1');
   const postal = pick('postal_code');
   const loc = res.geometry?.location;
-  const base: AddressCandidate = { label: res.formatted_address, line1, city, district, state, country: pick('country') };
-  if (loc) { base.latitude = loc.lat; base.longitude = loc.lng; }
-  // Area / locality (e.g. an Indian colony/sector or a US neighborhood) goes into line2 when there's
-  // no premises, and into `locality` for India where it's a first-class field.
+  // The BUILDING / establishment name (e.g. "Sri Sumedha Apartments") lives in `name`, NOT in
+  // address_components — keep it as its own first-class field (not folded into a street line), so
+  // the form always shows a labelled "Building" value the user can see and edit.
+  const name = res.name?.trim();
   const area = pick('sublocality') || pick('sublocality_level_1') || pick('neighborhood');
-  if (region === 'IN') { base.locality = area; base.pinCode = postal; if (!line1 && area) base.line1 = area; }
+  const building = name && !/^\d/.test(name) && (!line1 || !line1.toLowerCase().includes(name.toLowerCase())) ? name : undefined;
+  const base: AddressCandidate = { label: res.formatted_address, building, line1, city, district, state, country: pick('country') };
+  if (loc) { base.latitude = loc.lat; base.longitude = loc.lng; }
+  // Area / locality (Indian colony/sector or US neighborhood): first-class `locality` for India,
+  // else folded into line 2.
+  if (region === 'IN') { base.locality = area; base.pinCode = postal; }
   else { base.zip = postal; if (area) base.line2 = area; }
   return base;
 }
@@ -160,7 +167,7 @@ export async function probeGoogleStatus(key: string): Promise<{ ok: boolean; sta
 
 // Resolve a Google Places prediction (place id) to its full structured address + coordinates.
 async function resolveGooglePlace(placeId: string, region: RegionCode, key: string): Promise<AddressCandidate | null> {
-  const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=address_component,formatted_address,geometry&key=${key}`;
+  const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=name,address_component,formatted_address,geometry&key=${key}`;
   const data = await getJson(url) as { result?: GoogleResult; status?: string; error_message?: string } | null;
   if (data?.status && data.status !== 'OK') { console.warn(`[address] Google Place details ${data.status}: ${data.error_message ?? ''}`); return null; }
   if (!data?.result) return null;
