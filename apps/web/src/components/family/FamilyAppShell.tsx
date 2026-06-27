@@ -9,15 +9,13 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { ThemeProvider } from '@anvaya/ui-web';
-import { FAMILY_MENU, FAMILY_SECTIONS, type FamilySection } from '@/lib/family-menu';
+import { FAMILY_MENU, FAMILY_SECTIONS, SECTION_ORDER } from '@/lib/family-menu';
 import { INFO_LIBRARY } from '@/lib/info-library';
 import type { RegionCode } from '@anvaya/contracts';
 import { Breadcrumbs } from '@/components/family/Breadcrumbs';
 import { AccountSwitcher } from '@/components/family/AccountSwitcher';
 import { useOnboarding } from '@/context/onboarding';
 import { api, apiEnabled } from '@/lib/api';
-
-const SECTION_ORDER: FamilySection[] = ['main', 'finances', 'connections', 'settings'];
 
 function Ico({ d }: { d: string }) {
   return (
@@ -81,7 +79,12 @@ function NavLinks({ pathname, region, onNavigate }: { pathname: string; region: 
         if (!items.length) return null;
         return (
           <div key={section} className="fam-nav-group">
-            <p className="fam-nav-heading">{FAMILY_SECTIONS[section]}</p>
+            <p className="fam-nav-heading" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {FAMILY_SECTIONS[section]}
+              {section === 'profile' && (
+                <span title="Showing non-sensitive information (Level 0). Sensitive levels (1–3) will need a PIN / OTP." style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', color: '#7C3AED', background: 'rgba(124,58,237,.12)', borderRadius: 999, padding: '1px 6px' }}>LEVEL 0</span>
+              )}
+            </p>
             {items.map((m) => {
               const active = pathname === m.href;
               if (m.status === 'soon') {
@@ -118,7 +121,7 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
     router.push('/login');
   };
   // Explicit daily-use set for the mobile bottom bar (not just the first four).
-  const BOTTOM_IDS = ['overview', 'inbox', 'library', 'family'];
+  const BOTTOM_IDS = ['overview', 'messages', 'family', 'profile'];
   const bottom = BOTTOM_IDS.map((id) => FAMILY_MENU.find((m) => m.id === id)).filter((m): m is (typeof FAMILY_MENU)[number] => Boolean(m));
 
   return (
