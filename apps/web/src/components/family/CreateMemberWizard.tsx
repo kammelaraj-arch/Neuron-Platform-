@@ -17,7 +17,9 @@ import type { RegionCode } from '@anvaya/contracts';
 import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput } from '@/lib/api';
 import { LibraryField } from './LibraryField';
 import type { RecordField } from '@/lib/record-fields';
-import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, FLOW_OPTS, COUNTRIES } from '@/lib/family-relationships';
+import { IMMEDIATE, EXTENDED, SOCIAL_LABELS, FLOW_OPTS, COUNTRIES, ALL_RELATIONSHIPS } from '@/lib/family-relationships';
+
+type FlowTab = AddFlow | 'all';
 
 // Hosted countries get their own region cell; others fall back to the account region for storage.
 const COUNTRY_REGION: Record<string, RegionCode> = { India: 'IN', 'United Kingdom': 'UK', 'United States': 'US' };
@@ -42,7 +44,7 @@ export function CreateMemberWizard() {
   const [members, setMembers] = useState<{ personId: string; name: string }[]>([]);
 
   const [step, setStep] = useState(0);
-  const [flow, setFlow] = useState<AddFlow>('immediate');
+  const [flow, setFlow] = useState<FlowTab>('immediate');
   const [relChoice, setRelChoice] = useState('');
   const [relatedTo, setRelatedTo] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -87,7 +89,7 @@ export function CreateMemberWizard() {
   // daughter…) from yours — they usually share it. Editable, and never overwrites a typed value.
   const SHARES_SURNAME = new Set(['Father', 'Mother', 'Brother', 'Sister', 'Son', 'Daughter', 'Grandfather', 'Grandmother']);
   useEffect(() => {
-    if (flow === 'immediate' && relChoice && SHARES_SURNAME.has(relChoice) && callerSurname && !surname) setSurname(callerSurname);
+    if ((flow === 'immediate' || flow === 'all') && relChoice && SHARES_SURNAME.has(relChoice) && callerSurname && !surname) setSurname(callerSurname);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [relChoice, flow, callerSurname]);
   useEffect(() => {
@@ -105,7 +107,7 @@ export function CreateMemberWizard() {
   const pickOrigin = (c: string) => { setOriginCountry(c); setOriginSet(true); };
   const countries = [...new Set([home, origin])];
 
-  const relOptions = flow === 'immediate' ? Object.keys(IMMEDIATE) : flow === 'extended' ? Object.keys(EXTENDED) : SOCIAL_LABELS;
+  const relOptions = flow === 'immediate' ? Object.keys(IMMEDIATE) : flow === 'extended' ? Object.keys(EXTENDED) : flow === 'all' ? ALL_RELATIONSHIPS : SOCIAL_LABELS;
   const name = displayName.trim() || `${legalFirst} ${surname}`.trim();
   const relValid = flow === 'immediate' ? !!IMMEDIATE[relChoice] : flow === 'extended' ? !!EXTENDED[relChoice] && !!relatedTo : !!relChoice;
   const step0Valid = !!name && relValid;
@@ -123,11 +125,15 @@ export function CreateMemberWizard() {
     const effectiveName = name || (existing && email.trim() ? (email.trim().split('@')[0] ?? '') : '');
     if (!effectiveName) { setStep(0); setError('Enter a name.'); return; }
     if (!circleId) { setError('Couldn’t load your family — please reload.'); return; }
-    const body: AddRelativeInput = { flow, name: effectiveName, region: home };
+    // "All relationships" is a UI convenience: an immediate pick maps to its atomic edge; anything
+    // else is filed with the stated relationship label (backend 'social' flow stores the label).
+    const isImmediatePick = (flow === 'immediate' || flow === 'all') && !!IMMEDIATE[relChoice];
+    const backendFlow: AddFlow = flow === 'extended' ? 'extended' : isImmediatePick ? 'immediate' : 'social';
+    const body: AddRelativeInput = { flow: backendFlow, name: effectiveName, region: home };
     if (dob) body.dob = dob;
     if (email.trim()) body.emails = [email.trim()];
     if (phone.trim()) body.phones = [phone.trim()];
-    if (flow === 'immediate') { const m = IMMEDIATE[relChoice]!; body.relationshipType = m.type; body.gender = m.gender; }
+    if (isImmediatePick) { const m = IMMEDIATE[relChoice]!; body.relationshipType = m.type; body.gender = m.gender; }
     else if (flow === 'extended') {
       const rel = members.find((x) => x.name === relatedTo)?.personId;
       body.relationshipType = EXTENDED[relChoice]; body.relatedToPersonId = rel;
@@ -221,13 +227,13 @@ export function CreateMemberWizard() {
           <div>
             <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>How are they related to you? <span style={{ color: '#D92D20' }}>*</span></span>
             <div style={{ margin: '8px 0' }}>
-              <SegmentedControl options={FLOW_OPTS} value={flow} onChange={(v) => { setFlow(v as AddFlow); setRelChoice(''); }} ariaLabel="Relationship type" />
+              <SegmentedControl options={FLOW_OPTS} value={flow} onChange={(v) => { setFlow(v as FlowTab); setRelChoice(''); }} ariaLabel="Relationship type" />
             </div>
             <div className="anv-field-grid">
               {flow === 'extended' && (
                 <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={home} editing value={relatedTo} onChange={setRelatedTo} />
               )}
-              <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'immediate' ? 'Relationship to you' : 'Direct relationship', type: 'select', options: relOptions }} country={home} editing value={relChoice} onChange={setRelChoice} />
+              <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'extended' ? 'Direct relationship' : 'Relationship to you', type: 'select', options: relOptions }} country={home} editing value={relChoice} onChange={setRelChoice} />
             </div>
           </div>
           <div className="anv-field-grid">
@@ -291,13 +297,13 @@ export function CreateMemberWizard() {
             <div>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>How are they related to you? <span style={{ color: '#D92D20' }}>*</span></span>
               <div style={{ margin: '8px 0' }}>
-                <SegmentedControl options={FLOW_OPTS} value={flow} onChange={(v) => { setFlow(v as AddFlow); setRelChoice(''); }} ariaLabel="Relationship type" />
+                <SegmentedControl options={FLOW_OPTS} value={flow} onChange={(v) => { setFlow(v as FlowTab); setRelChoice(''); }} ariaLabel="Relationship type" />
               </div>
               <div className="anv-field-grid">
                 {flow === 'extended' && (
                   <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={home} editing value={relatedTo} onChange={setRelatedTo} />
                 )}
-                <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'immediate' ? 'Relationship to you' : 'Direct relationship', type: 'select', options: relOptions }} country={home} editing value={relChoice} onChange={setRelChoice} />
+                <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'extended' ? 'Direct relationship' : 'Relationship to you', type: 'select', options: relOptions }} country={home} editing value={relChoice} onChange={setRelChoice} />
               </div>
             </div>
             <div>

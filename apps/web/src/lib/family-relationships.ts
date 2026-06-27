@@ -32,10 +32,26 @@ export const GENDERS = ['Male', 'Female', 'Other', 'Prefer not to say'];
 export const genderCode = (g: string): AddRelativeInput['gender'] =>
   g === 'Male' ? 'male' : g === 'Female' ? 'female' : g === 'Other' ? 'other' : 'unknown';
 
-export const FLOW_OPTS: { value: AddFlow; label: string }[] = [
+export const FLOW_OPTS: { value: AddFlow | 'all'; label: string }[] = [
   { value: 'immediate', label: 'Immediate family' },
   { value: 'extended', label: 'Extended family' },
   { value: 'social', label: 'Social connection' },
+  { value: 'all', label: 'All relationships' },
+];
+
+// The 4th "All relationships" picker — one flat, comprehensive list (English by default). Immediate
+// ones map to atomic edges; the rest are stored as the stated relationship label. Covers the common
+// Indian relations; the native term (Dada/Chacha/Mama…) is shown only when an Indian language is set.
+export const ALL_RELATIONSHIPS: string[] = [
+  'Husband', 'Wife', 'Partner',
+  'Father', 'Mother', 'Son', 'Daughter', 'Brother', 'Sister',
+  'Grandfather (paternal)', 'Grandfather (maternal)', 'Grandmother (paternal)', 'Grandmother (maternal)',
+  'Grandson', 'Granddaughter', 'Great-grandfather', 'Great-grandmother', 'Great-grandson', 'Great-granddaughter',
+  'Uncle (paternal)', 'Uncle (maternal)', 'Aunt (paternal)', 'Aunt (maternal)',
+  'Nephew', 'Niece', 'Cousin', 'Grand-uncle', 'Grand-aunt', 'Grand-nephew', 'Grand-niece',
+  'Father-in-law', 'Mother-in-law', 'Son-in-law', 'Daughter-in-law', 'Brother-in-law', 'Sister-in-law', 'Co-brother', 'Co-sister',
+  'Step-father', 'Step-mother', 'Step-son', 'Step-daughter', 'Step-brother', 'Step-sister',
+  'Guardian', 'Ward', 'Foster parent', 'Foster child', 'Godparent', 'Godchild', 'Other relative',
 ];
 
 // Full list of countries of residence (ISO 3166 common names). Drives the add/edit form's
