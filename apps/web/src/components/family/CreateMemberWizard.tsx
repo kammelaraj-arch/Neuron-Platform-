@@ -84,9 +84,12 @@ export function CreateMemberWizard() {
   const step2Valid = countries.length > 0;
 
   // Country FIRST — phone dialling format + address/ID formats all depend on it. Picking the home
-  // country here sets the phone prefix and ensures that country is one of their profiles.
-  const pickHome = (r: RegionCode) => { setHome(r); setCountries((cs) => (cs.includes(r) ? cs : [...cs, r])); };
+  // country here makes it the SOLE selected profile (extra countries are added in step 2), so it
+  // never leaves a stale auto-selected country alongside the one you chose.
+  const pickHome = (r: RegionCode) => { setHome(r); setCountries([r]); };
+  // Home can't be deselected (it's where they live); other countries toggle freely.
   const toggleCountry = (r: RegionCode) => setCountries((cs) => {
+    if (r === home) return cs.includes(r) ? cs : [...cs, r];
     const next = cs.includes(r) ? cs.filter((x) => x !== r) : [...cs, r];
     if (!next.includes(home) && next.length) setHome(next[0]!);
     return next;
@@ -279,14 +282,9 @@ export function CreateMemberWizard() {
                 );
               })}
             </div>
-            {countries.length > 1 && (
-              <div>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>Where do they currently live?</span>
-                <div style={{ marginTop: 8 }}>
-                  <SegmentedControl options={countries.map((r) => ({ value: r, label: REGION_COUNTRY_LABEL[r] }))} value={home} onChange={(v) => setHome(v as RegionCode)} ariaLabel="Current residence" />
-                </div>
-              </div>
-            )}
+            <p style={{ margin: 0, fontSize: 12, color: '#98A2B3' }}>
+              <b>{REGION_COUNTRY_LABEL[home]}</b> is their home country (where they live). Tap another country above only if they also hold documents or data there.
+            </p>
           </div>
         )}
 

@@ -16,9 +16,11 @@ import { api, apiEnabled } from './api';
 // Real address lookup, routed to the caller's COUNTRY fabric (UK postcodes.io, IN/US Google).
 // The provider + any API key live in that cell; the gateway proxies /address there. No demo
 // data: when the backend isn't wired the control shows a not-configured state.
-async function searchAddress(query: string): Promise<AddressSearchResult[]> {
+async function searchAddress(query: string, region?: RegionCode): Promise<AddressSearchResult[]> {
   if (!apiEnabled()) return [];
-  const res = await api.address.lookup(query);
+  // Pass the FIELD's country so the lookup uses that jurisdiction's provider (an India address
+  // search hits the India provider, not the caller's account region).
+  const res = await api.address.lookup(query, region);
   return res.candidates.map((c) => ({ ...c, provider: res.provider }));
 }
 
@@ -82,6 +84,6 @@ export function recordFieldContract(field: RecordField, country: RegionCode, val
     onAudit: (event) => emitClientAudit(event),
     onRevealRequest: async () => ({ status: 'denied', reason: 'not-required' }),
     // Address fields get the real per-country lookup hook (search-and-select).
-    ...(field.type === 'address' ? { onAddressSearch: searchAddress } : {}),
+    ...(field.type === 'address' ? { onAddressSearch: (query: string) => searchAddress(query, country) } : {}),
   }, { validationPatterns });
 }

@@ -390,7 +390,7 @@ export const api = {
       call<{ template: ViewTemplate | null }>(`/templates/quick-card?entity=${entity}&region=${region}`),
   },
   address: {
-    lookup: (q: string) => call<AddressLookup>(`/address/lookup?q=${encodeURIComponent(q)}`),
+    lookup: (q: string, region?: RegionCode) => call<AddressLookup>(`/address/lookup?q=${encodeURIComponent(q)}${region ? `&region=${region}` : ''}`),
   },
   ops: {
     cells: () => call<CellsHealth>('/ops/cells'),

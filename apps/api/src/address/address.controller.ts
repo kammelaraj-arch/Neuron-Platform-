@@ -27,12 +27,15 @@ export class AddressController {
     return { region: p.region, ...providerInfo(p.region, await this.keys(p.region)) };
   }
 
-  /** Search addresses for the caller's region. Empty candidates if the provider needs a key. */
+  /** Search addresses for a region. Defaults to the caller's region, but an explicit `region`
+   *  (the country profile being filled, e.g. a UK owner entering their India-resident parent's
+   *  address) selects THAT country's provider — so an India lookup never returns UK results. */
   @Get('lookup')
-  async lookup(@CurrentUser() p: Principal, @Query('q') q?: string): Promise<{ provider: string; configured: boolean; candidates: AddressCandidate[] }> {
-    const keys = await this.keys(p.region);
-    const info = providerInfo(p.region, keys);
-    const candidates = info.configured ? await lookupAddress(p.region, q ?? '', keys) : [];
+  async lookup(@CurrentUser() p: Principal, @Query('q') q?: string, @Query('region') region?: string): Promise<{ provider: string; configured: boolean; candidates: AddressCandidate[] }> {
+    const r = (['IN', 'UK', 'US'] as const).includes(region as 'IN' | 'UK' | 'US') ? (region as Principal['region']) : p.region;
+    const keys = await this.keys(r);
+    const info = providerInfo(r, keys);
+    const candidates = info.configured ? await lookupAddress(r, q ?? '', keys) : [];
     return { ...info, candidates };
   }
 }
