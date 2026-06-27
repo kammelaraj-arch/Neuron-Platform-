@@ -41,6 +41,17 @@ export default function AccountsPage() {
       setMsg(`${a.email} ${status === 'suspended' ? 'put on hold' : 'reactivated'}.`);
     } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not update the account.'); } finally { setBusy(''); }
   };
+  const resetAll = async () => {
+    if (typeof window === 'undefined') return;
+    const typed = window.prompt('FACTORY RESET — this permanently deletes ALL accounts, profiles and family data across every region. Catalog/config (incl. the Google key) and the audit log are kept.\n\nType DELETE ALL to confirm:');
+    if (typed !== 'DELETE ALL') { if (typed !== null) setMsg('Reset cancelled — confirmation text didn’t match.'); return; }
+    setBusy('reset'); setMsg('');
+    try {
+      await api.admin.resetAll();
+      try { await api.logout(); } catch { /* session is gone anyway */ }
+      window.location.href = '/signup';
+    } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not reset the platform.'); setBusy(''); }
+  };
   const remove = async (a: PlatformAccount) => {
     if (typeof window !== 'undefined' && !window.confirm(`FULL DELETE — ${a.email}\n\nThis permanently erases the account AND all its family data (profiles, documents, addresses, relationships) across every region. For testing. This cannot be undone.\n\nProceed?`)) return;
     setBusy(a.id); setMsg('');
@@ -133,6 +144,18 @@ export default function AccountsPage() {
             })}
           </div>
         )}
+
+        {/* Danger zone — factory reset (testing): wipe ALL accounts + data for a clean slate. */}
+        <div style={{ marginTop: 28, padding: 18, borderRadius: 14, border: '1px solid rgba(244,63,94,.35)', background: 'rgba(244,63,94,.06)' }}>
+          <div style={{ fontSize: 13.5, fontWeight: 800, color: '#FF6B6B', marginBottom: 4 }}>Danger zone — factory reset</div>
+          <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+            Permanently delete <b>all accounts, profiles and family data</b> across every region and start fresh. Catalog/config (incl. the Google key) and the audit log are kept. This cannot be undone — you’ll be signed out and taken to sign-up.
+          </p>
+          <button type="button" disabled={busy === 'reset'} onClick={() => void resetAll()}
+            style={{ border: '1px solid #FDA29B', background: 'transparent', color: '#FF6B6B', fontWeight: 700, fontSize: 13, borderRadius: 10, padding: '9px 14px', cursor: 'pointer' }}>
+            {busy === 'reset' ? 'Resetting…' : 'Delete all data & start fresh'}
+          </button>
+        </div>
       </div>
     </ThemeProvider>
   );

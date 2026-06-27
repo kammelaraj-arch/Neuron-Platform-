@@ -125,6 +125,25 @@ export class AdminSettingsController {
     return { ok: true, purged: circleIds.length };
   }
 
+  /** FACTORY RESET (testing): delete ALL accounts, profiles and family data across every cell — a
+   *  clean slate. Catalog/config (data sources, validation patterns, view templates, settings such
+   *  as the Google key) and the audit log are KEPT so the platform still works. Platform-admin only;
+   *  irreversible. After this, everyone is signed out and the platform has no accounts. */
+  @Post('reset')
+  async resetAll(@CurrentUser() p: Principal) {
+    await this.assertAdmin(p);
+    for (const region of this.router.regions()) {
+      const db = this.router.db(region);
+      // children → parents (best-effort; tables without rows / not in a cell are simply no-ops).
+      const tables = [s.recordFiles, s.records, s.identityClaims, s.relationshipEdges, s.connectionRequests, s.memberships, s.cryptoKeys, s.addressBook, s.partyIdentifiers, s.contacts, s.companies, s.connections, s.persons, s.circles, s.organisations];
+      for (const t of tables) { try { await db.delete(t); } catch { /* table absent in this cell */ } }
+    }
+    const common = this.router.common();
+    await common.delete(s.userAccounts);
+    await common.delete(s.users);
+    return { ok: true };
+  }
+
   private fabric(q: string | undefined): Fabric {
     if (!q || !isFabric(q)) throw new BadRequestException('Unknown fabric');
     return q;

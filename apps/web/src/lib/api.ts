@@ -383,6 +383,8 @@ export const api = {
     setAccountStatus: (id: string, status: 'active' | 'suspended') =>
       call<{ ok: true; status: string }>(`/admin/accounts/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
     deleteAccount: (id: string) => call<{ ok: true; purged?: number }>(`/admin/accounts/${id}`, { method: 'DELETE' }),
+    // Factory reset (testing) — delete ALL accounts + family data across every cell. Irreversible.
+    resetAll: () => call<{ ok: true }>('/admin/reset', { method: 'POST' }),
     securityPinStatus: () => call<{ configured: boolean }>('/admin/security/pin'),
     setSecurityPin: (pin: string) => call<{ ok: true }>('/admin/security/pin', { method: 'PUT', body: JSON.stringify({ pin }) }),
     clearSecurityPin: () => call<{ ok: true }>('/admin/security/pin', { method: 'DELETE' }),
