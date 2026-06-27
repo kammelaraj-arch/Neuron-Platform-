@@ -149,9 +149,23 @@ export function CreateMemberWizard() {
     }
   };
 
-  const next = () => { setError(''); if (step < STEPS.length - 1) setStep(step + 1); else void create(); };
+  // Validate the current step, returning a specific message for the first missing required field
+  // (so Continue gives real feedback instead of being silently disabled).
+  const validateStep = (): string => {
+    if (step === 0) {
+      if (!relValid) return flow === 'extended' ? 'Pick the existing relative and the relationship.' : 'Choose how they’re related to you.';
+      if (!name) return 'Enter a name — Display name, or Legal first name + Surname.';
+    }
+    return '';
+  };
+  const next = () => {
+    const problem = validateStep();
+    if (problem) { setError(problem); return; }
+    setError('');
+    if (step < STEPS.length - 1) setStep(step + 1); else void create();
+  };
   const back = () => { setError(''); if (step > 0) setStep(step - 1); else router.push('/app/family'); };
-  const canNext = step === 0 ? step0Valid : true;
+  const canNext = true; // always clickable; next() validates and shows what's missing
 
   if (createdId) {
     return (
@@ -198,22 +212,25 @@ export function CreateMemberWizard() {
               </p>
             </div>
             <div>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>How are they related to you?</span>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054' }}>How are they related to you? <span style={{ color: '#D92D20' }}>*</span></span>
               <div style={{ margin: '8px 0' }}>
                 <SegmentedControl options={FLOW_OPTS} value={flow} onChange={(v) => { setFlow(v as AddFlow); setRelChoice(''); }} ariaLabel="Relationship type" />
               </div>
               <div className="anv-field-grid">
                 {flow === 'extended' && (
-                  <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={home} value={relatedTo} onChange={setRelatedTo} />
+                  <LibraryField field={{ key: 'relatedTo', label: 'Related to (existing relative)', type: 'select', options: members.map((m) => m.name) }} country={home} editing value={relatedTo} onChange={setRelatedTo} />
                 )}
-                <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'immediate' ? 'Relationship to you' : 'Direct relationship', type: 'select', options: relOptions }} country={home} value={relChoice} onChange={setRelChoice} />
+                <LibraryField field={{ key: 'relChoice', label: flow === 'social' ? 'Type of connection' : flow === 'immediate' ? 'Relationship to you' : 'Direct relationship', type: 'select', options: relOptions }} country={home} editing value={relChoice} onChange={setRelChoice} />
               </div>
             </div>
+            <div>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#344054', display: 'block', marginBottom: 8 }}>Their name <span style={{ color: '#D92D20' }}>*</span> &amp; date of birth</span>
             <div className="anv-field-grid">
-              <LibraryField field={DISPLAY_NAME_FIELD} country={home} value={displayName} onChange={setDisplayName} />
-              <LibraryField field={DOB_FIELD} country={home} value={dob} onChange={setDob} />
-              <LibraryField field={LEGAL_FIRST_FIELD} country={home} value={legalFirst} onChange={setLegalFirst} />
-              <LibraryField field={SURNAME_FIELD} country={home} value={surname} onChange={setSurname} />
+              <LibraryField field={DISPLAY_NAME_FIELD} country={home} editing value={displayName} onChange={setDisplayName} />
+              <LibraryField field={DOB_FIELD} country={home} editing value={dob} onChange={setDob} />
+              <LibraryField field={LEGAL_FIRST_FIELD} country={home} editing value={legalFirst} onChange={setLegalFirst} />
+              <LibraryField field={SURNAME_FIELD} country={home} editing value={surname} onChange={setSurname} />
+            </div>
             </div>
           </div>
         )}
@@ -225,8 +242,8 @@ export function CreateMemberWizard() {
               <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Both optional. A contact lets an adult confirm and manage their own profile.</p>
             </div>
             <div className="anv-field-grid">
-              <LibraryField field={EMAIL_FIELD} country={home} value={email} onChange={setEmail} />
-              <LibraryField field={PHONE_FIELD} country={home} value={phone} onChange={setPhone} />
+              <LibraryField field={EMAIL_FIELD} country={home} editing value={email} onChange={setEmail} />
+              <LibraryField field={PHONE_FIELD} country={home} editing value={phone} onChange={setPhone} />
             </div>
             {isMinor ? (
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '9px 12px', borderRadius: 9, background: '#FFF8EB', border: '1px solid #F5D9A8', fontSize: 12, color: '#7A5700' }}>
@@ -274,8 +291,8 @@ export function CreateMemberWizard() {
               <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Optional contact details for this connection.</p>
             </div>
             <div className="anv-field-grid">
-              <LibraryField field={EMAIL_FIELD} country={home} value={email} onChange={setEmail} />
-              <LibraryField field={PHONE_FIELD} country={home} value={phone} onChange={setPhone} />
+              <LibraryField field={EMAIL_FIELD} country={home} editing value={email} onChange={setEmail} />
+              <LibraryField field={PHONE_FIELD} country={home} editing value={phone} onChange={setPhone} />
             </div>
           </div>
         )}
@@ -286,7 +303,7 @@ export function CreateMemberWizard() {
               <h2 style={{ margin: '0 0 2px', fontSize: 20, fontWeight: 800, color: '#101828' }}>Current home address</h2>
               <p style={{ margin: 0, fontSize: 13, color: '#667085' }}>Where they live now ({REGION_COUNTRY_LABEL[home]} format). You can add documents and the rest of their details next — this is just to get started.</p>
             </div>
-            <LibraryField field={ADDRESS_FIELD} country={home} value={address} onChange={setAddress} />
+            <LibraryField field={ADDRESS_FIELD} country={home} editing value={address} onChange={setAddress} />
             <p style={{ margin: 0, fontSize: 12, color: '#98A2B3' }}>Optional — you can skip and add it later.</p>
           </div>
         )}

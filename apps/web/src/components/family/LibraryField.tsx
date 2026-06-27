@@ -20,10 +20,13 @@ const SHAREABLE = new Set(['text', 'phone', 'email', 'select', 'date', 'textarea
 // One shared registry of control-library controls for the whole app surface.
 const registry = createDefaultRegistry();
 
-export function LibraryField({ field, country, value, onChange, circleId = 'profile', locale }: {
+export function LibraryField({ field, country, value, onChange, circleId = 'profile', locale, editing }: {
   field: RecordField; country: RegionCode; value: string; onChange: (v: string) => void; circleId?: string;
   /** Locale override so labels/help/validation translate by the user's selected language. */
   locale?: string;
+  /** Force the field to stay editable (no read-only/✎ flip). Used in capture flows like the
+   *  Create wizard, where every field should be a live input, not a view-with-edit affordance. */
+  editing?: boolean;
 }) {
   // Contract carries the metadata (label, the assigned control id, validation, format,
   // classification); the live value flows via props.
@@ -43,7 +46,7 @@ export function LibraryField({ field, country, value, onChange, circleId = 'prof
   // A date is built across three dropdowns (day · month · year); if we flipped it to read-only the
   // moment it became complete, the field would switch under the user's hands mid-entry (the month
   // pick "wouldn't hold"). So dates stay editable inline; other fields keep the view+✎ affordance.
-  const hasValue = value != null && String(value).trim() !== '' && field.type !== 'date';
+  const hasValue = !editing && value != null && String(value).trim() !== '' && field.type !== 'date';
   const shareable = SHAREABLE.has(field.type);
   return (
     <ThemeProvider>
