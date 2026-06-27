@@ -25,13 +25,18 @@ const nextConfig: NextConfig = {
   // compatible with the app (inline styles; API fetch; data/blob images for previews & scans).
   async headers() {
     const api = process.env['NEXT_PUBLIC_API_URL'] || 'https://api.anvaya.one';
+    // Google Maps JS (optional map/Street-View address picker) loads its script + workers + tiles +
+    // fonts from these Google origins; without them the CSP blocks the map entirely. Tiles are images
+    // (covered by img-src https:). Everything else stays locked to 'self' + our API.
+    const gmapsScript = 'https://maps.googleapis.com https://maps.gstatic.com';
     const csp = [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline'",
-      "style-src 'self' 'unsafe-inline'",
+      `script-src 'self' 'unsafe-inline' ${gmapsScript}`,
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "img-src 'self' data: blob: https:",
-      "font-src 'self' data:",
-      `connect-src 'self' ${api}`,
+      "font-src 'self' data: https://fonts.gstatic.com",
+      `connect-src 'self' ${api} ${gmapsScript}`,
+      "worker-src 'self' blob:",
       "frame-ancestors 'none'",
       "object-src 'none'",
       "base-uri 'self'",
