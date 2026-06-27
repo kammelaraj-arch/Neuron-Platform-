@@ -58,6 +58,9 @@ async function getJson(url: string, headers?: Record<string, string>): Promise<u
 }
 
 const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+// Same shape, but matched ANYWHERE in a longer string so we can pull the postcode out of a full
+// free-text address ("160 White Lion Road, Amersham, HP7 9NQ") for the keyless postcodes.io path.
+const UK_POSTCODE_IN = /[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}/i;
 
 // UK — house-level via Ideal Postcodes when IDEAL_POSTCODES_KEY is set; otherwise area-level
 // via postcodes.io (keyless). Ideal Postcodes returns full premises, each with a UDPRN — the
@@ -90,15 +93,19 @@ async function lookupIdeal(q: string, key: string): Promise<AddressCandidate[]> 
 async function lookupUK(q: string, idealKey?: string): Promise<AddressCandidate[]> {
   if (idealKey) return lookupIdeal(q, idealKey);
   const term = q.trim();
-  if (UK_POSTCODE.test(term)) {
-    const data = await getJson(`https://api.postcodes.io/postcodes/${encodeURIComponent(term)}`) as { result?: Record<string, string> } | null;
+  // A full UK postcode, either on its own OR embedded in a longer free-text address, resolves to
+  // the area record (ward/district/county) via postcodes.io — house-level needs the Ideal key.
+  const embedded = term.match(UK_POSTCODE_IN)?.[0];
+  if (UK_POSTCODE.test(term) || embedded) {
+    const pc = (UK_POSTCODE.test(term) ? term : embedded) as string;
+    const data = await getJson(`https://api.postcodes.io/postcodes/${encodeURIComponent(pc)}`) as { result?: Record<string, string> } | null;
     const r = data?.result;
-    if (!r) return [];
-    return [{
+    if (r) return [{
       label: [r.admin_ward, r.admin_district, r.postcode].filter(Boolean).join(', '),
       city: r.admin_district || r.parliamentary_constituency, county: r.admin_county || undefined,
       postcode: r.postcode, country: r.country,
     }];
+    // Embedded postcode didn't resolve — fall through to the autocomplete path below.
   }
   const data = await getJson(`https://api.postcodes.io/postcodes/${encodeURIComponent(term)}/autocomplete`) as { result?: string[] | null } | null;
   const list = data?.result ?? [];
@@ -267,9 +274,13 @@ export async function lookupAddress(region: RegionCode, q: string, keys: Address
     return census.length ? census : lookupNominatim(q, region);
   }
   if (region === 'UK') {
-    if (keys.googleMapsKey) { const g = await lookupGooglePlaces(q, region, keys.googleMapsKey); if (g.length) return g; }
+    // UK is postcode-led: Ideal Postcodes (keyed, house-level) → postcodes.io (free, area-level)
+    // are the official sources and are PREFERRED over Google so UK addresses render in the proper
+    // UK shape (no state/district-from-map). Google is only a last resort if both return nothing.
     const uk = await lookupUK(q, keys.idealKey);
-    return uk.length ? uk : lookupNominatim(q, region);
+    if (uk.length) return uk;
+    if (keys.googleMapsKey) { const g = await lookupGooglePlaces(q, region, keys.googleMapsKey); if (g.length) return g; }
+    return lookupNominatim(q, region);
   }
   if (keys.googleMapsKey) { const g = await lookupGooglePlaces(q, region, keys.googleMapsKey); if (g.length) return g; }
   return lookupNominatim(q, region);

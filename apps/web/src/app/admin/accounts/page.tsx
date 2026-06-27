@@ -52,6 +52,18 @@ export default function AccountsPage() {
       window.location.href = '/signup';
     } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not reset the platform.'); setBusy(''); }
   };
+  const resetPassword = async (a: PlatformAccount) => {
+    if (typeof window === 'undefined') return;
+    const pw = window.prompt(`Set a new password for ${a.email}.\n\nThey can sign in with it immediately and change it later. Minimum 8 characters.`);
+    if (pw === null) return;
+    const trimmed = pw.trim();
+    if (trimmed.length < 8) { setMsg('Password must be at least 8 characters.'); return; }
+    setBusy(a.id); setMsg('');
+    try {
+      await api.admin.setAccountPassword(a.id, trimmed);
+      setMsg(`Password reset for ${a.email}.`);
+    } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not reset the password.'); } finally { setBusy(''); }
+  };
   const remove = async (a: PlatformAccount) => {
     if (typeof window !== 'undefined' && !window.confirm(`FULL DELETE — ${a.email}\n\nThis permanently erases the account AND all its family data (profiles, documents, addresses, relationships) across every region. For testing. This cannot be undone.\n\nProceed?`)) return;
     setBusy(a.id); setMsg('');
@@ -129,16 +141,17 @@ export default function AccountsPage() {
                       <span>{a.lastLogin ? `Last seen ${whenStr(a.lastLogin)}` : 'Never signed in'}</span>
                     </div>
                   </div>
-                  {!a.isSelf && (
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      {suspended ? (
-                        <button type="button" className="anv-btn" disabled={busy === a.id} onClick={() => void setStatus(a, 'active')}><Icon name="check" size={14} /> Reactivate</button>
-                      ) : (
-                        <button type="button" className="anv-btn" disabled={busy === a.id} onClick={() => void setStatus(a, 'suspended')} style={{ color: '#9A6700' }}><Icon name="lock" size={14} color="#9A6700" /> Hold</button>
-                      )}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button type="button" className="anv-btn" disabled={busy === a.id} onClick={() => void resetPassword(a)}><Icon name="lock" size={14} /> Reset password</button>
+                    {!a.isSelf && (suspended ? (
+                      <button type="button" className="anv-btn" disabled={busy === a.id} onClick={() => void setStatus(a, 'active')}><Icon name="check" size={14} /> Reactivate</button>
+                    ) : (
+                      <button type="button" className="anv-btn" disabled={busy === a.id} onClick={() => void setStatus(a, 'suspended')} style={{ color: '#9A6700' }}><Icon name="lock" size={14} color="#9A6700" /> Hold</button>
+                    ))}
+                    {!a.isSelf && (
                       <button type="button" className="anv-btn" disabled={busy === a.id} onClick={() => void remove(a)} style={{ color: '#B42318', borderColor: '#FDA29B' }}><Icon name="delete" size={14} color="#B42318" /> Delete</button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               );
             })}

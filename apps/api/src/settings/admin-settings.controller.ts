@@ -90,6 +90,18 @@ export class AdminSettingsController {
     return { ok: true, status };
   }
 
+  /** Reset an account's password (admin support action). The new password is hashed (bcrypt) — never
+   *  stored in the clear. Admin-only; audited. */
+  @Patch('accounts/:id/password')
+  async setAccountPassword(@CurrentUser() p: Principal, @Param('id') id: string, @Body() b: { password?: string }) {
+    await this.assertAdmin(p);
+    const pw = (b?.password ?? '').trim();
+    if (pw.length < 8) throw new BadRequestException('Password must be at least 8 characters.');
+    const passwordHash = await bcrypt.hash(pw, 10);
+    await this.router.common().update(s.users).set({ passwordHash, mustChangePassword: false, updatedBy: p.userId, updatedAt: Date.now() }).where(eq(s.users.id, id));
+    return { ok: true };
+  }
+
   /** FULL delete (testing): purge the account AND all its family data across every region cell —
    *  records, files, identity claims, relationship edges, requests, memberships, crypto keys,
    *  persons, the circle(s) and organisation(s) — then the login + account links in Common. A real

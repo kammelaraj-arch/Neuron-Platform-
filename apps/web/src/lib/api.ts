@@ -383,6 +383,9 @@ export const api = {
     setAccountStatus: (id: string, status: 'active' | 'suspended') =>
       call<{ ok: true; status: string }>(`/admin/accounts/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
     deleteAccount: (id: string) => call<{ ok: true; purged?: number }>(`/admin/accounts/${id}`, { method: 'DELETE' }),
+    // Reset an account's password (admin support action) — hashed server-side, never stored plain.
+    setAccountPassword: (id: string, password: string) =>
+      call<{ ok: true }>(`/admin/accounts/${id}/password`, { method: 'PATCH', body: JSON.stringify({ password }) }),
     // Factory reset (testing) — delete ALL accounts + family data across every cell. Irreversible.
     resetAll: () => call<{ ok: true }>('/admin/reset', { method: 'POST' }),
     securityPinStatus: () => call<{ configured: boolean }>('/admin/security/pin'),
