@@ -109,10 +109,13 @@ async function lookupUK(q: string, idealKey?: string): Promise<AddressCandidate[
 //   1. Autocomplete — predictions (place id + description) as the user types.
 //   2. Place Details — resolve the chosen prediction to a full structured address + coordinates.
 interface GooglePrediction { description: string; place_id: string }
+const REGION_CC2: Record<string, string> = { IN: 'in', US: 'us', UK: 'gb' };
 async function lookupGooglePlaces(q: string, region: RegionCode, key: string): Promise<AddressCandidate[]> {
-  const cc = region === 'IN' ? 'in' : 'us';
-  // `types=address` biases to full street addresses; `components` restricts to the country.
-  const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(q)}&types=address&components=country:${cc}&key=${key}`;
+  const cc = REGION_CC2[region] ?? 'in';
+  // No `types` filter: return EVERYTHING (named buildings / apartments / establishments AND street
+  // addresses), so a query like "Sri Sumedha, Mothi Nagar" surfaces the building, not just the road.
+  // `components` restricts to the country. Place Details (on select) fills the full structured address.
+  const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(q)}&components=country:${cc}&key=${key}`;
   const data = await getJson(url) as { predictions?: GooglePrediction[]; status?: string; error_message?: string } | null;
   if (data?.status && data.status !== 'OK' && data.status !== 'ZERO_RESULTS') {
     // Surface a key/billing/enablement problem to the cell log instead of failing silently.

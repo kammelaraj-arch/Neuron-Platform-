@@ -22,13 +22,15 @@ interface GGeometry { location?: GLatLng }
 interface GPlace { geometry?: GGeometry; address_components?: GComponent[]; formatted_address?: string }
 interface GResult { address_components: GComponent[]; formatted_address: string }
 interface GMarker { getPosition(): GLatLng | null; setPosition(p: { lat: number; lng: number }): void; addListener(ev: string, cb: () => void): void }
-interface GMap { setCenter(p: { lat: number; lng: number }): void; setZoom(z: number): void; addListener(ev: string, cb: (e: { latLng: GLatLng }) => void): void }
+interface GPano { setPosition(p: { lat: number; lng: number }): void; setVisible(v: boolean): void; addListener(ev: string, cb: () => void): void }
+interface GMap { setCenter(p: { lat: number; lng: number }): void; setZoom(z: number): void; setStreetView(pano: GPano): void; addListener(ev: string, cb: (e: { latLng: GLatLng }) => void): void }
 interface GAutocomplete { addListener(ev: string, cb: () => void): void; getPlace(): GPlace; bindTo(k: string, m: GMap): void }
 interface GGeocoder { geocode(req: { location: { lat: number; lng: number } }, cb: (res: GResult[] | null, status: string) => void): void }
 interface GMapsApi {
   Map: new (el: HTMLElement, opts: Record<string, unknown>) => GMap;
   Marker: new (opts: Record<string, unknown>) => GMarker;
   Geocoder: new () => GGeocoder;
+  StreetViewPanorama: new (el: HTMLElement, opts: Record<string, unknown>) => GPano;
   places: { Autocomplete: new (el: HTMLInputElement, opts: Record<string, unknown>) => GAutocomplete };
 }
 const mapsApi = (): GMapsApi | undefined => (typeof window === 'undefined' ? undefined : (window as unknown as { google?: { maps?: GMapsApi } }).google?.maps);
@@ -89,21 +91,30 @@ export function GoogleAddressPicker({ apiKey, region, initial, onPick, onClose }
   onPick: (a: PickedAddress) => void; onClose: () => void;
 }) {
   const mapRef = useRef<HTMLDivElement | null>(null);
+  const panoRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const markerRef = useRef<GMarker | null>(null);
   const mapObjRef = useRef<GMap | null>(null);
+  const panoObjRef = useRef<GPano | null>(null);
   const geocoderRef = useRef<GGeocoder | null>(null);
   const [picked, setPicked] = useState<PickedAddress | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [showPano, setShowPano] = useState(false);
 
-  // Reverse-geocode a point (pin drag / map click) into structured fields.
+  // Reverse-geocode a point (pin drag / map click) into structured fields; keep Street View on it.
   const reverse = (lat: number, lng: number) => {
+    panoObjRef.current?.setPosition({ lat, lng });
     const g = geocoderRef.current;
     if (!g) { setPicked((p) => ({ ...(p ?? { line1: '', line2: '', city: '', district: '', state: '', postcode: '' }), latitude: lat, longitude: lng })); return; }
     g.geocode({ location: { lat, lng } }, (res, st) => {
       if (st === 'OK' && res && res[0]) setPicked(toAddress(res[0].address_components, region, res[0].formatted_address, lat, lng));
       else setPicked((p) => ({ ...(p ?? { line1: '', line2: '', city: '', district: '', state: '', postcode: '' }), latitude: lat, longitude: lng }));
     });
+  };
+  const toggleStreetView = () => {
+    const pano = panoObjRef.current; if (!pano) return;
+    const next = !showPano; setShowPano(next); pano.setVisible(next);
+    if (next && picked?.latitude != null && picked.longitude != null) pano.setPosition({ lat: picked.latitude, lng: picked.longitude });
   };
 
   useEffect(() => {
@@ -114,10 +125,18 @@ export function GoogleAddressPicker({ apiKey, region, initial, onPick, onClose }
       if (!maps || !mapRef.current) { setStatus('error'); return; }
       const center = initial ?? REGION_CENTER[region] ?? { lat: 20, lng: 0, zoom: 2 };
       const zoom = initial ? 16 : (REGION_CENTER[region]?.zoom ?? 2);
-      const map = new maps.Map(mapRef.current, { center: { lat: center.lat, lng: center.lng }, zoom, mapTypeControl: false, streetViewControl: false, fullscreenControl: false });
+      const map = new maps.Map(mapRef.current, { center: { lat: center.lat, lng: center.lng }, zoom, mapTypeControl: false, streetViewControl: true, fullscreenControl: false });
       const marker = new maps.Marker({ map, position: { lat: center.lat, lng: center.lng }, draggable: true });
       const geocoder = new maps.Geocoder();
       mapObjRef.current = map; markerRef.current = marker; geocoderRef.current = geocoder;
+      // Street View panorama, linked to the map's pegman and our toggle. Starts hidden.
+      if (panoRef.current) {
+        const pano = new maps.StreetViewPanorama(panoRef.current, { position: { lat: center.lat, lng: center.lng }, pov: { heading: 165, pitch: 0 }, visible: false, enableCloseButton: false });
+        map.setStreetView(pano);
+        // Dragging the pegman into Street View should reveal our panel; closing it hides it.
+        pano.addListener('visible_changed', () => undefined);
+        panoObjRef.current = pano;
+      }
       // Drag the pin or click the map → move marker + reverse-geocode.
       marker.addListener('dragend', () => { const pos = marker.getPosition(); if (pos) reverse(pos.lat(), pos.lng()); });
       map.addListener('click', (e) => { const lat = e.latLng.lat(), lng = e.latLng.lng(); marker.setPosition({ lat, lng }); reverse(lat, lng); });
@@ -130,7 +149,7 @@ export function GoogleAddressPicker({ apiKey, region, initial, onPick, onClose }
           const loc = place.geometry?.location;
           if (!loc) return;
           const lat = loc.lat(), lng = loc.lng();
-          map.setCenter({ lat, lng }); map.setZoom(17); marker.setPosition({ lat, lng });
+          map.setCenter({ lat, lng }); map.setZoom(17); marker.setPosition({ lat, lng }); panoObjRef.current?.setPosition({ lat, lng });
           if (place.address_components) setPicked(toAddress(place.address_components, region, place.formatted_address ?? '', lat, lng));
           else reverse(lat, lng);
         });
@@ -154,15 +173,26 @@ export function GoogleAddressPicker({ apiKey, region, initial, onPick, onClose }
           <button type="button" className="anv-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={15} /></button>
         </div>
         <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
-          <input ref={inputRef} data-util className="anv-input" placeholder="Search a place, street or area…" aria-label="Search a place" />
-          <div ref={mapRef} style={{ width: '100%', height: 340, borderRadius: 12, background: '#EEF1F5', overflow: 'hidden' }} />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input ref={inputRef} data-util className="anv-input" placeholder="Search a place, street or area…" aria-label="Search a place" style={{ flex: 1 }} />
+            {status === 'ready' && (
+              <button type="button" className="anv-btn" onClick={toggleStreetView} title="See the location at street level" style={showPano ? { borderColor: colors.blue600, color: colors.blue600 } : undefined}>
+                <Icon name="eye" size={14} color={showPano ? colors.blue600 : colors.neutral700} /> Street View
+              </button>
+            )}
+          </div>
+          {/* Map + Street View share the same box; the pano shows over the map when toggled on. */}
+          <div style={{ position: 'relative', width: '100%', height: 340, borderRadius: 12, overflow: 'hidden', background: '#EEF1F5' }}>
+            <div ref={mapRef} style={{ width: '100%', height: '100%' }} />
+            <div ref={panoRef} style={{ position: 'absolute', inset: 0, display: showPano ? 'block' : 'none' }} />
+          </div>
           {status === 'error' && (
             <div style={{ padding: '10px 12px', background: '#FEF3F2', border: '1px solid #FECDCA', borderRadius: 10, fontSize: 12.5, color: '#B42318' }}>
               <b>The map couldn’t load.</b> You can still find and select this address with the <b>Search</b> box on the previous screen — close this and type the address there. <br />
               <span style={{ color: '#9A3B34' }}>(Admin: enable the Maps JavaScript API + Places API on the Google key and allow <code>anvaya.one</code> as a referrer to turn the map on.)</span>
             </div>
           )}
-          <p style={{ margin: 0, fontSize: 12, color: colors.neutral500 }}>Search above, then drag the pin or tap the map to set the exact spot.</p>
+          <p style={{ margin: 0, fontSize: 12, color: colors.neutral500 }}>Search above, then drag the pin or tap the map to set the exact spot. Use <b>Street View</b> (or drag the pegman) to confirm the building.</p>
           {summary && (
             <div style={{ padding: '10px 12px', background: '#F0F6FF', border: '1px solid #D6E4FF', borderRadius: 10, fontSize: 13, color: colors.neutral900 }}>
               <Icon name="place" size={13} color={colors.blue600} /> {summary}
