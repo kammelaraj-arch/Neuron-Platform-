@@ -16,6 +16,41 @@ import { Breadcrumbs } from '@/components/family/Breadcrumbs';
 import { useOnboarding } from '@/context/onboarding';
 import { api, apiEnabled } from '@/lib/api';
 
+// Hosted countries → their region cell (mirrors the wizard/profile mapping).
+const COUNTRY_REGION: Record<string, RegionCode> = { India: 'IN', 'United Kingdom': 'UK', 'United States': 'US' };
+
+// Resolve the COUNTRY of the currently-selected profile so the Information Library tree loads that
+// country's document types (India profile → Indian types, UK → UK types). Selection follows the
+// route: /app/family/{id} is that member; anything else is your own profile. Falls back to the
+// account region while loading or on error.
+function useActiveProfileRegion(pathname: string, fallback: RegionCode): RegionCode {
+  const [region, setRegion] = useState<RegionCode>(fallback);
+  useEffect(() => {
+    if (!apiEnabled()) { setRegion(fallback); return; }
+    let cancelled = false;
+    const m = pathname.match(/^\/app\/family\/([^/]+)/);
+    const personId = m && m[1] && m[1] !== 'new' ? m[1] : null;
+    (async () => {
+      try {
+        if (personId) {
+          const me = await api.me();
+          if (!me.circleId) return;
+          const d = await api.family.memberDetail(me.circleId, personId);
+          const r = (d.countryOfResidence && COUNTRY_REGION[d.countryOfResidence]) || d.region || fallback;
+          if (!cancelled) setRegion(r);
+        } else {
+          const me = await api.profile.me();
+          const c = me.person?.attributes?.countryOfResidence;
+          const r = (typeof c === 'string' && COUNTRY_REGION[c]) || (me.user?.region as RegionCode) || fallback;
+          if (!cancelled) setRegion(r);
+        }
+      } catch { if (!cancelled) setRegion(fallback); }
+    })();
+    return () => { cancelled = true; };
+  }, [pathname, fallback]);
+  return region;
+}
+
 function Ico({ d }: { d: string }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -172,6 +207,8 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { account, fullName, signOut, region } = useOnboarding();
+  // The Information Library follows the SELECTED profile's country, not just the account region.
+  const activeRegion = useActiveProfileRegion(pathname, region);
   const [open, setOpen] = useState(false);
 
   const handleSignOut = async () => {
@@ -191,7 +228,7 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
             <span className="fam-brand-mark"><BrandGlyph size={22} /></span>
             <span><strong>Anvaya</strong><span className="fam-brand-sub">your family, organised</span></span>
           </Link>
-          <NavLinks pathname={pathname} region={region} fullName={fullName || ''} onNavigate={() => setOpen(false)} />
+          <NavLinks pathname={pathname} region={activeRegion} fullName={fullName || ''} onNavigate={() => setOpen(false)} />
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--fam-ink)' }}>
             {account && (
               <div className="fam-account" style={{ marginTop: 0 }}>

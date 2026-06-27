@@ -249,7 +249,7 @@ export interface AddRelativeResult { personId: string; decision: 'link_existing'
 export interface RelativeDetail {
   personId: string; displayName: string; legalFirstName: string | null; surname: string | null; maritalName: string | null;
   gender: string; assuranceLevel: string; hasAccount: boolean; emails: string[]; phones: string[];
-  dob?: string; countryOfBirth?: string; label?: string; hindi?: string; relationship?: string; since?: number;
+  dob?: string; countryOfBirth?: string; countryOfResidence?: string; region?: RegionCode; label?: string; hindi?: string; relationship?: string; since?: number;
 }
 
 // Per-fabric configuration management (data sources + typed connection config).

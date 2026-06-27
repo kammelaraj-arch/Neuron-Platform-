@@ -441,7 +441,7 @@ export class FamilyService {
   async memberDetail(circleId: string, p: Principal, personId: string): Promise<{
     personId: string; displayName: string; legalFirstName: string | null; surname: string | null; maritalName: string | null;
     gender: string; assuranceLevel: string; hasAccount: boolean; emails: string[]; phones: string[];
-    dob?: string; countryOfBirth?: string; label?: string; hindi?: string; relationship?: string; since?: number;
+    dob?: string; countryOfBirth?: string; countryOfResidence?: string; region?: RegionCode; label?: string; hindi?: string; relationship?: string; since?: number;
   }> {
     const db = this.router.db(p.region);
     const person = await this.findCirclePerson(p, circleId, personId);
@@ -449,9 +449,11 @@ export class FamilyService {
     const names = await revealPersonNames(this.keys, person);
     let dob: string | undefined;
     let countryOfBirth: string | undefined;
+    let countryOfResidence: string | undefined;
     const a = await this.openAttrs(person);
     if (typeof a.dob === 'string') dob = a.dob;
     if (typeof a.countryOfBirth === 'string') countryOfBirth = a.countryOfBirth;
+    if (typeof a.countryOfResidence === 'string') countryOfResidence = a.countryOfResidence;
     const k = await this.kinshipTo(circleId, p, personId);
     const mem = (await db.select().from(s.memberships).where(and(eq(s.memberships.circleId, circleId), eq(s.memberships.personId, personId))))[0];
     const out = {
@@ -468,6 +470,10 @@ export class FamilyService {
     } as Awaited<ReturnType<FamilyService['memberDetail']>>;
     if (dob) out.dob = dob;
     if (countryOfBirth) out.countryOfBirth = countryOfBirth;
+    if (countryOfResidence) out.countryOfResidence = countryOfResidence;
+    // The member's residency region (where their Person is stored) — drives the country-specific
+    // Information Library tree when this profile is selected.
+    if (person.region) out.region = person.region as RegionCode;
     if (k.label) out.label = k.label;
     if (k.hindi) out.hindi = k.hindi;
     if (mem?.relationship) out.relationship = mem.relationship;
