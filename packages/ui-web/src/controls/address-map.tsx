@@ -147,7 +147,8 @@ export function GoogleAddressPicker({ apiKey, region, initial, onPick, onClose }
           <div ref={mapRef} style={{ width: '100%', height: 340, borderRadius: 12, background: '#EEF1F5', overflow: 'hidden' }} />
           {status === 'error' && (
             <div style={{ padding: '10px 12px', background: '#FEF3F2', border: '1px solid #FECDCA', borderRadius: 10, fontSize: 12.5, color: '#B42318' }}>
-              The map couldn’t load. Check the Maps JavaScript API + Places API are enabled on the key and that anvaya.one is an allowed referrer.
+              <b>The map couldn’t load.</b> You can still find and select this address with the <b>Search</b> box on the previous screen — close this and type the address there. <br />
+              <span style={{ color: '#9A3B34' }}>(Admin: enable the Maps JavaScript API + Places API on the Google key and allow <code>anvaya.one</code> as a referrer to turn the map on.)</span>
             </div>
           )}
           <p style={{ margin: 0, fontSize: 12, color: colors.neutral500 }}>Search above, then drag the pin or tap the map to set the exact spot.</p>

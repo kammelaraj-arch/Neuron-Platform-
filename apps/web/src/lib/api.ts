@@ -427,6 +427,9 @@ export const api = {
     reverse: (lat: number, lng: number, region?: RegionCode) => call<{ candidate: AddressCandidate | null }>(`/address/reverse?lat=${lat}&lng=${lng}${region ? `&region=${region}` : ''}`),
     // Whether an interactive Google map is configured for this region (+ the browser key if so).
     mapConfig: (region?: RegionCode) => call<AddressMapConfig>(`/address/map-config${region ? `?region=${region}` : ''}`),
+    // Provider + (with probe) a LIVE check of the Google key — confirms Places works end-to-end.
+    provider: (region?: RegionCode, probe?: boolean) =>
+      call<{ region: RegionCode; provider: string; configured: boolean; google?: { ok: boolean; status: string; message?: string } }>(`/address/provider?${region ? `region=${region}&` : ''}${probe ? 'probe=1' : ''}`),
   },
   ops: {
     cells: () => call<CellsHealth>('/ops/cells'),

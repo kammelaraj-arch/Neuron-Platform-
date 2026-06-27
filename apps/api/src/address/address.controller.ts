@@ -6,7 +6,7 @@ import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import type { Principal } from '../auth/auth.service';
 import { SettingsService } from '../settings/settings.service';
-import { lookupAddress, resolveAddress, reverseAddress, providerInfo, type AddressCandidate, type AddressKeys } from './address.providers';
+import { lookupAddress, resolveAddress, reverseAddress, providerInfo, probeGoogleStatus, type AddressCandidate, type AddressKeys } from './address.providers';
 
 const REGIONS = ['IN', 'UK', 'US'] as const;
 const pickRegion = (region: string | undefined, fallback: Principal['region']): Principal['region'] =>
@@ -25,10 +25,16 @@ export class AddressController {
     return { ...(googleMapsKey ? { googleMapsKey } : {}), ...(idealKey ? { idealKey } : {}) };
   }
 
-  /** Which address provider this region's fabric uses, and whether it's configured. */
+  /** Which address provider this region's fabric uses, whether it's configured, and — when a Google
+   *  key is set — a LIVE probe of that key (so the admin can confirm Places works end-to-end, or see
+   *  the exact Google error). Use `?probe=1` to run the live check. */
   @Get('provider')
-  async provider(@CurrentUser() p: Principal) {
-    return { region: p.region, ...providerInfo(p.region, await this.keys(p.region)) };
+  async provider(@CurrentUser() p: Principal, @Query('region') region?: string, @Query('probe') probe?: string) {
+    const r = pickRegion(region, p.region);
+    const keys = await this.keys(r);
+    const info = providerInfo(r, keys);
+    const google = probe && keys.googleMapsKey ? await probeGoogleStatus(keys.googleMapsKey) : undefined;
+    return { region: r, ...info, ...(google ? { google } : {}) };
   }
 
   /** Search addresses for a region. Defaults to the caller's region, but an explicit `region`

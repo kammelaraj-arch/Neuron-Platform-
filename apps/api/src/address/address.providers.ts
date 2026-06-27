@@ -143,6 +143,18 @@ function mapGoogle(res: GoogleResult, region: RegionCode): AddressCandidate {
   return base;
 }
 
+// Live end-to-end probe of the Google key: actually calls Places Autocomplete and reports the real
+// status, so the admin can SEE whether address search will work (OK) or exactly why it won't
+// (REQUEST_DENIED = API not enabled / referrer-blocked; OVER_QUERY_LIMIT / billing). No guessing.
+export async function probeGoogleStatus(key: string): Promise<{ ok: boolean; status: string; message?: string }> {
+  const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=hyderabad&key=${key}`;
+  const data = await getJson(url) as { status?: string; error_message?: string } | null;
+  if (!data) return { ok: false, status: 'NO_RESPONSE', message: 'No response from Google (network/proxy).' };
+  const status = data.status ?? 'UNKNOWN';
+  const ok = status === 'OK' || status === 'ZERO_RESULTS';
+  return { ok, status, ...(data.error_message ? { message: data.error_message } : {}) };
+}
+
 // Resolve a Google Places prediction (place id) to its full structured address + coordinates.
 async function resolveGooglePlace(placeId: string, region: RegionCode, key: string): Promise<AddressCandidate | null> {
   const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=address_component,formatted_address,geometry&key=${key}`;
@@ -229,20 +241,27 @@ async function lookupUSCensus(q: string): Promise<AddressCandidate[]> {
 
 export async function lookupAddress(region: RegionCode, q: string, keys: AddressKeys): Promise<AddressCandidate[]> {
   if (!q || !q.trim()) return [];
-  if (region === 'UK') return lookupUK(q, keys.idealKey);
-  // India / US: Google Places when a key is configured (full street-level addresses); otherwise the
-  // official free providers (India Post PIN directory / US Census), with OpenStreetMap as backup.
+  // Google Places gives the richest, street-level results WHEN the key is healthy (Places API
+  // enabled + referrer/billing ok). It can silently fail (REQUEST_DENIED / zero predictions), so it
+  // is NEVER the only path: if it returns nothing we always fall back to the free, keyless official
+  // providers (India Post PIN / US Census / postcodes.io) and OpenStreetMap. Address search works
+  // regardless of the Google key's state.
   if (region === 'IN') {
-    if (keys.googleMapsKey) return lookupGooglePlaces(q, region, keys.googleMapsKey);
+    if (keys.googleMapsKey) { const g = await lookupGooglePlaces(q, region, keys.googleMapsKey); if (g.length) return g; }
     const pin = await lookupIndiaPost(q);
     return pin.length ? pin : lookupNominatim(q, region);
   }
   if (region === 'US') {
-    if (keys.googleMapsKey) return lookupGooglePlaces(q, region, keys.googleMapsKey);
+    if (keys.googleMapsKey) { const g = await lookupGooglePlaces(q, region, keys.googleMapsKey); if (g.length) return g; }
     const census = await lookupUSCensus(q);
     return census.length ? census : lookupNominatim(q, region);
   }
-  if (keys.googleMapsKey) return lookupGooglePlaces(q, region, keys.googleMapsKey);
+  if (region === 'UK') {
+    if (keys.googleMapsKey) { const g = await lookupGooglePlaces(q, region, keys.googleMapsKey); if (g.length) return g; }
+    const uk = await lookupUK(q, keys.idealKey);
+    return uk.length ? uk : lookupNominatim(q, region);
+  }
+  if (keys.googleMapsKey) { const g = await lookupGooglePlaces(q, region, keys.googleMapsKey); if (g.length) return g; }
   return lookupNominatim(q, region);
 }
 
