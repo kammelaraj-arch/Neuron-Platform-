@@ -4,7 +4,7 @@
 // Active route highlight via usePathname. Wraps content in ThemeProvider so anv-* controls
 // render. Onboarding state comes from the root provider.
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -13,7 +13,6 @@ import { FAMILY_MENU, FAMILY_SECTIONS, SECTION_ORDER } from '@/lib/family-menu';
 import { INFO_LIBRARY } from '@/lib/info-library';
 import type { RegionCode } from '@anvaya/contracts';
 import { Breadcrumbs } from '@/components/family/Breadcrumbs';
-import { AccountSwitcher } from '@/components/family/AccountSwitcher';
 import { useOnboarding } from '@/context/onboarding';
 import { api, apiEnabled } from '@/lib/api';
 
@@ -35,6 +34,65 @@ function BrandGlyph({ size = 22 }: { size?: number }) {
       </g>
       <g fill="#fff"><circle cx="32" cy="17.5" r="5.6" /><circle cx="18.5" cy="47" r="5.6" /><circle cx="45.5" cy="47" r="5.6" /></g>
     </svg>
+  );
+}
+
+// Profile switcher — "My profile" becomes a dropdown of the profiles you can view/manage (yourself
+// + your family members). Default is your own; selecting a member opens their profile. The
+// Information Library below then loads for the selected profile's country.
+function ProfileSwitcher({ fullName, active, onNavigate }: { fullName: string; active: boolean; onNavigate?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [members, setMembers] = useState<{ personId: string; name: string }[]>([]);
+  useEffect(() => {
+    if (!apiEnabled()) return;
+    api.me().then((m) => {
+      if (m.circleId) api.family.relatives(m.circleId).then((rs) => setMembers(rs.map((r) => ({ personId: r.personId, name: r.name })))).catch(() => undefined);
+    }).catch(() => undefined);
+  }, []);
+  return (
+    <div className="fam-libcat-wrap">
+      <button type="button" className={`fam-nav-item${active ? ' is-active' : ''}`} style={{ width: '100%' }} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Ico d="M12 12a4 4 0 100-8 4 4 0 000 8zM6 20a6 6 0 0112 0" />
+        <span style={{ flex: 1, textAlign: 'left' }}>My profile</span>
+        <svg className={`fam-libcat-chev${open ? ' is-open' : ''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
+      </button>
+      {open && (
+        <div className="fam-libtypes">
+          <Link href="/app/profile" onClick={() => { setOpen(false); onNavigate?.(); }} className="fam-libtype"><b>My profile</b>{fullName ? ` · ${fullName}` : ''}</Link>
+          {members.map((m) => (
+            <Link key={m.personId} href={`/app/family/${m.personId}`} onClick={() => { setOpen(false); onNavigate?.(); }} className="fam-libtype">{m.name}</Link>
+          ))}
+          {members.length === 0 && <span className="fam-libtype" style={{ opacity: 0.6 }}>No other profiles yet</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Sensitivity level selector (0–3). Level 0 = open (default). Levels 1–3 cover increasingly
+// sensitive information and will require a PIN / OTP step-up (the gating arrives with the levels build).
+const LEVEL_NAMES = ['Open', 'Personal', 'Sensitive', 'Restricted'];
+function LevelSelector() {
+  const [open, setOpen] = useState(false);
+  const [level, setLevel] = useState(0);
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex' }}>
+      <button type="button" onClick={() => setOpen((o) => !o)} title="Information sensitivity level — click to change (0–3)"
+        style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', color: '#7C3AED', background: 'rgba(124,58,237,.12)', borderRadius: 999, padding: '2px 8px', border: 'none', cursor: 'pointer' }}>
+        LEVEL {level} ▾
+      </button>
+      {open && (
+        <div style={{ position: 'absolute', top: '130%', left: 0, zIndex: 30, minWidth: 184, background: '#fff', border: '1px solid #E4E7EC', borderRadius: 10, boxShadow: '0 10px 28px rgba(16,24,40,.18)', padding: 6 }}>
+          {[0, 1, 2, 3].map((n) => (
+            <button key={n} type="button" onClick={() => { setLevel(n); setOpen(false); }}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', textAlign: 'left', border: 'none', background: n === level ? 'rgba(124,58,237,.08)' : 'transparent', borderRadius: 8, padding: '7px 9px', cursor: 'pointer', fontSize: 12, color: '#1F2A3D' }}>
+              <b>L{n}</b> {LEVEL_NAMES[n]}{n > 0 ? <span style={{ marginLeft: 'auto', fontSize: 10, color: '#98A2B3' }}>🔒 PIN</span> : null}
+            </button>
+          ))}
+          <p style={{ margin: '4px 6px 2px', fontSize: 10.5, color: '#98A2B3', lineHeight: 1.4 }}>Levels 1–3 reveal sensitive info and will ask for a PIN / OTP.</p>
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -71,7 +129,7 @@ function LibraryTree({ region, onNavigate }: { region: RegionCode; onNavigate?: 
   );
 }
 
-function NavLinks({ pathname, region, onNavigate }: { pathname: string; region: RegionCode; onNavigate?: () => void }) {
+function NavLinks({ pathname, region, fullName, onNavigate }: { pathname: string; region: RegionCode; fullName: string; onNavigate?: () => void }) {
   return (
     <>
       {SECTION_ORDER.map((section) => {
@@ -81,12 +139,13 @@ function NavLinks({ pathname, region, onNavigate }: { pathname: string; region: 
           <div key={section} className="fam-nav-group">
             <p className="fam-nav-heading" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {FAMILY_SECTIONS[section]}
-              {section === 'profile' && (
-                <span title="Showing non-sensitive information (Level 0). Sensitive levels (1–3) will need a PIN / OTP." style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', color: '#7C3AED', background: 'rgba(124,58,237,.12)', borderRadius: 999, padding: '1px 6px' }}>LEVEL 0</span>
-              )}
+              {section === 'profile' && <LevelSelector />}
             </p>
             {items.map((m) => {
               const active = pathname === m.href;
+              if (m.id === 'profile') {
+                return <ProfileSwitcher key={m.id} fullName={fullName} active={active} {...(onNavigate ? { onNavigate } : {})} />;
+              }
               if (m.status === 'soon') {
                 return (
                   <span key={m.id} className="fam-nav-item is-soon"><Ico d={m.icon} />{m.label}<span className="fam-soon-tag">soon</span></span>
@@ -132,11 +191,8 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
             <span className="fam-brand-mark"><BrandGlyph size={22} /></span>
             <span><strong>Anvaya</strong><span className="fam-brand-sub">your family, organised</span></span>
           </Link>
-          <NavLinks pathname={pathname} region={region} onNavigate={() => setOpen(false)} />
+          <NavLinks pathname={pathname} region={region} fullName={fullName || ''} onNavigate={() => setOpen(false)} />
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--fam-ink)' }}>
-            <div style={{ padding: '0 4px' }}>
-              <AccountSwitcher activeCircleId={account?.circle.circleId} />
-            </div>
             {account && (
               <div className="fam-account" style={{ marginTop: 0 }}>
                 <span className="fam-account-av">{(fullName || 'A').slice(0, 1).toUpperCase()}</span>
