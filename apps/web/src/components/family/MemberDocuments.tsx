@@ -34,6 +34,16 @@ export function MemberDocuments({ personId, personName, country }: { personId: s
         </div>
       </div>
 
+      {/* Trust signal — accurate to the implementation: field data + uploaded scans are sealed at
+          rest (envelope encryption under the family's key); ID/passport numbers are stored only as
+          a one-way index, never in the clear. */}
+      <div style={{ display: 'flex', gap: 9, alignItems: 'flex-start', margin: '12px 0 0', padding: '10px 12px', borderRadius: 10, background: '#ECFDF3', border: '1px solid #A6F4C5' }}>
+        <Icon name="shield-check" size={15} color="#067647" />
+        <div style={{ fontSize: 11.5, color: '#067647', lineHeight: 1.45 }}>
+          <b>Encrypted &amp; private.</b> Document details and uploaded scans are sealed at rest with per-record encryption under your family’s key. Passport and ID numbers are stored only as a one-way index — never in the clear — and a document can be locked to a single person with a PIN (Digital Locker).
+        </div>
+      </div>
+
       {/* Type chooser — quick chips + the full library picker, all driving one member-scoped panel. */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '14px 0 4px' }}>
         {QUICK.map((t) => {
