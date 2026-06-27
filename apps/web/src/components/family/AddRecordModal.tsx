@@ -114,9 +114,9 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
     if (!addrQ.trim() || !apiEnabled()) { setAddrMsg('Enter a postcode/PIN or street to search.'); return; }
     setAddrBusy(true); setAddrMsg('');
     try {
-      const res = await api.address.lookup(addrQ.trim());
+      const res = await api.address.lookup(addrQ.trim(), country);
       setAddrHits(res.candidates);
-      if (!res.configured) setAddrMsg(`Address lookup for your region isn’t configured yet (${res.provider}). Type it manually.`);
+      if (!res.configured) setAddrMsg(`Address lookup for ${country} isn’t configured yet (${res.provider}). Type it manually.`);
       else if (res.candidates.length === 0) setAddrMsg('No matches — type the address manually.');
     } catch { setAddrMsg('Lookup failed — type the address manually.'); }
     finally { setAddrBusy(false); }

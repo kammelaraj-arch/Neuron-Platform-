@@ -21,12 +21,21 @@ export function SectionForm({ title, lead, groups, fullWidth = DEFAULT_FULL_WIDT
   const [locale, setLocale] = useState(preferredLanguage || 'en-IN');
   const active = localeByCode(locale);
   const fields = useMemo(() => buildDemoFields(active.code, active.dir, region), [active.code, active.dir, region]);
-  // Inject the real per-country address lookup into the library AddressControl: it calls this hook,
-  // which hits the address controller (UK postcodes.io / Ideal Postcodes, IN/US OSM / Google),
-  // routed to the caller's fabric. Without it the control shows its "not configured" state.
+  // Inject the real per-country address lookup into the library AddressControl: it calls these
+  // hooks, which hit the address controller routed to THIS section's country (`region`) — UK →
+  // Ideal Postcodes/postcodes.io, IN/US → Google/official providers — so the lookup always uses the
+  // right jurisdiction's provider. Without them the control shows its "not configured" state.
   const onAddressSearch = useMemo(
-    () => (apiEnabled() ? (term: string) => api.address.lookup(term).then((r) => r.candidates) : undefined),
-    [],
+    () => (apiEnabled() ? (term: string) => api.address.lookup(term, region).then((r) => r.candidates) : undefined),
+    [region],
+  );
+  const onAddressResolve = useMemo(
+    () => (apiEnabled() ? (placeId: string) => api.address.resolve(placeId, region).then((r) => r.candidate) : undefined),
+    [region],
+  );
+  const onAddressMapConfig = useMemo(
+    () => (apiEnabled() ? () => api.address.mapConfig(region) : undefined),
+    [region],
   );
   const byName = useMemo(() => {
     const m = new Map<string, DemoField>();
@@ -132,7 +141,7 @@ export function SectionForm({ title, lead, groups, fullWidth = DEFAULT_FULL_WIDT
                 {present.map((field) => {
                   // Address fields get the live lookup hook injected onto their contract.
                   const contract = field.contract.controlType === 'address'
-                    ? ({ ...field.contract, onAddressSearch } as typeof field.contract)
+                    ? ({ ...field.contract, onAddressSearch, onAddressResolve, onAddressMapConfig } as typeof field.contract)
                     : field.contract;
                   const name = field.contract.fieldName;
                   return (
