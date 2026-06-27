@@ -16,10 +16,11 @@ describe('providerInfo — free by default, paid when keyed', () => {
     expect(providerInfo('UK', {})).toEqual({ provider: 'postcodes.io', configured: true });
     expect(providerInfo('UK', { idealKey: 'k' })).toEqual({ provider: 'ideal-postcodes', configured: true });
   });
-  it('IN/US: OpenStreetMap free by default, Google when keyed', () => {
-    expect(providerInfo('IN', {})).toEqual({ provider: 'openstreetmap', configured: true });
-    expect(providerInfo('US', {})).toEqual({ provider: 'openstreetmap', configured: true });
+  it('IN/US: official free providers by default (India Post / US Census), Google when keyed', () => {
+    expect(providerInfo('IN', {})).toEqual({ provider: 'india-post', configured: true });
+    expect(providerInfo('US', {})).toEqual({ provider: 'us-census', configured: true });
     expect(providerInfo('IN', { googleMapsKey: 'k' })).toEqual({ provider: 'google', configured: true });
+    expect(providerInfo('US', { googleMapsKey: 'k' })).toEqual({ provider: 'google', configured: true });
   });
 });
 

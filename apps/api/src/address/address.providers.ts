@@ -25,10 +25,15 @@ export function providerInfo(region: RegionCode, keys: AddressKeys): { provider:
       ? { provider: 'ideal-postcodes', configured: true }
       : { provider: 'postcodes.io', configured: true };
   }
-  if (region === 'IN' || region === 'US') {
-    // Google gives the best structured results when keyed; OpenStreetMap/Nominatim is the FREE,
-    // keyless default so address lookup always works out of the box.
-    return keys.googleMapsKey ? { provider: 'google', configured: true } : { provider: 'openstreetmap', configured: true };
+  if (region === 'IN') {
+    // Google when keyed; otherwise the OFFICIAL India Post PIN directory (free, keyless) for
+    // PIN-based lookup, with OpenStreetMap for free-text — both real, production data.
+    return keys.googleMapsKey ? { provider: 'google', configured: true } : { provider: 'india-post', configured: true };
+  }
+  if (region === 'US') {
+    // Google when keyed; otherwise the OFFICIAL US Census Geocoder (free, keyless), with
+    // OpenStreetMap as a fallback — both real, production data.
+    return keys.googleMapsKey ? { provider: 'google', configured: true } : { provider: 'us-census', configured: true };
   }
   // Any other region: free OpenStreetMap by default.
   return { provider: 'openstreetmap', configured: true };
@@ -150,10 +155,54 @@ async function lookupNominatim(q: string, region: RegionCode): Promise<AddressCa
   return (data ?? []).map((r) => mapNominatim(r, region));
 }
 
+// India — the OFFICIAL India Post PIN code directory (free, keyless). A 6-digit PIN returns every
+// post office in it with area + district + state — exactly the structured fields Indian addresses
+// use. The strongest signal for an Indian address, where the PIN is the key.
+const IN_PIN = /\b(\d{6})\b/;
+interface IndiaPostOffice { Name?: string; BranchType?: string; Block?: string; District?: string; State?: string; Pincode?: string }
+async function lookupIndiaPost(q: string): Promise<AddressCandidate[]> {
+  const m = IN_PIN.exec(q.trim());
+  if (!m) return [];
+  const data = await getJson(`https://api.postalpincode.in/pincode/${m[1]}`) as Array<{ Status?: string; PostOffice?: IndiaPostOffice[] | null }> | null;
+  const offices = data?.[0]?.PostOffice ?? [];
+  return offices.slice(0, 12).map((o) => ({
+    label: [o.Name, o.District, o.State, o.Pincode].filter(Boolean).join(', '),
+    locality: o.Name || undefined,
+    city: o.Block && o.Block !== 'NA' ? o.Block : o.District || undefined,
+    district: o.District || undefined,
+    state: o.State || undefined,
+    pinCode: o.Pincode || m[1],
+    country: 'India',
+  }));
+}
+
+// US — the OFFICIAL US Census Bureau geocoder (free, keyless). Returns matched street addresses
+// with structured components (street, city, state, ZIP).
+interface CensusMatch { matchedAddress?: string; addressComponents?: { fromAddress?: string; preDirection?: string; streetName?: string; suffixType?: string; suffixDirection?: string; city?: string; state?: string; zip?: string } }
+async function lookupUSCensus(q: string): Promise<AddressCandidate[]> {
+  const url = `https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=${encodeURIComponent(q)}&benchmark=Public_AR_Current&format=json`;
+  const data = await getJson(url) as { result?: { addressMatches?: CensusMatch[] } } | null;
+  return (data?.result?.addressMatches ?? []).slice(0, 8).map((mm) => {
+    const c = mm.addressComponents ?? {};
+    const line1 = [c.fromAddress, c.preDirection, c.streetName, c.suffixType, c.suffixDirection].filter(Boolean).join(' ').trim() || undefined;
+    return { label: mm.matchedAddress || '', line1, city: c.city, state: c.state, zip: c.zip, country: 'United States' };
+  });
+}
+
 export async function lookupAddress(region: RegionCode, q: string, keys: AddressKeys): Promise<AddressCandidate[]> {
   if (!q || !q.trim()) return [];
   if (region === 'UK') return lookupUK(q, keys.idealKey);
-  if ((region === 'IN' || region === 'US') && keys.googleMapsKey) return lookupGoogle(q, region, keys.googleMapsKey);
-  // Free default for IN/US (no key) and any other region.
+  // India / US: Google when a key is configured (richest); otherwise the official free providers
+  // (India Post PIN directory / US Census), with OpenStreetMap as the free-text backup.
+  if (region === 'IN') {
+    if (keys.googleMapsKey) return lookupGoogle(q, region, keys.googleMapsKey);
+    const pin = await lookupIndiaPost(q);
+    return pin.length ? pin : lookupNominatim(q, region);
+  }
+  if (region === 'US') {
+    if (keys.googleMapsKey) return lookupGoogle(q, region, keys.googleMapsKey);
+    const census = await lookupUSCensus(q);
+    return census.length ? census : lookupNominatim(q, region);
+  }
   return lookupNominatim(q, region);
 }
