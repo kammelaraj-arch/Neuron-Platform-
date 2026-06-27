@@ -3,10 +3,19 @@
 // envelopes (from / subject / date / unread). Credentials are sealed at rest by the caller and
 // passed in here; this module never persists anything. Uses imapflow over TLS.
 
-import { ImapFlow } from 'imapflow';
+import type { ImapFlow } from 'imapflow';
 import type { MailMessage } from './oauth.providers';
 
 export interface ImapCreds { host: string; port: number; user: string; password: string }
+
+// LAZY-load imapflow only when an IMAP function is actually called. imapflow pulls in libmime →
+// iconv-lite, whose dynamically-required `encodings/` dir can be dropped by some bundlers/deploy
+// tooling; importing it at module load would crash the WHOLE API at startup (auth, profile, family
+// all gone). Deferring the import keeps the API booting even if this optional connector can't load.
+async function imapFlow(): Promise<typeof import('imapflow').ImapFlow> {
+  const mod = await import('imapflow');
+  return mod.ImapFlow;
+}
 
 // Sensible default host/port for common providers, keyed off the email domain.
 export function defaultImapHost(email: string): { host: string; port: number } {
@@ -18,20 +27,24 @@ export function defaultImapHost(email: string): { host: string; port: number } {
   return { host: `imap.${domain}`, port: 993 };
 }
 
-function client(creds: ImapCreds): ImapFlow {
-  return new ImapFlow({ host: creds.host, port: creds.port, secure: true, auth: { user: creds.user, pass: creds.password }, logger: false });
+async function client(creds: ImapCreds): Promise<ImapFlow> {
+  const Imap = await imapFlow();
+  return new Imap({ host: creds.host, port: creds.port, secure: true, auth: { user: creds.user, pass: creds.password }, logger: false });
 }
 
 /** Verify the credentials can log in (used when adding the account). */
 export async function testImap(creds: ImapCreds): Promise<{ ok: boolean; error?: string }> {
-  const c = client(creds);
-  try { await c.connect(); await c.logout(); return { ok: true }; }
-  catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'connection failed' }; }
+  try {
+    const c = await client(creds);
+    try { await c.connect(); await c.logout(); return { ok: true }; }
+    catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'connection failed' }; }
+  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'IMAP support unavailable' }; }
 }
 
 /** Fetch the most recent `limit` message envelopes from INBOX (read-only). */
 export async function fetchMailImap(creds: ImapCreds, limit = 25): Promise<MailMessage[]> {
-  const c = client(creds);
+  let c: ImapFlow;
+  try { c = await client(creds); } catch { return []; }
   try {
     await c.connect();
     const lock = await c.getMailboxLock('INBOX');
