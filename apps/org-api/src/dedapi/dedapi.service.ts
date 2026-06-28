@@ -5,11 +5,11 @@ import { generateApiKey, parseApiKey, verifySecret } from '@anvaya/domain';
 import type { GuidanceItem, RegionCode } from '@anvaya/contracts';
 import { OrgRegionRouter } from '../db/client';
 import { AuditService } from '../audit/audit.service';
+import { evaluateGovernanceRules, type ValidateIssue } from '../governance/validate';
 import type { OrgPrincipal } from '../auth/auth.service';
 import * as s from '../db/schema';
 
 export interface DedapiKeyView { id: string; name: string; prefix: string; scopes: string[]; region: string | null; status: string; createdAt: number; lastUsedAt: number | null }
-export interface ValidateIssue { ruleId: string; ruleKind: string; field?: string; message: string }
 
 const DEFAULT_SCOPES = ['guidance:read', 'rules:read', 'validate'];
 
@@ -73,33 +73,7 @@ export class DedapiService {
   /** Validate a draft profile/record against the governed rules for its country + type. */
   async validateProfile(country: string, entityType: string, payload: Record<string, unknown>): Promise<{ valid: boolean; issues: ValidateIssue[] }> {
     const rules = await this.rules(country, entityType);
-    const issues: ValidateIssue[] = [];
-    for (const r of rules) {
-      const cfg = r.config ?? {};
-      if (r.ruleKind === 'required_field') {
-        const field = String(cfg.field ?? '');
-        const val = field ? payload[field] : undefined;
-        if (field && (val === undefined || val === null || String(val).trim() === '')) {
-          issues.push({ ruleId: r.id, ruleKind: r.ruleKind, field, message: String(cfg.message ?? `${field} is required`) });
-        }
-      } else if (r.ruleKind === 'min_age') {
-        const minAge = Number(cfg.minAge ?? 0);
-        const dobField = String(cfg.field ?? 'dob');
-        const dob = payload[dobField] ? new Date(String(payload[dobField])) : null;
-        if (minAge > 0 && dob && !Number.isNaN(dob.getTime())) {
-          const age = Math.floor((Date.now() - dob.getTime()) / (365.25 * 24 * 3600 * 1000));
-          if (age < minAge) issues.push({ ruleId: r.id, ruleKind: r.ruleKind, field: dobField, message: String(cfg.message ?? `Must be at least ${minAge}`) });
-        }
-      } else if (r.ruleKind === 'id_format') {
-        const field = String(cfg.field ?? '');
-        const pattern = String(cfg.pattern ?? '');
-        const val = field ? String(payload[field] ?? '') : '';
-        if (field && pattern && val) {
-          try { if (!new RegExp(pattern).test(val)) issues.push({ ruleId: r.id, ruleKind: r.ruleKind, field, message: String(cfg.message ?? `${field} has an invalid format`) }); }
-          catch { /* a bad admin-entered regex never fails the request */ }
-        }
-      }
-    }
+    const issues = evaluateGovernanceRules(rules, payload);
     return { valid: issues.length === 0, issues };
   }
 
