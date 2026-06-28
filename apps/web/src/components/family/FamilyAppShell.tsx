@@ -10,10 +10,11 @@ import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { ThemeProvider } from '@anvaya/ui-web';
 import { FAMILY_MENU, FAMILY_SECTIONS, SECTION_ORDER } from '@/lib/family-menu';
-import { INFO_LIBRARY } from '@/lib/info-library';
+import { INFO_LIBRARY, CATEGORY_LEVEL, type AccessLevel } from '@/lib/info-library';
 import type { RegionCode } from '@anvaya/contracts';
 import { Breadcrumbs } from '@/components/family/Breadcrumbs';
 import { useOnboarding } from '@/context/onboarding';
+import { AccessLevelProvider, useAccessLevel } from '@/context/access-level';
 import { api, apiEnabled } from '@/lib/api';
 
 // Hosted countries → their region cell (mirrors the wizard/profile mapping).
@@ -104,27 +105,28 @@ function ProfileSwitcher({ fullName, active, onNavigate }: { fullName: string; a
   );
 }
 
-// Sensitivity level selector (0–3). Level 0 = open (default). Levels 1–3 cover increasingly
-// sensitive information and will require a PIN / OTP step-up (the gating arrives with the levels build).
+// Sensitivity level selector (0–3). Level 0 = open (default). Raising to 1–3 requires a step-up
+// (PIN · +OTP · +password); the active level auto-reverts to 0 after inactivity. Wired to the
+// AccessLevelProvider, which gates the Information Library categories.
 const LEVEL_NAMES = ['Open', 'Personal', 'Sensitive', 'Restricted'];
+const LEVEL_STEPUP = ['', 'PIN', 'PIN + OTP', 'PIN + OTP + password'];
 function LevelSelector() {
   const [open, setOpen] = useState(false);
-  const [level, setLevel] = useState(0);
+  const { level, requestLevel } = useAccessLevel();
   return (
     <span style={{ position: 'relative', display: 'inline-flex' }}>
-      <button type="button" onClick={() => setOpen((o) => !o)} title="Information sensitivity level — click to change (0–3)"
+      <button type="button" onClick={() => setOpen((o) => !o)} title="Information access level — click to change (0–3)"
         style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', color: '#7C3AED', background: 'rgba(124,58,237,.12)', borderRadius: 999, padding: '2px 8px', border: 'none', cursor: 'pointer' }}>
         LEVEL {level} ▾
       </button>
       {open && (
-        <div style={{ position: 'absolute', top: '130%', left: 0, zIndex: 30, minWidth: 184, background: '#fff', border: '1px solid #E4E7EC', borderRadius: 10, boxShadow: '0 10px 28px rgba(16,24,40,.18)', padding: 6 }}>
+        <div style={{ position: 'absolute', top: '130%', left: 0, zIndex: 30, minWidth: 200, background: '#fff', border: '1px solid #E4E7EC', borderRadius: 10, boxShadow: '0 10px 28px rgba(16,24,40,.18)', padding: 6 }}>
           {[0, 1, 2, 3].map((n) => (
-            <button key={n} type="button" onClick={() => { setLevel(n); setOpen(false); }}
+            <button key={n} type="button" onClick={() => { setOpen(false); requestLevel(n as AccessLevel); }}
               style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', textAlign: 'left', border: 'none', background: n === level ? 'rgba(124,58,237,.08)' : 'transparent', borderRadius: 8, padding: '7px 9px', cursor: 'pointer', fontSize: 12, color: '#1F2A3D' }}>
-              <b>L{n}</b> {LEVEL_NAMES[n]}{n > 0 ? <span style={{ marginLeft: 'auto', fontSize: 10, color: '#98A2B3' }}>🔒 PIN</span> : null}
-            </button>
+              <b>L{n}</b> {LEVEL_NAMES[n]}{n > level ? <span style={{ marginLeft: 'auto', fontSize: 10, color: '#98A2B3' }}>🔒 {LEVEL_STEPUP[n]}</span> : n > 0 && n <= level ? <span style={{ marginLeft: 'auto', fontSize: 10, color: '#067647' }}>unlocked</span> : null}</button>
           ))}
-          <p style={{ margin: '4px 6px 2px', fontSize: 10.5, color: '#98A2B3', lineHeight: 1.4 }}>Levels 1–3 reveal sensitive info and will ask for a PIN / OTP.</p>
+          <p style={{ margin: '4px 6px 2px', fontSize: 10.5, color: '#98A2B3', lineHeight: 1.4 }}>Higher levels reveal sensitive info and step up (PIN · OTP · password). Auto-locks after inactivity.</p>
         </div>
       )}
     </span>
@@ -134,21 +136,37 @@ function LevelSelector() {
 // The Information-Library categories → types, nested under the "Information library" nav item
 // (the middle column is gone; this IS the library menu). Selecting a type routes to the library
 // with ?cat=&type=, which the page renders full-width.
+const LEVEL_PILL: Record<AccessLevel, { bg: string; fg: string }> = {
+  0: { bg: '#E7F6EC', fg: '#067647' }, 1: { bg: '#FEF7E6', fg: '#9A6700' },
+  2: { bg: '#FFEDD5', fg: '#B54708' }, 3: { bg: '#FEE4E2', fg: '#B42318' },
+};
+
 function LibraryTree({ region, onNavigate }: { region: RegionCode; onNavigate?: () => void }) {
   const [open, setOpen] = useState<Record<string, boolean>>({}); // all categories collapsed by default
+  const { level, requestLevel } = useAccessLevel();
   const inRegion = (t: { regions?: RegionCode[] }) => !t.regions || t.regions.includes(region);
   return (
     <div className="fam-libtree">
       {INFO_LIBRARY.map((cat) => {
         const types = cat.types.filter(inRegion);
         if (!types.length) return null;
-        const isOpen = !!open[cat.id];
+        const catLevel = (CATEGORY_LEVEL[cat.id] ?? 0) as AccessLevel;
+        const locked = catLevel > level;
+        const isOpen = !!open[cat.id] && !locked;
+        const pill = LEVEL_PILL[catLevel];
         return (
           <div key={cat.id} className="fam-libcat-wrap">
-            <button type="button" className="fam-libcat" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [cat.id]: !o[cat.id] }))}>
+            <button type="button" className="fam-libcat" aria-expanded={isOpen}
+              onClick={() => { if (locked) requestLevel(catLevel); else setOpen((o) => ({ ...o, [cat.id]: !o[cat.id] })); }}
+              title={locked ? `Locked — needs Level ${catLevel}. Click to unlock.` : undefined}>
               <span className="fam-libcat-ico" style={{ background: cat.accent }}><Ico d={cat.icon} /></span>
-              <span className="fam-libcat-label">{cat.label}</span>
-              <svg className={`fam-libcat-chev${isOpen ? ' is-open' : ''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
+              <span className="fam-libcat-label" style={locked ? { color: '#98A2B3' } : undefined}>{cat.label}</span>
+              {catLevel > 0 && (
+                <span style={{ fontSize: 9.5, fontWeight: 800, padding: '1px 6px', borderRadius: 999, background: pill.bg, color: pill.fg, letterSpacing: '.02em' }}>L{catLevel}</span>
+              )}
+              {locked
+                ? <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#98A2B3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0110 0v4" /></svg>
+                : <svg className={`fam-libcat-chev${isOpen ? ' is-open' : ''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>}
             </button>
             {isOpen && (
               <div className="fam-libtypes">
@@ -222,6 +240,7 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
 
   return (
     <ThemeProvider>
+      <AccessLevelProvider>
       <div className="fam-shell">
         <aside className={`fam-sidebar${open ? ' is-open' : ''}`}>
           <Link href="/app" className="fam-brand" onClick={() => setOpen(false)}>
@@ -265,6 +284,7 @@ export function FamilyAppShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
       </div>
+      </AccessLevelProvider>
     </ThemeProvider>
   );
 }

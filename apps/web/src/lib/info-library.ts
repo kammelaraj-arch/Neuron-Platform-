@@ -19,6 +19,10 @@ export interface InfoType {
   regions?: RegionCode[];
 }
 
+// Information access level (matches the LEVEL 0–3 selector): 0 Open · 1 Personal · 2 Sensitive ·
+// 3 Restricted. A category is locked until the user has stepped up to at least its level.
+export type AccessLevel = 0 | 1 | 2 | 3;
+
 export interface InfoCategory {
   id: string;
   label: string;
@@ -29,6 +33,13 @@ export interface InfoCategory {
   blurb: string;
   types: InfoType[];
 }
+
+// Per-category access level (the agreed mapping). Wills/POA/locker stay at L3 (Restricted) — the
+// extra protection for legacy items is a "Locker" control/workflow on top of L3, not a 4th level.
+export const CATEGORY_LEVEL: Record<string, AccessLevel> = {
+  identity: 3, contact: 1, property: 1, utilities: 0, finance: 3,
+  insurance: 2, vehicles: 1, health: 3, legal: 3, education: 1, subscriptions: 0,
+};
 
 export const INFO_LIBRARY: InfoCategory[] = [
   {
