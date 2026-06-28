@@ -184,6 +184,30 @@ BACKLOG = [
     ("OF-014", "OneFabric", "M2 Platform", "Platform admin: add-a-new-country self-service (auto-provision region cell)",
      "Platform Admin capability to onboard a new jurisdiction end-to-end from the admin UI: admin selects the country + its capabilities (residency region, KEK, compliance regimes, address provider), and the platform AUTO-GENERATES and wires up all required components: (1) create the country Postgres DB (anvaya_<cc>) + run migrateRegion; (2) generate+persist a per-country KEK (DATA_KEK_<CC>); (3) provision the per-country Neo4j/graph scope; (4) register the country's One Fabric cell service (FABRIC_REGION=<CC>) and LINK it into the gateway 'Anvaya One Fabric' (FABRIC_URL_<CC> + proxy routing); (5) seed the Jurisdiction/RuleSet (ID formats, postcode/phone/address, currency/date, compliance regime via regimesFor) + per-country entity catalog + address API provider; (6) make the new region selectable in signup/account-switcher. Idempotent, gated, add-only; control plane (Common DB) records the new cell in the routing table. Builds on OF-011 region cells + the 3-fabric gateway architecture already shipped.", "P1", "Not started", "OF-011,OF-009,OF-004", "Requested: admin selects capability -> auto-create DB/OneFabric/link to main fabric + all required components"),
     ("GOV-004", "Governance/Security", "M2 Platform", "Country-specific compliance", "US (state laws/CCPA), India (DPDP Act 2023), UK-GDPR; data residency, retention per jurisdiction.", "P1", "Not started", "OF-009,OF-011", "US/India/UK"),
+
+    # ---- Family app — live build (recent) ----
+    ("FAPP-001", "UI/UX", "M2 Family App", "Address lookup by country (UK Ideal Postcodes, IN/US Google)",
+     "Every address lookup routes by the FIELD's country, not the caller's region. UK uses Ideal Postcodes/postcodes.io first (not Google); per-country field shape; verified fields read-only (lock label reflects real source: 'verified' vs 'from map').", "P1", "Done", "", "Shipped + deployed."),
+    ("FAPP-002", "UI/UX", "M2 Family App", "Add-member / signup wizard hardening",
+     "Required fields BLOCK progression (DOB, contact-for-invite, complete address). Password + checkbox render through the control library (no raw inputs). Clear 'session expired' message; re-fetch circle on submit.", "P1", "Done", "", "Shipped + deployed."),
+    ("FAPP-003", "UI/UX", "M2 Family App", "Information Library tree by selected profile's country",
+     "Library tree loads document types for the SELECTED profile's country (IN -> Aadhaar/PAN/Voter ID; UK -> NI; US -> SSN). Collapsed by default; re-filters on profile change. memberDetail returns countryOfResidence + residency region.", "P1", "Done", "", "Shipped + deployed."),
+    ("FAPP-004", "UI/UX", "M2 Family App", "Single info icon per field; DOB amber sensitivity",
+     "Merged the duplicate help-text (i) into the provenance popover (one (i) per field). Per-field securityLevel: DOB = confidential (amber tier), still editable in edit mode (edit decoupled from masking).", "P2", "Done", "", "Shipped + deployed (688f3a57)."),
+    ("FAPP-005", "UI/UX", "M2 Family App", "Read-only profile (cards) by default + Edit on demand",
+     "Profile defaults to a calm, categorised read-only card view (label - value, sensitive flagged, empty optionals hidden); 'Edit profile' opens the form, 'Done'/Save returns to view. Profile ID badge shows the profile's own country.", "P1", "Done", "", "Shipped + deployed (7d7ac345)."),
+    ("FAPP-006", "UI/UX", "M2 Family App", "Signup copy: security/encryption-led, no 'identity'",
+     "Hero leads with encryption + 'only you and the people you choose can see it' + in-country/compliant storage; avoids the word 'identity'. App-purpose text added.", "P2", "Done", "", "Shipped + deployed."),
+    ("SEC-010", "Governance/Security", "M2 Platform", "Information access levels L0-L3 (step-up + auto-revert)",
+     "Highest-security model (user-chosen): L0 Open (default) -> L1 Personal (PIN) -> L2 Sensitive (PIN + OTP) -> L3 Restricted (PIN + OTP + password re-auth). Classify every Information Library category/type AND field by required level; lock items above the current level (show locked + level badge); raise level via step-up modal. Inactivity auto-revert to L0 (3-10 min, configurable) enforced as a SERVER-SIDE session grant expiry (not just UI). L2/L3 data endpoints require the grant. Per-user PIN + TOTP setup in Settings. MFA at login at go-live.", "P1", "Not started", "BE-002", "OUTSTANDING. User chose highest-security (factor-based) model. See docs/security-access-levels.md."),
+    ("SEC-011", "Governance/Security", "M2 Platform", "Per-user PIN + authenticator (TOTP) for step-up",
+     "Move the fabric-scoped security PIN to a PER-USER PIN; reuse the existing per-user TOTP enrol/verify. User-facing Security settings to set/replace PIN and enrol/disable OTP. Needed by SEC-010.", "P1", "Not started", "SEC-010", "PIN is currently fabric-scoped; OTP already per-user."),
+    ("OPS-002", "Backend Platform", "M2 Platform", "Gated server-side factory reset (testing)",
+     "node dist/db/reset.js purges all accounts + family data across Common + every cell + legacy DB, keeping config/catalog/audit. Runs in deploy AFTER the split, gated by ANVAYA_RESET=WIPE-ALL (reset_data input). Never fires on a normal deploy.", "P2", "Done", "", "Shipped."),
+    ("OPS-003", "Backend Platform", "M2 Platform", "Admin: accounts list + hold/delete + reset password",
+     "Platform admin Accounts page: list every login, hold/reactivate, full-delete (purge across cells), reset password (bcrypt). Separate admin-login; sree@sree.com is platform admin.", "P1", "Done", "", "Shipped + deployed."),
+    ("OPS-004", "Backend Platform", "M2 Platform", "API resilience: lazy-load imapflow + bundle repair",
+     "imapflow import was crashing API startup (iconv-lite encodings missing from the pnpm-deploy bundle), taking down auth/profile/family. Now lazy-loaded so the API always boots; deploy repairs iconv-lite/encodings in the bundle.", "P0", "Done", "", "Shipped + deployed."),
 ]
 
 INFRA_SERVERS = [
