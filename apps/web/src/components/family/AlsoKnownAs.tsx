@@ -35,7 +35,7 @@ const kindFromLabel = (l: string): NameKind => (Object.values(Kinds).find((k) =>
 
 // `personId` scopes this to a specific person — the family member being viewed, or your own
 // profile when omitted. Names load from and save to THAT person's record (not the viewer's).
-export function AlsoKnownAs({ personId: targetPersonId }: { personId?: string } = {}) {
+export function AlsoKnownAs({ personId: targetPersonId, editing = true }: { personId?: string; editing?: boolean } = {}) {
   const { region } = useOnboarding();
   const [names, setNames] = useState<PersonName[]>([]);
   const [value, setValue] = useState('');
@@ -116,17 +116,18 @@ export function AlsoKnownAs({ personId: targetPersonId }: { personId?: string } 
             <span style={{ fontSize: 11.5, color: '#667085' }}>· used by {AUDIENCE_LABEL[n.audienceScope]}</span>
             {n.isPrimary && <span style={{ fontSize: 10.5, color: '#98A2B3', fontWeight: 600 }}>DEFAULT</span>}
             <span style={{ flex: 1 }} />
-            {!n.isPrimary && (
+            {editing && !n.isPrimary && (
               <button type="button" className="anv-btn" onClick={() => remove(n.id)} aria-label="Remove name" title="Remove">
                 <Icon name="delete" size={14} color="#B11F1F" />
               </button>
             )}
           </div>
         ))}
+        {names.length === 0 && <p style={{ fontSize: 13, color: '#B0B7C3', margin: 0 }}>No alternate names yet.</p>}
       </div>
 
       {/* Add form — every field rendered through its assigned control-library control */}
-      <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 16 }}>
+      {editing && <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 16 }}>
         <div style={{ flex: 1, minWidth: 180 }}>
           <LibraryField field={NAME_FIELD} country={region} value={value} onChange={setValue} />
         </div>
@@ -139,7 +140,7 @@ export function AlsoKnownAs({ personId: targetPersonId }: { personId?: string } 
         <button type="button" className="anv-btn anv-btn-primary" onClick={add} disabled={!value.trim()} style={{ border: 'none' }}>
           <Icon name="add" size={15} color="#fff" /> Add name
         </button>
-      </div>
+      </div>}
 
       {/* Live preview — what each audience sees, via resolveNameFor */}
       <div style={{ background: '#F8FAFC', border: '1px solid #EAECF0', borderRadius: 12, padding: '12px 14px' }}>

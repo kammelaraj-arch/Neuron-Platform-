@@ -408,7 +408,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
 
           {!isEditing && (
             <ProfileReadOnly
-              data={{ values, contacts, permanentAddr, residentialAddr, motherTongue, languages }}
+              data={{ values, contacts, permanentAddr, residentialAddr, motherTongue, languages, photos: photos.filter((p) => p.url).map((p) => ({ id: p.id, audience: AUDIENCE_LABEL[p.audienceScope], url: p.url })) }}
               onEdit={() => setMode('edit')}
               canEdit={canEdit}
             />
@@ -594,8 +594,10 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
           )}
           </>)}
 
-          {/* "Also known as" — scoped to THIS person (the member, or yourself); never the viewer's. */}
-          {isEditing && !addMode && !isReadOnly && <AlsoKnownAs personId={personId} />}
+          {/* "Also known as" — scoped to THIS person (the member, or yourself); never the viewer's.
+              Shown in BOTH view (read-only) and edit modes so the alternate names + "who sees what"
+              are visible on the read-only profile too. */}
+          {!addMode && !isReadOnly && <AlsoKnownAs personId={personId} editing={isEditing} />}
 
           {/* Country profiles — each country (India / UK…) holds the full category tree (Identity →
               Passport/licence, Address, Finance, Health…). Replaces the old flat documents list. */}

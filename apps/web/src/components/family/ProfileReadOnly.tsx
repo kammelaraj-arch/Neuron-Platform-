@@ -13,6 +13,8 @@ import { useShareBasket } from '@/context/share-basket';
 export interface ReadOnlyContact { id: string; kind: string; value: string }
 export interface ReadOnlyLanguage { id: string; language: string; fluency: string }
 
+export interface ReadOnlyPhoto { id: string; audience: string; url: string }
+
 export interface ProfileReadOnlyData {
   values: Record<string, string>;
   contacts: ReadOnlyContact[];
@@ -20,6 +22,7 @@ export interface ProfileReadOnlyData {
   residentialAddr: string;
   motherTongue: string;
   languages: ReadOnlyLanguage[];
+  photos: ReadOnlyPhoto[];
 }
 
 type IconName = 'folder' | 'calendar' | 'place' | 'phone' | 'mail' | 'star' | 'security' | 'info';
@@ -115,7 +118,7 @@ function Field({ label, value, icon, sensitive, locked, onReveal, onShare }: {
 }
 
 export function ProfileReadOnly({ data, onEdit, canEdit }: { data: ProfileReadOnlyData; onEdit: () => void; canEdit: boolean }) {
-  const { values: v, contacts, permanentAddr, residentialAddr, motherTongue, languages } = data;
+  const { values: v, contacts, permanentAddr, residentialAddr, motherTongue, languages, photos } = data;
   const basket = useShareBasket();
   const [revealed, setRevealed] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
@@ -211,6 +214,19 @@ export function ProfileReadOnly({ data, onEdit, canEdit }: { data: ProfileReadOn
             {motherTongue.trim() ? <Field label="Mother tongue" value={motherTongue} onShare={() => share('motherTongue', 'Mother tongue', motherTongue)} /> : null}
             {languages.filter((l) => l.language.trim()).map((l) => (
               <Field key={l.id} label={l.fluency ? `Language · ${l.fluency}` : 'Language'} value={l.language} onShare={() => share(`lang_${l.id}`, 'Language', l.language)} />
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {photos.length > 0 && (
+        <Card icon="folder" title="Photos">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+            {photos.map((p) => (
+              <div key={p.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
+                <img src={p.url} alt="" style={{ width: 88, height: 88, borderRadius: 12, objectFit: 'cover', border: '1px solid var(--fam-line,#E4E7EC)' }} />
+                <span style={{ fontSize: 11, fontWeight: 600, color: '#667085' }}>{p.audience}</span>
+              </div>
             ))}
           </div>
         </Card>
