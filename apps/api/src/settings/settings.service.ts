@@ -199,6 +199,32 @@ export class SettingsService implements OnModuleInit {
     await this.db('MAIN').delete(s.settings).where(eq(s.settings.id, this.SECURITY_PIN_ID));
   }
 
+  // --- Per-USER security PIN (each person sets their own; gates revealing their sensitive fields) ---
+  // Stored like the TOTP secret: the bcrypt HASH is sealed in the Main fabric settings store, keyed
+  // per user; never returned in plaintext.
+  private userPinId(userId: string): string { return `sys_security.pin.${userId}`; }
+  async userPinConfigured(userId: string): Promise<boolean> {
+    const row = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, this.userPinId(userId))))[0];
+    return Boolean(row?.valueEnvelope);
+  }
+  async setUserPinHash(userId: string, hash: string, by: string): Promise<void> {
+    const id = this.userPinId(userId);
+    const sealed = this.sealValue('MAIN', hash, this.aad('MAIN', id));
+    const now = Date.now();
+    const existing = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, id)))[0];
+    if (existing) await this.db('MAIN').update(s.settings).set({ valueEnvelope: sealed, secret: true, updatedBy: by, updatedAt: now }).where(eq(s.settings.id, id));
+    else await this.db('MAIN').insert(s.settings).values({ id, sourceId: 'sys_security', key: `pin.${userId}`, valueEnvelope: sealed, secret: true, status: 'active', updatedBy: by, updatedAt: now });
+  }
+  async readUserPinHash(userId: string): Promise<string | undefined> {
+    const id = this.userPinId(userId);
+    const row = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, id)))[0];
+    if (!row?.valueEnvelope) return undefined;
+    try { return this.openValue('MAIN', row.valueEnvelope as EnvelopeEnvelope, this.aad('MAIN', id)); } catch { return undefined; }
+  }
+  async clearUserPin(userId: string): Promise<void> {
+    await this.db('MAIN').delete(s.settings).where(eq(s.settings.id, this.userPinId(userId)));
+  }
+
   // --- Per-user authenticator (TOTP) second factor ---
   // The authenticator secret is SEALED in the Main fabric's settings store, keyed per user, and
   // never returned in plaintext after enrolment. `active` flips true once the user proves they

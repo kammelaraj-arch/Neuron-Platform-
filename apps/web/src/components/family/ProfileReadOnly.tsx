@@ -68,7 +68,7 @@ function ghostBtn(): React.CSSProperties {
   return { display: 'inline-flex', alignItems: 'center', gap: 5, background: 'transparent', border: '1px solid var(--fam-line,#E4E7EC)', borderRadius: 9, padding: '5px 9px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: '#475467' };
 }
 
-function Card({ icon, title, onEdit, onAddAll, canEdit, children }: { icon: IconName; title: string; onEdit?: () => void; onAddAll?: () => void; canEdit: boolean; children: React.ReactNode }) {
+function Card({ icon, title, onAddAll, children }: { icon: IconName; title: string; onAddAll?: () => void; children: React.ReactNode }) {
   return (
     <section className="anv-card" style={{ padding: 0, overflow: 'hidden', border: '1px solid var(--fam-line,#E4E7EC)', borderRadius: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '14px 18px', borderBottom: '1px solid var(--fam-line,#EEF1F5)' }}>
@@ -77,10 +77,7 @@ function Card({ icon, title, onEdit, onAddAll, canEdit, children }: { icon: Icon
         </span>
         <h3 style={{ margin: 0, fontSize: 14, fontWeight: 750, color: '#101828', flex: 1, letterSpacing: '-0.01em' }}>{title}</h3>
         {onAddAll ? (
-          <button type="button" style={ghostBtn()} onClick={onAddAll} title="Add this section to the share basket"><Icon name="cart" size={13} color="#4F46E5" /> Share</button>
-        ) : null}
-        {canEdit && onEdit ? (
-          <button type="button" style={ghostBtn()} onClick={onEdit} title="Edit this section"><Icon name="edit" size={13} color="#475467" /> Edit</button>
+          <button type="button" style={{ ...ghostBtn(), padding: '6px 8px' }} onClick={onAddAll} aria-label="Add this section to the share basket" title="Add this section to the share basket"><Icon name="cart" size={15} color="#4F46E5" /></button>
         ) : null}
       </div>
       <div style={{ padding: 18 }}>{children}</div>
@@ -109,8 +106,8 @@ function Field({ label, value, icon, sensitive, locked, onReveal, onShare }: {
         )}
       </div>
       {!empty && !locked && onShare ? (
-        <button type="button" onClick={onShare} aria-label="Add to share basket" title="Add to share basket" style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 2, color: '#C0C6D0', flexShrink: 0 }}>
-          <Icon name="cart" size={15} color="#C0C6D0" />
+        <button type="button" onClick={onShare} aria-label="Add to share basket" title="Add to share basket" style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 2, color: '#4F46E5', flexShrink: 0 }}>
+          <Icon name="cart" size={16} color="#4F46E5" />
         </button>
       ) : null}
     </div>
@@ -129,14 +126,14 @@ export function ProfileReadOnly({ data, onEdit, canEdit }: { data: ProfileReadOn
 
   const openReveal = async () => {
     setPin(''); setPinErr(''); setPinOpen(true);
-    try { const s = await api.admin.securityPinStatus(); setPinConfigured(s.configured); }
+    try { const s = await api.security.pinStatus(); setPinConfigured(s.configured); }
     catch { setPinConfigured(false); }
   };
   const submitPin = async () => {
     setPinBusy(true); setPinErr('');
     try {
       if (pinConfigured) {
-        const r = await api.admin.verifySecurityPin(pin.trim());
+        const r = await api.security.verifyPin(pin.trim());
         if (!r.ok) { setPinErr('Incorrect PIN — try again.'); setPinBusy(false); return; }
       }
       setRevealed(true); setPinOpen(false);
@@ -167,7 +164,7 @@ export function ProfileReadOnly({ data, onEdit, canEdit }: { data: ProfileReadOn
         </div>
       )}
 
-      <Card icon="folder" title="Primary information" canEdit={canEdit} onEdit={onEdit} onAddAll={addAllPrimary}>
+      <Card icon="folder" title="Primary information" onAddAll={addAllPrimary}>
         <div className="anv-field-grid">
           <Field label="Display name" value={v.displayName ?? ''} onShare={() => share('displayName', 'Display name', v.displayName ?? '')} />
           <Field label="Legal first name(s)" value={v.legalFirstName ?? ''} onShare={() => share('legalFirstName', 'Legal first name(s)', v.legalFirstName ?? '')} />
@@ -178,7 +175,7 @@ export function ProfileReadOnly({ data, onEdit, canEdit }: { data: ProfileReadOn
       </Card>
 
       {hasSecondary && (
-        <Card icon="star" title="Secondary" canEdit={canEdit} onEdit={onEdit}>
+        <Card icon="star" title="Secondary">
           <div className="anv-field-grid">
             {v.gender?.trim() ? <Field label="Gender" value={v.gender} onShare={() => share('gender', 'Gender', v.gender)} /> : null}
             {v.maritalName?.trim() ? <Field label="Marital / former name" value={v.maritalName} onShare={() => share('maritalName', 'Marital / former name', v.maritalName)} /> : null}
@@ -187,7 +184,7 @@ export function ProfileReadOnly({ data, onEdit, canEdit }: { data: ProfileReadOn
         </Card>
       )}
 
-      <Card icon="phone" title="Contact points" canEdit={canEdit} onEdit={onEdit}>
+      <Card icon="phone" title="Contact points">
         {contacts.filter((c) => c.value.trim()).length === 0 ? (
           <p style={{ fontSize: 13, color: '#B0B7C3', margin: 0 }}>No phone or email added yet.</p>
         ) : (
@@ -200,7 +197,7 @@ export function ProfileReadOnly({ data, onEdit, canEdit }: { data: ProfileReadOn
       </Card>
 
       {(perm || res) && (
-        <Card icon="place" title="Addresses" canEdit={canEdit} onEdit={onEdit}>
+        <Card icon="place" title="Addresses">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {perm ? <AddressRow label="Permanent address" addr={perm} onShare={() => share('permanentAddress', 'Permanent address', perm.text)} /> : null}
             {res ? <AddressRow label="Current address" addr={res} onShare={() => share('residentialAddress', 'Current address', res.text)} /> : null}
@@ -209,7 +206,7 @@ export function ProfileReadOnly({ data, onEdit, canEdit }: { data: ProfileReadOn
       )}
 
       {(motherTongue.trim() || languages.some((l) => l.language.trim())) && (
-        <Card icon="star" title="Languages" canEdit={canEdit} onEdit={onEdit}>
+        <Card icon="star" title="Languages">
           <div className="anv-field-grid">
             {motherTongue.trim() ? <Field label="Mother tongue" value={motherTongue} onShare={() => share('motherTongue', 'Mother tongue', motherTongue)} /> : null}
             {languages.filter((l) => l.language.trim()).map((l) => (
@@ -262,8 +259,8 @@ function AddressRow({ label, addr, onShare }: { label: string; addr: { text: str
           <Icon name="place" size={13} color="#0A6CE0" /> View on map
         </a>
       </div>
-      <button type="button" onClick={onShare} aria-label="Add to share basket" title="Add to share basket" style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 2, color: '#C0C6D0', flexShrink: 0 }}>
-        <Icon name="cart" size={15} color="#C0C6D0" />
+      <button type="button" onClick={onShare} aria-label="Add to share basket" title="Add to share basket" style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 2, color: '#4F46E5', flexShrink: 0 }}>
+        <Icon name="cart" size={16} color="#4F46E5" />
       </button>
     </div>
   );

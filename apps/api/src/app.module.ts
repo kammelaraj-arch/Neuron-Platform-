@@ -24,10 +24,11 @@ import { TemplatesController } from './settings/templates.controller';
 import { ExtractController } from './extract/extract.controller';
 import { ClaimController } from './claim/claim.controller';
 import { RequestsController } from './connect/requests.controller';
+import { SecurityController } from './security/security.controller';
 
 @Module({
   imports: [CoreModule, AccessModule, AuthModule, AuditModule],
-  controllers: [HealthController, ProfileController, FamilyController, RecordsController, OpsController, AddressController, ConnectController, ContactsController, FederationController, AdminSettingsController, TemplatesController, ExtractController, ClaimController, RequestsController],
+  controllers: [HealthController, ProfileController, FamilyController, RecordsController, OpsController, AddressController, ConnectController, ContactsController, FederationController, AdminSettingsController, TemplatesController, ExtractController, ClaimController, RequestsController, SecurityController],
   // Built-in at every level: structured request logging + tamper-evident audit, globally.
   providers: [
     OrgFederationService,

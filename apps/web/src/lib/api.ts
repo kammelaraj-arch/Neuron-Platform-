@@ -458,6 +458,13 @@ export const api = {
       return call<AuditResponse>(`/ops/audit${qs ? `?${qs}` : ''}`);
     },
   },
+  // Per-user security PIN (gates revealing sensitive fields like date of birth).
+  security: {
+    pinStatus: () => call<{ configured: boolean }>('/security/pin'),
+    setPin: (pin: string, currentPin?: string) => call<{ ok: true }>('/security/pin', { method: 'PUT', body: JSON.stringify({ pin, ...(currentPin ? { currentPin } : {}) }) }),
+    clearPin: (currentPin: string) => call<{ ok: true }>('/security/pin', { method: 'DELETE', body: JSON.stringify({ currentPin }) }),
+    verifyPin: (pin: string) => call<{ ok: boolean; configured: boolean }>('/security/pin/verify', { method: 'POST', body: JSON.stringify({ pin }) }),
+  },
   signup: (input: SignupInput) => call<AuthedPrincipal>('/auth/signup', { method: 'POST', body: JSON.stringify(input) }),
   login: (email: string, password: string) => call<AuthedPrincipal>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => call<{ ok: true }>('/auth/logout', { method: 'POST' }),

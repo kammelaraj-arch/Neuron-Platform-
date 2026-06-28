@@ -349,8 +349,16 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
       <div className="anv-card" style={{ padding: 0, marginBottom: 18, overflow: 'hidden', border: '1px solid var(--fam-line)', borderRadius: 16 }}>
         <div style={{ height: 72, background: 'linear-gradient(120deg,#0A6CE0 0%,#6366F1 55%,#8B5CF6 100%)' }} />
         <div style={{ padding: '0 22px 20px', display: 'flex', gap: 18, alignItems: 'flex-end', marginTop: -38, flexWrap: 'wrap' }}>
-          <div style={{ width: 80, height: 80, borderRadius: '50%', overflow: 'hidden', border: '4px solid #fff', background: '#EEF2FF', display: 'grid', placeItems: 'center', flexShrink: 0, boxShadow: '0 4px 14px rgba(16,24,40,.16)' }}>
-            {photo ? <img src={photo} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 32, fontWeight: 800, color: '#6366F1' }}>{initial}</span>}
+          <div style={{ position: 'relative', flexShrink: 0 }}>
+            <div style={{ width: 80, height: 80, borderRadius: '50%', overflow: 'hidden', border: '4px solid #fff', background: '#EEF2FF', display: 'grid', placeItems: 'center', boxShadow: '0 4px 14px rgba(16,24,40,.16)' }}>
+              {photo ? <img src={photo} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 32, fontWeight: 800, color: '#6366F1' }}>{initial}</span>}
+            </div>
+            {canEdit && !isEditing && (
+              <button type="button" onClick={() => setMode('edit')} aria-label="Change photo" title="Change photo"
+                style={{ position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: '50%', border: '2px solid #fff', background: '#4F46E5', display: 'grid', placeItems: 'center', cursor: 'pointer', boxShadow: '0 2px 6px rgba(16,24,40,.2)' }}>
+                <Icon name="camera" size={14} color="#fff" />
+              </button>
+            )}
           </div>
           <div style={{ flex: 1, minWidth: 220, paddingBottom: 2 }}>
             <h1 style={{ margin: 0, fontSize: 23, fontWeight: 800, color: '#101828', letterSpacing: '-0.01em' }}>{title}</h1>
