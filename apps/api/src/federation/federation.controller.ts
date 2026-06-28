@@ -28,4 +28,15 @@ export class FederationController {
     const results = query.length >= 2 ? await this.org.searchByName(p.region, query, 6) : [];
     return { query, results };
   }
+
+  /** Governed country-specific guidance for an Information-Library type (Passport, Driving licence, …),
+   *  for the active profile's country (defaults to the caller's region). Served via the federation
+   *  (dedapi) channel — repointable to org.anvaya.one with no client change. */
+  @Get('guidance')
+  async guidance(@CurrentUser() p: Principal, @Query('type') type?: string, @Query('country') country?: string) {
+    const t = (type ?? '').trim();
+    const region = (country ?? '').trim() || p.region;
+    const items = t ? await this.org.guidance(region, t) : [];
+    return { type: t, country: region, governedBy: 'org.anvaya.one', items };
+  }
 }

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
+import { guidanceSeedFor, type GuidanceItem, type RegionCode } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { SettingsService, isFabric, type Fabric } from '../settings/settings.service';
 import * as s from '../db/schema';
@@ -82,6 +83,33 @@ export class OrgFederationService {
         name: i.title ?? i.company_number ?? 'Company',
         domains: [], sector: i.company_status ? `Companies House · ${i.company_status}` : 'Companies House', country: 'UK', verified: true,
       }));
+    } catch { return []; }
+  }
+
+  /** Governed country-specific GUIDANCE for an Information-Library type, for the caller's region.
+   *  Sourced ONLY through the governed channel: the live org.anvaya.one platform via dedapi when its
+   *  `org_federation` endpoint is configured for the region, otherwise the governed reference catalogue
+   *  in @anvaya/contracts (the pre-platform fallback — never client-hardcoded). No bypass. */
+  async guidance(region: string, entityType: string): Promise<GuidanceItem[]> {
+    const type = entityType.trim();
+    if (!type) return [];
+    const live = await this.guidanceLive(region, type);
+    if (live !== undefined) return live;
+    return guidanceSeedFor(region as RegionCode, type);
+  }
+
+  /** Call the configured dedapi guidance endpoint. undefined ⇒ not configured (caller falls back). */
+  private async guidanceLive(region: string, type: string): Promise<GuidanceItem[] | undefined> {
+    const endpoint = await this.fedConfig(region, 'org_federation', 'endpoint');
+    if (!endpoint) return undefined;
+    try {
+      const token = await this.fedConfig(region, 'org_federation', 'api_key');
+      const base = endpoint.replace(/\/+$/, '');
+      const url = `${base}/guidance?type=${encodeURIComponent(type)}&country=${encodeURIComponent(region)}`;
+      const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!res.ok) return [];
+      const j = (await res.json()) as { items?: GuidanceItem[] };
+      return Array.isArray(j.items) ? j.items : [];
     } catch { return []; }
   }
 

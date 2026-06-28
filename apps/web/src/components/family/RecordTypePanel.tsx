@@ -12,6 +12,7 @@ import type { RegionCode } from '@anvaya/contracts';
 import { api, apiEnabled, ApiError, type RecordItem, type TemplateLayout } from '@/lib/api';
 import { entityIdForType } from '@/lib/info-catalog';
 import { useOnboarding } from '@/context/onboarding';
+import { GuidancePanel } from './GuidancePanel';
 import { AddRecordModal } from './AddRecordModal';
 import { ConfirmDelete } from './ConfirmDelete';
 import { RecordDetail } from './RecordDetail';
@@ -78,6 +79,8 @@ export function RecordTypePanel({ category, type, label, onChanged, personId, pe
           </button>
         )}
       </div>
+
+      <GuidancePanel type={type} country={(country ?? region) as RegionCode} label={label} />
 
       {!apiEnabled() ? (
         <div className="lib2-empty">Sign in with the live app to view and file documents here.</div>

@@ -4,7 +4,12 @@
 // backend is deployed), the app runs on the in-session OnboardingProvider store. No code
 // outside this module needs to know which mode is active.
 
-import type { RegionCode } from '@anvaya/contracts';
+import type { RegionCode, GuidanceItem } from '@anvaya/contracts';
+
+export type { GuidanceItem };
+/** Governed country-specific guidance for an Information-Library type, served via the federation
+ *  (dedapi) channel from org.anvaya.one. */
+export interface GuidanceResponse { type: string; country: RegionCode; governedBy: string; items: GuidanceItem[] }
 
 const BASE = process.env['NEXT_PUBLIC_API_URL'];
 
@@ -510,5 +515,13 @@ export const api = {
     remove: (id: string) => call<{ ok: true }>(`/records/${id}`, { method: 'DELETE' }),
     addFile: (recordId: string, file: { name: string; mime: string; size: number; dataBase64: string }) =>
       call<RecordFileMeta>(`/records/${recordId}/files`, { method: 'POST', body: JSON.stringify(file) }),
+  },
+  // Governed country-specific guidance (org.anvaya.one via the dedapi federation channel).
+  federation: {
+    guidance: (type: string, country?: string) => {
+      const q = new URLSearchParams({ type });
+      if (country) q.set('country', country);
+      return call<GuidanceResponse>(`/federation/guidance?${q.toString()}`);
+    },
   },
 };
