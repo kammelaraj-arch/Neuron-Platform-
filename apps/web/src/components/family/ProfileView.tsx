@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation';
 import { Icon, SegmentedControl } from '@anvaya/ui-web';
 import type { AudienceScope, RegionCode } from '@anvaya/contracts';
 import { LibraryField } from '@/components/family/LibraryField';
+import { ProfileReadOnly } from '@/components/family/ProfileReadOnly';
 import type { RecordField } from '@/lib/record-fields';
 import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput, type CrudGrant } from '@/lib/api';
 import { useOnboarding } from '@/context/onboarding';
@@ -93,6 +94,9 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   const [relChoice, setRelChoice] = useState('');
   const [relatedTo, setRelatedTo] = useState('');
   const [members, setMembers] = useState<{ personId: string; name: string }[]>([]);
+  // Default to a clean READ-ONLY view; the user clicks "Edit profile" to open the form. Adding a
+  // new member always starts in edit (there's nothing to read yet).
+  const [mode, setMode] = useState<'view' | 'edit'>('view');
 
   const load = useCallback(async () => {
     if (!apiEnabled()) { setLoading(false); return; }
@@ -219,6 +223,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
         attributes: attributesPayload(),
       });
       setMsg(res?.duplicateWarning ? `Saved. ${res.duplicateWarning}` : 'Saved.');
+      setMode('view'); // back to the clean read-only view after saving
     } catch (e) { setMsg(e instanceof ApiError ? e.message : 'Could not save.'); } finally { setSaving(false); }
   };
 
@@ -325,6 +330,12 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
   const canEdit = addMode ? true : perms.permissions ? perms.permissions.edit : access === 'full';
   const canEditSensitive = perms.sensitive ? perms.sensitive.edit : canEdit;
   const isReadOnly = !addMode && !canEdit;
+  // Show the editable form only when adding, or when the user has chosen to edit. Otherwise the
+  // calm read-only card view is the default.
+  const isEditing = addMode || mode === 'edit';
+  // The profile's OWN country (from its region-prefixed profileRef, e.g. US-…), not the account
+  // region — so a US-resident member in a UK family shows "Profile ID (US)".
+  const profileRegion = ((profileRef.split('-')[0] || formCountry) as RegionCode);
   const relOptions = flow === 'immediate' ? Object.keys(IMMEDIATE) : flow === 'extended' ? Object.keys(EXTENDED) : SOCIAL_LABELS;
 
   return (
@@ -346,7 +357,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
             <p style={{ margin: '3px 0 0', fontSize: 13, color: '#667085' }}>{addMode ? 'Choose how they’re related, then capture their details — one complete profile for everyone.' : personId ? 'Family member profile — the same record as your own.' : 'Your name, photo and contact details.'}</p>
             {(accountRef || profileRef) && (
               <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                {profileRef && <span style={{ fontSize: 11.5, fontWeight: 600, color: '#3538CD', background: '#EEF4FF', border: '1px solid #D9E2FE', borderRadius: 999, padding: '3px 10px' }}>Profile ID ({region}) · {profileRef}</span>}
+                {profileRef && <span style={{ fontSize: 11.5, fontWeight: 600, color: '#3538CD', background: '#EEF4FF', border: '1px solid #D9E2FE', borderRadius: 999, padding: '3px 10px' }}>Profile ID ({profileRegion}) · {profileRef}</span>}
                 {accountRef && <span style={{ fontSize: 11.5, fontWeight: 600, color: '#475467', background: '#F2F4F7', border: '1px solid #E4E7EC', borderRadius: 999, padding: '3px 10px' }}>{accountRef}</span>}
               </div>
             )}
@@ -387,6 +398,15 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
             </section>
           )}
 
+          {!isEditing && (
+            <ProfileReadOnly
+              data={{ values, contacts, permanentAddr, residentialAddr, motherTongue, languages }}
+              onEdit={() => setMode('edit')}
+              canEdit={canEdit}
+            />
+          )}
+
+          {isEditing && (<>
           <section className="anv-card" style={{ padding: 20 }}>
             <div style={{ marginBottom: 16 }}>
               <LibraryField field={PHOTO_FIELD} country={formCountry} locale={uiLocale} value={photo} onChange={setPhoto} />
@@ -564,9 +584,10 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
               )}
             </section>
           )}
+          </>)}
 
           {/* "Also known as" — scoped to THIS person (the member, or yourself); never the viewer's. */}
-          {!addMode && !isReadOnly && <AlsoKnownAs personId={personId} />}
+          {isEditing && !addMode && !isReadOnly && <AlsoKnownAs personId={personId} />}
 
           {/* Country profiles — each country (India / UK…) holds the full category tree (Identity →
               Passport/licence, Address, Finance, Health…). Replaces the old flat documents list. */}
@@ -601,7 +622,7 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
           )}
 
           {/* Disconnect relationship — keeps the profile + documents; re-addable later. Manager only. */}
-          {personId && !addMode && canEdit && (
+          {personId && !addMode && canEdit && isEditing && (
             <section className="anv-card" style={{ padding: 20, border: '1px solid #FECDCA', background: '#FFFBFA' }}>
               <h3 style={{ margin: '0 0 4px', fontSize: 13.5, fontWeight: 700, color: '#B42318' }}>Remove from family</h3>
               <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#7A271A', lineHeight: 1.5 }}>
@@ -613,11 +634,12 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
             </section>
           )}
 
-          {!isReadOnly && (
+          {!isReadOnly && isEditing && (
             <div style={{ position: 'sticky', bottom: 14, display: 'flex', gap: 14, alignItems: 'center', padding: '12px 16px', borderRadius: 14, background: '#fff', border: '1px solid var(--fam-line)', boxShadow: '0 8px 24px rgba(16,24,40,.12)', zIndex: 5 }}>
               <button type="button" className="anv-btn anv-btn-primary" style={{ border: 'none' }} onClick={addMode ? saveAdd : saveSelfOrMember} disabled={saving || (!addMode && !targetId)}>
                 <Icon name="check" size={15} color="#fff" /> {saving ? 'Saving…' : addMode ? 'Add to family' : 'Save profile'}
               </button>
+              {!addMode && <button type="button" className="anv-btn" onClick={() => { setMode('view'); setMsg(''); }} disabled={saving}>Done</button>}
               {msg && <span style={{ fontSize: 12.5, fontWeight: 500, color: msg.startsWith('Saved') ? '#067647' : '#475467' }}>{msg}</span>}
             </div>
           )}
