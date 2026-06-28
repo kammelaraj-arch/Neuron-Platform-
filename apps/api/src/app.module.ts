@@ -11,6 +11,7 @@ import { ProfileController } from './profile/profile.controller';
 import { FamilyController } from './family/family.controller';
 import { FamilyService } from './family/family.service';
 import { MailSenderService } from './connect/mail-sender.service';
+import { PlatformMailService } from './connect/platform-mail.service';
 import { RecordsController } from './records/records.controller';
 import { OpsController } from './ops/ops.controller';
 import { AddressController } from './address/address.controller';
@@ -34,6 +35,7 @@ import { SecurityController, SecurityResetController } from './security/security
     OrgFederationService,
     ContactsService,
     MailSenderService,
+    PlatformMailService,
     FamilyService,
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },

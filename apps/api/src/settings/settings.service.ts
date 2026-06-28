@@ -234,8 +234,11 @@ export class SettingsService implements OnModuleInit {
     const sealed = this.sealValue('MAIN', JSON.stringify(payload), this.aad('MAIN', id));
     const now = Date.now();
     const existing = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, id)))[0];
+    // NOTE: the `key` column is varchar(64). The lookup is by `id` (the PK), so `key` is only a
+    // short human descriptor here — it must NOT be `reset.${tokenHash}` (70 chars → overflows the
+    // column and fails the insert). A stable short value is sufficient and never used for lookup.
     if (existing) await this.db('MAIN').update(s.settings).set({ valueEnvelope: sealed, secret: true, updatedBy: by, updatedAt: now }).where(eq(s.settings.id, id));
-    else await this.db('MAIN').insert(s.settings).values({ id, sourceId: 'sys_security', key: `reset.${tokenHash}`, valueEnvelope: sealed, secret: true, status: 'active', updatedBy: by, updatedAt: now });
+    else await this.db('MAIN').insert(s.settings).values({ id, sourceId: 'sys_security', key: 'reset', valueEnvelope: sealed, secret: true, status: 'active', updatedBy: by, updatedAt: now });
   }
   async readResetTicket(tokenHash: string): Promise<{ userId: string; codeHash: string; expiresAt: number; kind: 'pin' | 'password' } | undefined> {
     const id = this.resetTicketId(tokenHash);

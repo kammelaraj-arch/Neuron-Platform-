@@ -13,6 +13,7 @@ import { SettingsService } from '../settings/settings.service';
 import { RegionRouter } from '../db/region-router';
 import { EncryptionService } from '../crypto/encryption.service';
 import { MailSenderService } from '../connect/mail-sender.service';
+import { PlatformMailService } from '../connect/platform-mail.service';
 import { revealIdentity } from '../auth/identity';
 import * as s from '../db/schema';
 import { isLocked, recordFailure, clearAttempts } from './lockout';
@@ -35,6 +36,7 @@ export class SecurityController {
     private readonly router: RegionRouter,
     private readonly crypto: EncryptionService,
     private readonly mailer: MailSenderService,
+    private readonly platformMail: PlatformMailService,
   ) {}
 
   /** Whether the caller has a PIN set. */
@@ -87,21 +89,25 @@ export class SecurityController {
     const label = kind === 'pin' ? 'PIN' : 'password';
     let emailed: { to: string } | { error: string } | undefined;
     let sent = false;
-    if (email && p.circleId) {
+    if (email) {
+      const subject = `Reset your Anvaya ${label}`;
       const html = `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif">`
         + `<h2 style="color:#101828">Reset your Anvaya ${label}</h2>`
         + `<p>Open the link below, then enter the one-time code shown on your Anvaya screen plus your new ${label}.</p>`
         + `<p><a href="${link}" style="background:#4F46E5;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:700">Reset my ${label}</a></p>`
         + `<p style="color:#667085;font-size:12px">This link expires in 30 minutes. If you didn't request this, ignore this email — nothing changes.</p></div>`;
       try {
-        const r = await this.mailer.sendFromCircle(p.region, p.circleId, p.userId, { to: email, subject: `Reset your Anvaya ${label}`, html });
+        // Prefer the operator-configured platform SMTP relay for system mail; fall back to the
+        // circle's connected mailbox if no relay is set up.
+        let r = await this.platformMail.send({ to: email, subject, html });
+        if (!r.sent && p.circleId) r = await this.mailer.sendFromCircle(p.region, p.circleId, p.userId, { to: email, subject, html });
         sent = r.sent;
         emailed = r.sent ? { to: maskEmail(email) } : { error: r.error ?? 'Could not send the email' };
       } catch (e) {
         emailed = { error: e instanceof Error ? e.message : 'Could not send the email' };
       }
     } else {
-      emailed = { error: 'No registered email or active account to email.' };
+      emailed = { error: 'No registered email to send to.' };
     }
     return { code, ...(emailed ? { emailed } : {}), ...(sent ? {} : { link }) };
   }
