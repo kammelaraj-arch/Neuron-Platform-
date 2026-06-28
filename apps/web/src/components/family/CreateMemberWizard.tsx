@@ -391,7 +391,7 @@ export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'acc
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#7CF5C4' }} /> Welcome to Anvaya
           </div>
           <h1 style={{ margin: '12px 0 5px', fontSize: 25, fontWeight: 850, letterSpacing: '-0.02em' }}>Create your account</h1>
-          <p style={{ margin: 0, fontSize: 13.5, opacity: 0.92, lineHeight: 1.5 }}>Anvaya is your family’s secure system of record — keep everyone’s identity, documents and key information in one organised, private place. Each person’s data is stored in their own country and protected to that country’s law.</p>
+          <p style={{ margin: 0, fontSize: 13.5, opacity: 0.92, lineHeight: 1.5 }}>Anvaya keeps your family’s important documents and information safe in one private place. Everything is <b>encrypted</b> — only you and the people you choose can ever see it. Your data is stored in your own country, protected under its data-protection law, and never shared without your permission.</p>
         </div>
       )}
       {/* Member mode: skip the full form if they're already on Anvaya. */}
