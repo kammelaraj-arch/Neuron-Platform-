@@ -208,6 +208,22 @@ BACKLOG = [
      "Platform admin Accounts page: list every login, hold/reactivate, full-delete (purge across cells), reset password (bcrypt). Separate admin-login; sree@sree.com is platform admin.", "P1", "Done", "", "Shipped + deployed."),
     ("OPS-004", "Backend Platform", "M2 Platform", "API resilience: lazy-load imapflow + bundle repair",
      "imapflow import was crashing API startup (iconv-lite encodings missing from the pnpm-deploy bundle), taking down auth/profile/family. Now lazy-loaded so the API always boots; deploy repairs iconv-lite/encodings in the bundle.", "P0", "Done", "", "Shipped + deployed."),
+
+    # ---- Information access levels (security) ----
+    ("SEC-010b", "Governance/Security", "M2 Platform", "Information Library access levels L0-L3 (client gating)",
+     "Categories classified by level (Identity/Finance/Health/Legal=L3, Insurance=L2, Address/Property/Vehicles/Education=L1, Utilities/Subscriptions=L0). Real LEVEL selector + lock-above-level with step-up modal (L1 PIN, L2 +OTP, L3 +password); inactivity auto-revert. No Level 4 (wills/POA stay L3; Locker is a workflow). Server-side grant enforcement of L2/L3 data endpoints is the remaining phase.", "P1", "In progress", "SEC-011", "Client gating shipped; server enforcement pending."),
+    ("SEC-012", "Governance/Security", "M2 Platform", "Digital Locker (legacy release) on top of L3",
+     "Wills/POA/vault items at L3 plus a Locker control: break-glass / nominee release on death/incapacity, optional dual-control + time-delay, fully audited. NOT a 4th access level.", "P2", "Not started", "SEC-010", "User asked about a Level 4 — decided: keep L0-L3, Locker = workflow."),
+
+    # ---- Org federation: country-specific identity enrichment (dedapi) ----
+    ("ORG-001", "OneFabric", "M2 Platform", "Country-specific guidance via federation (first slice: Passport)",
+     "GET /federation/guidance?type=&country= serving a GOVERNED seed catalog (Passport IN/UK/US: Apply/Renew/Lost/Contact/Embassy/Emergency) consumed as action cards on the Information Library type page, filtered to the active profile's country. Provenance 'Governed by org.anvaya.one'. Repointable to dedapi.org.anvaya.one. Builds on the existing federation seam (org_federation config + org_mock). NO client-hardcoded content (no bypass).", "P1", "Not started", "OF-013", "See docs/org-federation-identity-enrichment.md. Requested with full spec + mockup."),
+    ("ORG-002", "OneFabric", "M2 Platform", "Extend governed guidance to all identity types x countries",
+     "Driving licence, National Insurance (UK), NHS (UK), Aadhaar/PAN (IN), SSN (US), finance/bank-specific, organisation-specific identifiers — for all supported countries. Accurate, governed, continuously updated.", "P1", "Not started", "ORG-001", ""),
+    ("ORG-003", "OneFabric", "M2 Platform", "dedapi connector (dummy/template) + sync",
+     "Dedicated secure org-bound channel dedapi.org.anvaya.one (me.anvaya ⇄ org.anvaya): fetch metadata, recommended links, governance rules, validate profile-creation requirements, sync updates. Dummy/template connector for orgs to integrate their own systems behind Anvaya guardrails. Single source of truth; no bypass.", "P1", "Not started", "ORG-001", ""),
+    ("ORG-004", "Governance/Security", "M2 Platform", "org.anvaya.one admin governance UI for identity content",
+     "Separate org platform: authorised admins add/update/remove identity types + country rules + compliance guardrails, with full auditability and delegated permissions. me.anvaya only consumes via dedapi.", "P2", "Not started", "ORG-003", ""),
 ]
 
 INFRA_SERVERS = [
