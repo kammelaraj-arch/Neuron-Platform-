@@ -113,6 +113,29 @@ export class OrgFederationService {
     } catch { return []; }
   }
 
+  /** Validate a draft record/profile against the GOVERNED rules (required fields, min age, ID format)
+   *  via the dedapi channel. When the org platform isn't configured for the region there are no
+   *  governed rules to apply, so it passes (valid) — governance is additive, never a local invention. */
+  async validateProfile(region: string, entityType: string, payload: Record<string, unknown>): Promise<{ valid: boolean; issues: { field?: string; message: string }[] }> {
+    const endpoint = await this.fedConfig(region, 'org_federation', 'endpoint');
+    if (!endpoint) return { valid: true, issues: [] };
+    try {
+      const token = await this.fedConfig(region, 'org_federation', 'api_key');
+      const base = endpoint.replace(/\/+$/, '');
+      const res = await fetch(`${base}/validate-profile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ country: region, type: entityType, payload }),
+      });
+      if (!res.ok) return { valid: true, issues: [] };
+      const j = (await res.json()) as { valid?: boolean; issues?: { field?: string; message: string }[] };
+      return { valid: j.valid !== false, issues: Array.isArray(j.issues) ? j.issues : [] };
+    } catch {
+      // Never block the user on a governance-channel outage — fail open (the save still records).
+      return { valid: true, issues: [] };
+    }
+  }
+
   private toOrg(row: typeof s.orgMock.$inferSelect): FederatedOrg {
     return { ref: row.id, name: row.name, domains: row.domains ?? [], sector: row.sector ?? null, country: row.country ?? null, verified: row.verified };
   }

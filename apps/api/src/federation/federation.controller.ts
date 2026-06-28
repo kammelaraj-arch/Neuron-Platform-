@@ -1,4 +1,4 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard';
 import { OrgFederationService } from './org-federation.service';
 import { normalizeDomain } from '@anvaya/domain';
@@ -38,5 +38,15 @@ export class FederationController {
     const region = (country ?? '').trim() || p.region;
     const items = t ? await this.org.guidance(region, t) : [];
     return { type: t, country: region, governedBy: 'org.anvaya.one', items };
+  }
+
+  /** Validate a draft record/profile against the governed rules before saving (the create/update
+   *  trigger). Returns { valid, issues } from the governed channel; passes when none configured. */
+  @Post('validate-profile')
+  async validateProfile(@CurrentUser() p: Principal, @Body() b: { type?: string; country?: string; payload?: Record<string, unknown> }) {
+    const t = (b?.type ?? '').trim();
+    const region = (b?.country ?? '').trim() || p.region;
+    if (!t) return { valid: true, issues: [] };
+    return this.org.validateProfile(region, t, b?.payload ?? {});
   }
 }

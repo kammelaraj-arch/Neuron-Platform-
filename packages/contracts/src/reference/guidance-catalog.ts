@@ -108,7 +108,26 @@ const NATIONAL_IDS: GuidanceSeedDef[] = [
   g('US', 'ssn', 'apply', 'Apply for an SSN', 'https://www.ssa.gov/number-card/', 'Apply for or replace a Social Security number / card.'),
 ];
 
-export const GUIDANCE_SEED: GuidanceSeedDef[] = [...PASSPORT, ...DRIVING, ...NATIONAL_IDS];
+// --- Civil documents (birth / marriage / visa & immigration) ----------------------------------
+const CIVIL: GuidanceSeedDef[] = [
+  g('UK', 'birth_certificate', 'apply', 'Order a birth certificate', 'https://www.gov.uk/order-copy-birth-death-marriage-certificate', 'Order a UK birth certificate copy (GRO).'),
+  g('IN', 'birth_certificate', 'apply', 'Birth certificate', 'https://crsorgi.gov.in/', 'Apply for a birth certificate (Civil Registration System).'),
+  g('US', 'birth_certificate', 'apply', 'Order vital records', 'https://www.cdc.gov/nchs/w2w/index.htm', 'Where to write for US birth certificates (by state).'),
+  g('UK', 'marriage_certificate', 'apply', 'Order a marriage certificate', 'https://www.gov.uk/order-copy-birth-death-marriage-certificate', 'Order a UK marriage certificate copy (GRO).'),
+  g('UK', 'visa_immigration', 'apply', 'UK visas & immigration', 'https://www.gov.uk/browse/visas-immigration', 'Apply, check or manage a UK visa / BRP.'),
+  g('IN', 'visa_immigration', 'apply', 'Indian visa services', 'https://indianvisaonline.gov.in/', 'Indian e-Visa and visa services.'),
+  g('US', 'visa_immigration', 'apply', 'US visas', 'https://travel.state.gov/content/travel/en/us-visas.html', 'US visa categories and how to apply.'),
+];
+
+// --- Finance / banking ------------------------------------------------------------------------
+const FINANCE: GuidanceSeedDef[] = [
+  g('UK', 'bank_accounts', 'lost', 'Report fraud (Action Fraud)', 'https://www.actionfraud.police.uk/', 'Report bank fraud or a scam in the UK.'),
+  g('UK', 'bank_accounts', 'support', 'Trace lost accounts', 'https://www.mylostaccount.org.uk/', 'Find lost UK bank, building society or NS&I accounts.'),
+  g('IN', 'bank_accounts', 'support', 'RBI banking complaints', 'https://cms.rbi.org.in/', 'Reserve Bank of India banking ombudsman / complaints.'),
+  g('US', 'bank_accounts', 'support', 'Find unclaimed funds', 'https://www.usa.gov/unclaimed-money', 'Search for unclaimed money / lost accounts (US).'),
+];
+
+export const GUIDANCE_SEED: GuidanceSeedDef[] = [...PASSPORT, ...DRIVING, ...NATIONAL_IDS, ...CIVIL, ...FINANCE];
 
 /** Stable id for a seed item (country + type + kind) — idempotent across re-seeds. */
 export const guidanceSeedId = (s: { country: RegionCode; entityType: string; kind: GuidanceKind }): string =>

@@ -523,5 +523,8 @@ export const api = {
       if (country) q.set('country', country);
       return call<GuidanceResponse>(`/federation/guidance?${q.toString()}`);
     },
+    // Validate a draft record/profile against the governed rules (org.anvaya.one) before saving.
+    validateProfile: (type: string, country: string, payload: Record<string, unknown>) =>
+      call<{ valid: boolean; issues: { field?: string; message: string }[] }>('/federation/validate-profile', { method: 'POST', body: JSON.stringify({ type, country, payload }) }),
   },
 };

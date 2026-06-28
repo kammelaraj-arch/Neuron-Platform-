@@ -154,6 +154,14 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
     if (notes.trim()) data.notes = notes.trim();
     try {
       if (apiEnabled()) {
+        // Governance gate (org.anvaya.one via dedapi): validate the draft against the country's
+        // governed rules before saving. Passes when no org platform is configured (fail-open).
+        const check = await api.federation.validateProfile(type, country, { ...data, title: title.trim() }).catch(() => ({ valid: true, issues: [] as { field?: string; message: string }[] }));
+        if (!check.valid && check.issues.length) {
+          setError(`Before saving, ${check.issues.map((i) => i.message).join('; ')}.`);
+          setBusy(false);
+          return;
+        }
         const rec = await api.records.create({ category, type, title: title.trim(), data, country, entityId: entityIdForType(type), ...(personId ? { personId } : {}), ...(locker ? { private: true } : {}), ...(supersedesId ? { supersedesId } : {}) });
         for (const f of files) await api.records.addFile(rec.id, f);
       }
