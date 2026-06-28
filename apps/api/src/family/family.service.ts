@@ -609,6 +609,26 @@ export class FamilyService {
       seen.add(key);
       edges.push(step ? { from, to, type: kind, step } : { from, to, type: kind });
     }
+    // Derive SHARED-PARENT edges for siblings: a brother/sister shares your parents, so each sibling
+    // is connected to the other's known parents. The tree then groups them under the shared parent
+    // (genealogically, siblings link via their parent — not a floating node). Fixes e.g. a brother
+    // not connecting to Dad / to you when only a sibling_of edge was stored.
+    const parentsOf = new Map<string, Set<string>>();
+    const addParent = (child: string, par: string) => { (parentsOf.get(child) ?? parentsOf.set(child, new Set()).get(child)!).add(par); };
+    for (const e of edges) if (e.type === 'parent') addParent(e.to, e.from);
+    const siblingPairs = edges.filter((e) => e.type === 'sibling').map((e) => [e.from, e.to] as const);
+    for (const [a, b] of siblingPairs) {
+      const all = new Set<string>([...(parentsOf.get(a) ?? []), ...(parentsOf.get(b) ?? [])]);
+      for (const child of [a, b]) {
+        for (const par of all) {
+          if (!pmap.has(par) || !pmap.has(child) || par === child) continue;
+          const key = `parent:${par}-${child}`;
+          if (seen.has(key)) continue;
+          seen.add(key); addParent(child, par);
+          edges.push({ from: par, to: child, type: 'parent' });
+        }
+      }
+    }
     return { nodes, edges };
   }
 
