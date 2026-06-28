@@ -362,7 +362,7 @@ export class FamilyService {
     return {};
   }
 
-  async relatives(circleId: string, p: Principal): Promise<Array<{ personId: string; name: string; gender: string; photo?: string; generation?: number; label?: string; hindi?: string; relationship?: string; documents?: number }>> {
+  async relatives(circleId: string, p: Principal): Promise<Array<{ personId: string; name: string; gender: string; photo?: string; generation?: number; label?: string; hindi?: string; relationship?: string; documents?: number; region?: RegionCode }>> {
     const db = this.router.db(p.region);
     const me = await this.callerPersonId(p, circleId);
     // The family roster = memberships in this circle (added family members + the owner). Imported
@@ -403,13 +403,14 @@ export class FamilyService {
           // Generation relative to YOU: each parent hop -1, each child hop +1, spouse/sibling 0.
           const generation = k ? k.path.reduce((g, mv) => g + (mv === 'child' || mv === 'stepchild' ? 1 : mv === 'parent' || mv === 'stepparent' ? -1 : 0), 0) : 0;
           const attrs = person ? await this.openAttrs(person) : {};
-          const out: { personId: string; name: string; gender: string; photo?: string; generation?: number; label?: string; hindi?: string; relationship?: string; documents?: number } = {
+          const out: { personId: string; name: string; gender: string; photo?: string; generation?: number; label?: string; hindi?: string; relationship?: string; documents?: number; region?: RegionCode } = {
             personId: id,
             name: name || id,
             gender: person?.gender ?? 'unknown',
             generation,
             documents: docCount.get(id) ?? 0,
           };
+          if (person?.region) out.region = person.region as RegionCode;
           if (typeof attrs.photo === 'string' && attrs.photo) out.photo = attrs.photo;
           if (k?.label) out.label = k.label;
           // Native (Indian) kinship term is shown ONLY for India profiles; UK/US see the English label.

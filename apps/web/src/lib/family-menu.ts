@@ -21,7 +21,7 @@ export const FAMILY_SECTIONS: Record<FamilySection, string> = {
   family: 'Family',
   smarthome: 'Smart Home',
   care: 'Parent & Child care',
-  profile: 'Profile Management',
+  profile: 'Profiles',
   system: 'Settings & Admin',
 };
 
@@ -52,6 +52,7 @@ export const FAMILY_MENU: FamilyMenuItem[] = [
   { id: 'care', label: 'Care & welfare', href: '/app/care', section: 'care', status: 'soon', sequence: 1, icon: 'M12 21s-7-4-7-11a7 7 0 0114 0c0 7-7 11-7 11zM9 9a3 3 0 016 0' },
 
   // — Profile Management (the System of Record we've built) —
+  { id: 'profiles', label: 'Profiles overview', href: '/app/profiles', section: 'profile', status: 'live', sequence: 0, icon: 'M7 7a3 3 0 100-6 3 3 0 000 6zM3 20a4 4 0 018 0M17 8a3 3 0 100-6 3 3 0 000 6zM13 20a4 4 0 018 0' },
   { id: 'profile', label: 'My profile', href: '/app/profile', section: 'profile', status: 'live', sequence: 1, icon: 'M12 12a4 4 0 100-8 4 4 0 000 8zM6 20a6 6 0 0112 0' },
   { id: 'library', label: 'Information library', href: '/app/library', section: 'profile', status: 'live', sequence: 2, icon: 'M4 6a2 2 0 012-2h6v16H6a2 2 0 00-2 2zM20 6a2 2 0 00-2-2h-6v16h6a2 2 0 012 2z' },
   { id: 'bank', label: 'Finance & banking', href: '/app/bank', section: 'profile', status: 'soon', sequence: 6, icon: 'M3 10l9-6 9 6M4 10v9h16v-9M9 14v3M15 14v3' },
