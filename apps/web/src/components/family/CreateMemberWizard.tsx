@@ -37,7 +37,7 @@ const SIGNUP_LOCALE: Record<string, string> = { IN: 'en-IN', UK: 'en-GB', US: 'e
 const DISPLAY_NAME_FIELD: RecordField = { key: 'displayName', label: 'Display name', info: 'The name shown across Anvaya.' };
 const LEGAL_FIRST_FIELD: RecordField = { key: 'legalFirstName', label: 'Legal first name(s)', info: 'Given name(s) exactly as on official documents.' };
 const SURNAME_FIELD: RecordField = { key: 'surname', label: 'Surname', info: 'Family / last name as on official documents.' };
-const DOB_FIELD: RecordField = { key: 'dob', label: 'Date of birth', type: 'date', controlOptions: { calendar: true }, info: 'Used with the legal name to check this person isn’t already in your family, and to apply the right rules (adult vs under-18).' };
+const DOB_FIELD: RecordField = { key: 'dob', label: 'Date of birth', type: 'date', securityLevel: 'confidential', controlOptions: { calendar: true }, info: 'Used with the legal name to check this person isn’t already in your family, and to apply the right rules (adult vs under-18).' };
 const EMAIL_FIELD: RecordField = { key: 'email', label: 'Email (optional)', type: 'email', info: 'Not everyone has one. For an adult, an email (or mobile) is how we send their confirmation so they can accept and manage their own profile.' };
 const PHONE_FIELD: RecordField = { key: 'phone', label: 'Mobile (optional)', type: 'phone', info: 'Uses the dialling format of their country of residence.' };
 const ADDRESS_FIELD: RecordField = { key: 'residentialAddress', label: 'Home address', type: 'address', wide: true };
@@ -391,7 +391,7 @@ export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'acc
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#7CF5C4' }} /> Welcome to Anvaya
           </div>
           <h1 style={{ margin: '12px 0 5px', fontSize: 25, fontWeight: 850, letterSpacing: '-0.02em' }}>Create your account</h1>
-          <p style={{ margin: 0, fontSize: 13.5, opacity: 0.92, lineHeight: 1.5 }}>Your family’s information — organised, private, and stored in your region.</p>
+          <p style={{ margin: 0, fontSize: 13.5, opacity: 0.92, lineHeight: 1.5 }}>Anvaya is your family’s secure system of record — keep everyone’s identity, documents and key information in one organised, private place. Each person’s data is stored in their own country and protected to that country’s law.</p>
         </div>
       )}
       {/* Member mode: skip the full form if they're already on Anvaya. */}
@@ -424,7 +424,7 @@ export function CreateMemberWizard({ mode = 'member' }: { mode?: 'member' | 'acc
             </div>
             <p style={{ margin: '-6px 0 0', fontSize: 11.5, color: '#98A2B3' }}>
               {originCountry && originCountry !== homeCountry
-                ? `Origin differs from residence — we’ll keep a ${originCountry} profile too, and their passport comes from ${originCountry}.`
+                ? `Origin differs from residence — we’ll create a separate ${originCountry} profile (same name & date of birth, its own documents like the ${originCountry} passport; address excluded). You can switch between the two and manage both. Each profile’s data is stored in that country, following its law — so you stay compliant. We support UK, US and India today; more countries soon.`
                 : 'Origin defaults to where they live. Change it if they’re originally from another country.'}
               {!COUNTRY_REGION[homeCountry] ? ` (${homeCountry} data is stored in your ${REGION_TO_COUNTRY[accountRegion]} region for now.)` : ''}
             </p>

@@ -4,7 +4,7 @@
 // field set — modelled on the actual document. Extend by adding a type (and a per-region
 // override where the document differs).
 
-import type { RegionCode } from '@anvaya/contracts';
+import type { RegionCode, SecurityLevel } from '@anvaya/contracts';
 
 export interface RecordField {
   key: string;
@@ -17,6 +17,9 @@ export interface RecordField {
   /** Importance axis — drives grouped display (primary first, then secondary, then additional).
    *  Stored at the field level; defaults to 'primary'. */
   category?: 'primary' | 'secondary' | 'additional';
+  /** Sensitivity classification — drives the tier shield (green=personal, amber=confidential,
+   *  red=secret/sensitive) and masking in VIEW mode. Defaults to 'personal'. */
+  securityLevel?: SecurityLevel;
   /** Whether a value is required. Defaults from category (primary ⇒ required); set explicitly
    *  to override (the fabric admin can force-require or relax any field). */
   required?: boolean;

@@ -71,8 +71,13 @@ export function MetadataField({ contract, circleId, registry, whoCanSee, auditHr
   const canToggleEdit = allowFieldEdit && permissionEditable && mode === 'view';
 
   const policy = resolveFieldPolicy(effective);
+  // While the user is ACTIVELY editing an editable field, render the real input control even for a
+  // higher-tier (amber/red) field — you can't enter a date into a masked field, and masking a value
+  // you're typing yourself adds nothing. The tier shield still shows (FieldShell). Masking/reveal
+  // still applies in VIEW mode and to fields the server marks non-editable.
+  const activelyEditing = editing && permissionEditable;
   const isSensitive =
-    !policy.canView || effective.maskingState !== 'none' || policy.tier !== 'standard';
+    !activelyEditing && (!policy.canView || effective.maskingState !== 'none' || policy.tier !== 'standard');
 
   // Controlled value/onChange flow only when the field is editable (a form that saves);
   // sensitive fields keep their reveal/audit path and are not wired for inline editing here.
