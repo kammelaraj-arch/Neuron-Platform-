@@ -28,6 +28,14 @@ export class DedapiController {
     return { type: t, country: c, rules };
   }
 
+  /** Governed compliance notices (regional law + rights) for a country, optionally a type. */
+  @Get('compliance')
+  async compliance(@Query('type') type?: string, @Query('country') country?: string) {
+    const c = (country ?? '').trim();
+    const notes = c ? await this.dedapi.compliance(c, (type ?? '').trim() || undefined) : [];
+    return { type: (type ?? '').trim(), country: c, governedBy: 'org.anvaya.one', notes };
+  }
+
   /** What countries/types the platform governs (for discovery + sync). */
   @Get('metadata')
   async metadata() {

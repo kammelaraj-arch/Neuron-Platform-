@@ -27,5 +27,6 @@ export * from './reference/jurisdiction-rules';
 export * from './reference/file-safety';
 export * from './reference/validation-patterns';
 export * from './reference/guidance-catalog';
+export * from './reference/compliance-catalog';
 export * from './types/connector';
 export * from './control-contract';

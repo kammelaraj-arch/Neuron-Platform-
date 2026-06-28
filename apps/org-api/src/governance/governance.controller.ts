@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { OrgAuthGuard, Roles, CurrentOrgUser } from '../auth/auth.guard';
 import type { OrgPrincipal } from '../auth/auth.service';
-import { GovernanceService, type GuidanceInput, type RuleInput } from './governance.service';
+import { GovernanceService, type GuidanceInput, type RuleInput, type ComplianceInput } from './governance.service';
 import { AuditService } from '../audit/audit.service';
 
 // Admin governance API (org-console). Any signed-in org user can READ; editor/admin/owner can WRITE.
@@ -49,6 +49,23 @@ export class GovernanceController {
   @Roles('owner', 'admin', 'editor')
   async delRule(@CurrentOrgUser() p: OrgPrincipal, @Param('id') id: string) {
     return this.gov.deleteRule(p, id);
+  }
+
+  @Get('compliance')
+  async compliance(@Query('country') country?: string, @Query('type') type?: string) {
+    return { notes: await this.gov.listCompliance(country, type) };
+  }
+
+  @Post('compliance')
+  @Roles('owner', 'admin', 'editor')
+  async setCompliance(@CurrentOrgUser() p: OrgPrincipal, @Body() b: ComplianceInput) {
+    return this.gov.setCompliance(p, b);
+  }
+
+  @Delete('compliance/:id')
+  @Roles('owner', 'admin', 'editor')
+  async delCompliance(@CurrentOrgUser() p: OrgPrincipal, @Param('id') id: string) {
+    return this.gov.deleteCompliance(p, id);
   }
 
   @Get('audit/verify')

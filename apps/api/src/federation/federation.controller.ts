@@ -40,6 +40,15 @@ export class FederationController {
     return { type: t, country: region, governedBy: 'org.anvaya.one', items };
   }
 
+  /** Governed compliance notices (regional law + rights) for a type, for the active profile's country. */
+  @Get('compliance')
+  async compliance(@CurrentUser() p: Principal, @Query('type') type?: string, @Query('country') country?: string) {
+    const t = (type ?? '').trim();
+    const region = (country ?? '').trim() || p.region;
+    const notes = await this.org.compliance(region, t);
+    return { type: t, country: region, governedBy: 'org.anvaya.one', notes };
+  }
+
   /** Validate a draft record/profile against the governed rules before saving (the create/update
    *  trigger). Returns { valid, issues } from the governed channel; passes when none configured. */
   @Post('validate-profile')

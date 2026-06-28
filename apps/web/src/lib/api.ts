@@ -4,12 +4,13 @@
 // backend is deployed), the app runs on the in-session OnboardingProvider store. No code
 // outside this module needs to know which mode is active.
 
-import type { RegionCode, GuidanceItem } from '@anvaya/contracts';
+import type { RegionCode, GuidanceItem, ComplianceNote } from '@anvaya/contracts';
 
-export type { GuidanceItem };
+export type { GuidanceItem, ComplianceNote };
 /** Governed country-specific guidance for an Information-Library type, served via the federation
  *  (dedapi) channel from org.anvaya.one. */
 export interface GuidanceResponse { type: string; country: RegionCode; governedBy: string; items: GuidanceItem[] }
+export interface ComplianceResponse { type: string; country: RegionCode; governedBy: string; notes: ComplianceNote[] }
 
 const BASE = process.env['NEXT_PUBLIC_API_URL'];
 
@@ -522,6 +523,11 @@ export const api = {
       const q = new URLSearchParams({ type });
       if (country) q.set('country', country);
       return call<GuidanceResponse>(`/federation/guidance?${q.toString()}`);
+    },
+    compliance: (type: string, country?: string) => {
+      const q = new URLSearchParams({ type });
+      if (country) q.set('country', country);
+      return call<ComplianceResponse>(`/federation/compliance?${q.toString()}`);
     },
     // Validate a draft record/profile against the governed rules (org.anvaya.one) before saving.
     validateProfile: (type: string, country: string, payload: Record<string, unknown>) =>

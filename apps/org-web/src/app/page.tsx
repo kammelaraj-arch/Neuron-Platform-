@@ -4,10 +4,10 @@
 // country-specific guidance catalogue + rules and issue dedapi keys to consuming platforms.
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, apiEnabled, ApiError, type OrgUserView, type GuidanceRow, type RuleRow, type DedapiKeyView, type GovMeta, type OrgRole } from '@/lib/api';
+import { api, apiEnabled, ApiError, type OrgUserView, type GuidanceRow, type RuleRow, type DedapiKeyView, type ComplianceRow, type GovMeta, type OrgRole } from '@/lib/api';
 
 type Phase = 'loading' | 'auth' | 'ready' | 'disabled';
-type Tab = 'fabric' | 'guidance' | 'rules' | 'keys' | 'users';
+type Tab = 'fabric' | 'guidance' | 'rules' | 'compliance' | 'keys' | 'users';
 
 export default function ConsolePage() {
   const [phase, setPhase] = useState<Phase>('loading');
@@ -77,7 +77,7 @@ function Console({ me, onSignOut }: { me: OrgUserView; onSignOut: () => void }) 
   const canAdmin = me.role === 'owner' || me.role === 'admin';
   useEffect(() => { if (canAdmin) api.gov.auditVerify().then(setAudit).catch(() => undefined); }, [canAdmin]);
   const tabs: { id: Tab; label: string }[] = [
-    { id: 'fabric', label: 'Fabric' }, { id: 'guidance', label: 'Guidance' }, { id: 'rules', label: 'Rules' },
+    { id: 'fabric', label: 'Fabric' }, { id: 'guidance', label: 'Guidance' }, { id: 'rules', label: 'Rules' }, { id: 'compliance', label: 'Compliance' },
     ...(canAdmin ? [{ id: 'keys' as Tab, label: 'dedapi keys' }, { id: 'users' as Tab, label: 'Users' }] : []),
   ];
   return (
@@ -96,6 +96,7 @@ function Console({ me, onSignOut }: { me: OrgUserView; onSignOut: () => void }) 
       {tab === 'fabric' && <FabricTab audit={audit} />}
       {tab === 'guidance' && <GuidanceTab role={me.role} />}
       {tab === 'rules' && <RulesTab role={me.role} />}
+      {tab === 'compliance' && <ComplianceTab role={me.role} />}
       {tab === 'keys' && canAdmin && <KeysTab />}
       {tab === 'users' && canAdmin && <UsersTab />}
     </div>
@@ -247,6 +248,57 @@ function RulesTab({ role }: { role: OrgRole }) {
           </div>
           {err && <p className="org-err">{err}</p>}
           <button className="org-btn org-btn-primary" style={{ marginTop: 10 }} onClick={() => void save()}>Add / update rule</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ComplianceTab({ role }: { role: OrgRole }) {
+  const meta = useMeta();
+  const canWrite = role !== 'viewer';
+  const [country, setCountry] = useState('UK');
+  const [rows, setRows] = useState<ComplianceRow[]>([]);
+  const [d, setD] = useState<{ entityType: string; title: string; body: string; severity: string; url: string }>({ entityType: '*', title: '', body: '', severity: 'info', url: '' });
+  const [err, setErr] = useState('');
+  const load = useCallback(() => { api.gov.compliance(country).then((r) => setRows(r.notes)).catch(() => setRows([])); }, [country]);
+  useEffect(() => { load(); }, [load]);
+  const save = async () => {
+    setErr('');
+    try { await api.gov.setCompliance({ country, entityType: d.entityType.trim() || '*', title: d.title, body: d.body, severity: d.severity, url: d.url.trim() || undefined }); setD({ entityType: '*', title: '', body: '', severity: 'info', url: '' }); load(); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not save.'); }
+  };
+  const del = async (id: string) => { await api.gov.delCompliance(id).catch(() => undefined); load(); };
+  return (
+    <div className="org-card">
+      <h2 className="org-h2">Compliance &amp; rights</h2>
+      <p className="org-lead">Governed notices about regional law, data-protection regime and people&apos;s rights. Shown in the family app and served via dedapi. Use <code>*</code> for a country-wide notice.</p>
+      <div style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
+        <select className="org-select" style={{ width: 130 }} value={country} onChange={(e) => setCountry(e.target.value)}>
+          {(meta?.countries ?? ['IN', 'UK', 'US']).map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+      {rows.length === 0 ? <p className="org-muted" style={{ fontSize: 13 }}>No compliance notices for {country}.</p> : rows.map((r) => (
+        <div key={r.id} className="org-row" style={{ gridTemplateColumns: '90px 1fr auto' }}>
+          <span className="org-tag" style={{ color: r.severity === 'legal' ? '#FF8A8A' : r.severity === 'rights' ? '#E3B341' : '#9FC3FF' }}>{r.severity}</span>
+          <span><b>{r.title}</b> <span className="org-muted" style={{ fontSize: 11.5 }}>({r.entityType})</span><br /><span className="org-muted" style={{ fontSize: 12 }}>{r.body}</span></span>
+          {canWrite && <button className="org-btn org-btn-danger" onClick={() => void del(r.id)}>Remove</button>}
+        </div>
+      ))}
+      {canWrite && (
+        <div style={{ marginTop: 16, borderTop: '1px solid var(--org-line)', paddingTop: 14 }}>
+          <div className="org-grid">
+            <div><label className="org-label">Applies to (type or *)</label><input className="org-input" value={d.entityType} onChange={(e) => setD({ ...d, entityType: e.target.value })} /></div>
+            <div><label className="org-label">Severity</label>
+              <select className="org-select" value={d.severity} onChange={(e) => setD({ ...d, severity: e.target.value })}>
+                {(meta?.severities ?? ['info', 'rights', 'legal']).map((sv) => <option key={sv} value={sv}>{sv}</option>)}
+              </select></div>
+            <div><label className="org-label">Title</label><input className="org-input" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} /></div>
+            <div><label className="org-label">Link (optional)</label><input className="org-input" value={d.url} onChange={(e) => setD({ ...d, url: e.target.value })} /></div>
+          </div>
+          <div className="org-field" style={{ marginTop: 12 }}><label className="org-label">Body</label><textarea className="org-textarea" rows={3} value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} /></div>
+          {err && <p className="org-err">{err}</p>}
+          <button className="org-btn org-btn-primary" onClick={() => void save()}>Add / update notice</button>
         </div>
       )}
     </div>

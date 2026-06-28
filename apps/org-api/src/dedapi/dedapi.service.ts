@@ -44,6 +44,16 @@ export class DedapiService {
       }));
   }
 
+  async compliance(country: string, entityType?: string) {
+    const t = (entityType ?? '').trim();
+    const rows = await this.router.db(country as RegionCode).select().from(s.complianceNotes)
+      .where(and(eq(s.complianceNotes.country, country), eq(s.complianceNotes.status, 'active')));
+    return rows
+      .filter((r) => r.entityType === '*' || !t || r.entityType === t)
+      .sort((a, b) => a.sequence - b.sequence)
+      .map((r) => ({ id: r.id, country: r.country as RegionCode, entityType: r.entityType, title: r.title, body: r.body, severity: r.severity, ...(r.url ? { url: r.url } : {}), governedBy: r.governedBy, sequence: r.sequence }));
+  }
+
   async rules(country: string, entityType: string) {
     const rows = await this.router.db(country as RegionCode).select().from(s.governanceRules)
       .where(and(eq(s.governanceRules.country, country), eq(s.governanceRules.entityType, entityType), eq(s.governanceRules.status, 'active')));

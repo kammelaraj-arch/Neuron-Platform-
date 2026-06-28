@@ -4,7 +4,7 @@
 // Raw SQL (no engine binary). Single-DB deployments get both schemas on one database.
 
 import pgPkg from 'pg';
-import { GUIDANCE_SEED, guidanceSeedId, GUIDANCE_KIND_ORDER } from '@anvaya/contracts';
+import { GUIDANCE_SEED, guidanceSeedId, GUIDANCE_KIND_ORDER, COMPLIANCE_SEED, complianceSeedId } from '@anvaya/contracts';
 import type { RegionCode } from '@anvaya/contracts';
 
 // --- Control plane (Common DB): org admins + dedapi keys + audit chain. No country content. ---
@@ -44,6 +44,14 @@ CREATE TABLE IF NOT EXISTS governance_rules (
   created_at bigint NOT NULL, updated_at bigint NOT NULL
 );
 CREATE INDEX IF NOT EXISTS governance_rules_lookup_idx ON governance_rules (country, entity_type, status);
+CREATE TABLE IF NOT EXISTS compliance_notes (
+  id varchar(96) PRIMARY KEY, country varchar(4) NOT NULL, entity_type varchar(48) NOT NULL DEFAULT '*',
+  title text NOT NULL, body text NOT NULL, severity varchar(12) NOT NULL DEFAULT 'info', url text,
+  sequence bigint NOT NULL DEFAULT 0, governed_by varchar(48) NOT NULL DEFAULT 'org.anvaya.one',
+  status varchar(24) NOT NULL DEFAULT 'active', updated_by varchar(64) NOT NULL,
+  created_at bigint NOT NULL, updated_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS compliance_notes_lookup_idx ON compliance_notes (country, entity_type, status);
 `;
 
 const esc = (s: string) => s.replace(/'/g, "''");
@@ -65,6 +73,21 @@ ON CONFLICT (id) DO NOTHING;
 `;
 }
 
+// Seed ONLY this country's compliance notices into its cell (insert-missing).
+function complianceSeedSql(region: RegionCode, now: number): string {
+  const rows = COMPLIANCE_SEED.filter((s) => s.country === region);
+  if (!rows.length) return '';
+  const values = rows.map((s, i) => {
+    const id = complianceSeedId(s);
+    const url = s.url ? `'${esc(s.url)}'` : 'NULL';
+    return `('${id}','${s.country}','${esc(s.entityType)}','${esc(s.title)}','${esc(s.body)}','${s.severity}',${url},${i},'org.anvaya.one','active','system',${now},${now})`;
+  }).join(',\n ');
+  return `INSERT INTO compliance_notes (id,country,entity_type,title,body,severity,url,sequence,governed_by,status,updated_by,created_at,updated_at) VALUES
+ ${values}
+ON CONFLICT (id) DO NOTHING;
+`;
+}
+
 async function run(connectionString: string, sql: string): Promise<void> {
   const client = new pgPkg.Client({ connectionString });
   await client.connect();
@@ -76,12 +99,12 @@ export async function migrateCommon(connectionString: string): Promise<void> {
 }
 
 export async function migrateCell(connectionString: string, region: RegionCode, now: number = Date.now()): Promise<void> {
-  await run(connectionString, CELL_DDL + guidanceSeedSql(region, now));
+  await run(connectionString, CELL_DDL + guidanceSeedSql(region, now) + complianceSeedSql(region, now));
 }
 
 /** Apply both schemas to one DB — single-DB deployments (every country seeded). */
 export async function migrateOrg(connectionString: string, now: number = Date.now()): Promise<void> {
-  const seeds = (['IN', 'UK', 'US'] as RegionCode[]).map((r) => guidanceSeedSql(r, now)).join('\n');
+  const seeds = (['IN', 'UK', 'US'] as RegionCode[]).map((r) => guidanceSeedSql(r, now) + complianceSeedSql(r, now)).join('\n');
   await run(connectionString, COMMON_DDL + CELL_DDL + seeds);
 }
 

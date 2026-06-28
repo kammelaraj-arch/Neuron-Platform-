@@ -29,7 +29,8 @@ export interface OrgUserView { id: string; email: string; displayName: string | 
 export interface GuidanceRow { id: string; country: string; entityType: string; kind: string; label: string; url: string | null; summary: string | null; sequence: number; status: string; updatedAt: number }
 export interface RuleRow { id: string; country: string; entityType: string; ruleKind: string; config: Record<string, unknown>; description: string | null; status: string; updatedAt: number }
 export interface DedapiKeyView { id: string; name: string; prefix: string; scopes: string[]; region: string | null; status: string; createdAt: number; lastUsedAt: number | null }
-export interface GovMeta { countries: RegionCode[]; kinds: string[]; ruleKinds: string[] }
+export interface ComplianceRow { id: string; country: string; entityType: string; title: string; body: string; severity: string; url: string | null; status: string; updatedAt: number }
+export interface GovMeta { countries: RegionCode[]; kinds: string[]; ruleKinds: string[]; severities: string[] }
 
 export const api = {
   auth: {
@@ -62,6 +63,13 @@ export const api = {
       call<{ id: string }>('/governance/rules', { method: 'POST', body: JSON.stringify(b) }),
     delRule: (id: string) => call<{ ok: true }>(`/governance/rules/${id}`, { method: 'DELETE' }),
     auditVerify: () => call<{ valid: boolean; count: number; reason?: string }>('/governance/audit/verify'),
+    compliance: (country?: string, type?: string) => {
+      const q = new URLSearchParams(); if (country) q.set('country', country); if (type) q.set('type', type);
+      return call<{ notes: ComplianceRow[] }>(`/governance/compliance${q.toString() ? `?${q}` : ''}`);
+    },
+    setCompliance: (b: { id?: string; country: string; entityType?: string; title: string; body: string; severity?: string; url?: string }) =>
+      call<{ id: string }>('/governance/compliance', { method: 'POST', body: JSON.stringify(b) }),
+    delCompliance: (id: string) => call<{ ok: true }>(`/governance/compliance/${id}`, { method: 'DELETE' }),
   },
   keys: {
     list: () => call<{ keys: DedapiKeyView[] }>('/keys'),

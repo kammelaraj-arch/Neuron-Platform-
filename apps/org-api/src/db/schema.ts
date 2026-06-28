@@ -49,6 +49,22 @@ export const governanceRules = pgTable('governance_rules', {
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 });
 
+export const complianceNotes = pgTable('compliance_notes', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  country: varchar('country', { length: 4 }).notNull(),
+  entityType: varchar('entity_type', { length: 48 }).notNull().default('*'),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  severity: varchar('severity', { length: 12 }).notNull().default('info'),
+  url: text('url'),
+  sequence: bigint('sequence', { mode: 'number' }).notNull().default(0),
+  governedBy: varchar('governed_by', { length: 48 }).notNull().default('org.anvaya.one'),
+  status: varchar('status', { length: 24 }).notNull().default('active'),
+  updatedBy: varchar('updated_by', { length: 64 }).notNull(),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+});
+
 export const dedapiKeys = pgTable('dedapi_keys', {
   id: varchar('id', { length: 64 }).primaryKey(),
   name: text('name').notNull(),

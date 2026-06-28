@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from '@anvaya/ui-web';
 import type { ComponentProps } from 'react';
 import type { RegionCode } from '@anvaya/contracts';
-import { api, apiEnabled, type GuidanceItem } from '@/lib/api';
+import { api, apiEnabled, type GuidanceItem, type ComplianceNote } from '@/lib/api';
 
 type IconName = ComponentProps<typeof Icon>['name'];
 const KIND_ICON: Record<string, IconName> = {
@@ -19,22 +19,32 @@ const KIND_ICON: Record<string, IconName> = {
 };
 const REGION_LABEL: Record<string, string> = { IN: 'India', UK: 'United Kingdom', US: 'United States' };
 
+const SEV: Record<string, { bg: string; fg: string; icon: IconName }> = {
+  info: { bg: '#EFF8FF', fg: '#0A6CE0', icon: 'info' },
+  rights: { bg: '#FFF8EB', fg: '#9A6700', icon: 'shield-check' },
+  legal: { bg: '#FEF3F2', fg: '#B42318', icon: 'shield-alert' },
+};
+
 export function GuidancePanel({ type, country, label }: { type: string; country: RegionCode; label: string }) {
   const [items, setItems] = useState<GuidanceItem[] | null>(null);
+  const [notes, setNotes] = useState<ComplianceNote[]>([]);
   const [governedBy, setGovernedBy] = useState('org.anvaya.one');
 
   useEffect(() => {
     if (!apiEnabled()) { setItems([]); return; }
     let live = true;
-    setItems(null);
+    setItems(null); setNotes([]);
     api.federation.guidance(type, country)
       .then((r) => { if (live) { setItems(r.items); setGovernedBy(r.governedBy || 'org.anvaya.one'); } })
       .catch(() => { if (live) setItems([]); });
+    api.federation.compliance(type, country)
+      .then((r) => { if (live) setNotes(r.notes); })
+      .catch(() => { if (live) setNotes([]); });
     return () => { live = false; };
   }, [type, country]);
 
   // Nothing governed for this type/country — render nothing rather than an empty/faked box.
-  if (items !== null && items.length === 0) return null;
+  if (items !== null && items.length === 0 && notes.length === 0) return null;
 
   return (
     <div className="anv-card" style={{ padding: 0, overflow: 'hidden', marginBottom: 16, border: '1px solid #DCE5F2' }}>
@@ -50,7 +60,7 @@ export function GuidancePanel({ type, country, label }: { type: string; country:
 
       {items === null ? (
         <div style={{ padding: 18, fontSize: 13, color: '#667085' }}>Loading guidance…</div>
-      ) : (
+      ) : items.length === 0 ? null : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: 10, padding: 14 }}>
           {items.map((it) => (
             <a key={it.id} href={it.url} target="_blank" rel="noopener noreferrer"
@@ -66,6 +76,23 @@ export function GuidancePanel({ type, country, label }: { type: string; country:
               </span>
             </a>
           ))}
+        </div>
+      )}
+
+      {notes.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '0 14px 12px' }}>
+          {notes.map((n) => {
+            const sv = SEV[n.severity] ?? SEV.info;
+            return (
+              <div key={n.id} style={{ display: 'flex', gap: 9, padding: '10px 12px', borderRadius: 10, background: sv.bg }}>
+                <Icon name={sv.icon} size={15} color={sv.fg} />
+                <span style={{ minWidth: 0 }}>
+                  <b style={{ display: 'block', fontSize: 12.5, color: '#101828' }}>{n.title}</b>
+                  <span style={{ display: 'block', fontSize: 11.5, color: '#475467', marginTop: 2, lineHeight: 1.4 }}>{n.body}{n.url && <> · <a href={n.url} target="_blank" rel="noopener noreferrer" style={{ color: sv.fg, fontWeight: 600 }}>Learn more</a></>}</span>
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
 

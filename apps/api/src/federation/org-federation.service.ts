@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
-import { guidanceSeedFor, type GuidanceItem, type RegionCode } from '@anvaya/contracts';
+import { guidanceSeedFor, complianceSeedFor, type GuidanceItem, type ComplianceNote, type RegionCode } from '@anvaya/contracts';
 import { RegionRouter } from '../db/region-router';
 import { SettingsService, isFabric, type Fabric } from '../settings/settings.service';
 import * as s from '../db/schema';
@@ -110,6 +110,29 @@ export class OrgFederationService {
       if (!res.ok) return [];
       const j = (await res.json()) as { items?: GuidanceItem[] };
       return Array.isArray(j.items) ? j.items : [];
+    } catch { return []; }
+  }
+
+  /** Governed COMPLIANCE notices (regional law + rights) for a type, for the caller's region. Live
+   *  dedapi when configured, else the governed reference catalogue. Country-wide ('*') notices included. */
+  async compliance(region: string, entityType: string): Promise<ComplianceNote[]> {
+    const type = entityType.trim();
+    const live = await this.complianceLive(region, type);
+    if (live !== undefined) return live;
+    return complianceSeedFor(region as RegionCode, type || undefined);
+  }
+
+  private async complianceLive(region: string, type: string): Promise<ComplianceNote[] | undefined> {
+    const endpoint = await this.fedConfig(region, 'org_federation', 'endpoint');
+    if (!endpoint) return undefined;
+    try {
+      const token = await this.fedConfig(region, 'org_federation', 'api_key');
+      const base = endpoint.replace(/\/+$/, '');
+      const url = `${base}/compliance?type=${encodeURIComponent(type)}&country=${encodeURIComponent(region)}`;
+      const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!res.ok) return [];
+      const j = (await res.json()) as { notes?: ComplianceNote[] };
+      return Array.isArray(j.notes) ? j.notes : [];
     } catch { return []; }
   }
 
