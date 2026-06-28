@@ -1,9 +1,19 @@
 # Country-Specific Identity Enrichment via Org Federation (dedapi)
 
-Status: **design + backlog** (`ORG-001…004`). Builds on the federation seam already shipped
-(`apps/api/src/federation/*`, `org_mock`, per-region `org_federation` endpoint config). This is the
-governed source of all country-specific identity information; **no bypass / alternative flows are
-permitted** — the client only renders what the federation channel returns.
+Status: **in progress — built** (`ORG-001` shipped; `ORG-003/004` realised as a standalone app).
+me.anvaya consumes governed guidance via `GET /federation/guidance` (`apps/api/src/federation/*`,
+live dedapi when configured, else the governed reference catalogue in `@anvaya/contracts`). The
+SOURCE OF TRUTH + dedapi provider is now a **separate, independent production app**:
+- `apps/org-api` — org.anvaya.one governance API (org admins, governed guidance catalogue +
+  governance rules, hash-chained audit) and the **dedapi** channel (`/dedapi/guidance`,
+  `/dedapi/rules`, `/dedapi/metadata`, `/dedapi/validate-profile`) authenticated by issued API keys.
+- `apps/org-web` — the org.anvaya.one governance console (bootstrap owner, manage catalogue/rules,
+  issue dedapi keys, manage admins, audit-chain integrity).
+- Deployed independently (`infra/scripts/deploy-org.sh`, `.github/workflows/deploy-org.yml`) with its
+  own Postgres + containers + vhosts (`org.anvaya.one` + `dedapi.org.anvaya.one`).
+
+This is the governed source of all country-specific identity information; **no bypass / alternative
+flows are permitted** — the client only renders what the federation (dedapi) channel returns.
 
 ## 1. What it delivers
 When a profile is created/updated, the system attaches **useful, governed, country-specific
