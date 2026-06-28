@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { loadConfig } from './config';
 import { ORG_CONFIG } from './core.tokens';
-import { OrgDbService } from './db/client';
+import { OrgRegionRouter } from './db/client';
 import { AuditService } from './audit/audit.service';
 import { AuthService } from './auth/auth.service';
 import { AuthController } from './auth/auth.controller';
@@ -21,7 +21,7 @@ import { HealthController } from './health.controller';
   controllers: [HealthController, AuthController, GovernanceController, DedapiController, KeysController],
   providers: [
     { provide: ORG_CONFIG, useFactory: () => loadConfig() },
-    OrgDbService,
+    OrgRegionRouter,
     AuditService,
     AuthService,
     GovernanceService,

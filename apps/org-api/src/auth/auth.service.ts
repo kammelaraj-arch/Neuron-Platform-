@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, UnauthorizedExcept
 import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { eq, sql } from 'drizzle-orm';
-import { OrgDbService } from '../db/client';
+import { OrgRegionRouter } from '../db/client';
 import { AuditService } from '../audit/audit.service';
 import * as s from '../db/schema';
 
@@ -18,8 +18,8 @@ const view = (u: typeof s.orgUsers.$inferSelect): OrgUserView =>
 // are created by an owner/admin (no open public signup once bootstrapped). Passwords are bcrypt-hashed.
 @Injectable()
 export class AuthService {
-  constructor(private readonly dbs: OrgDbService, private readonly audit: AuditService) {}
-  private get db() { return this.dbs.db; }
+  constructor(private readonly router: OrgRegionRouter, private readonly audit: AuditService) {}
+  private get db() { return this.router.common(); }
 
   async hasUsers(): Promise<boolean> {
     const rows = await this.db.select({ id: s.orgUsers.id }).from(s.orgUsers).limit(1);

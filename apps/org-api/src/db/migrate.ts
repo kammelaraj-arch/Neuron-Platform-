@@ -1,15 +1,34 @@
-// Idempotent schema migration + governed seed for org.anvaya.one. Raw SQL (no engine binary) so it
-// runs anywhere a Postgres connection is available. Run with ORG_DATABASE_URL set.
+// Idempotent migration + governed seed for org.anvaya.one, split like me.anvaya:
+//   migrateCommon(url)        → org_users, dedapi_keys, audit_log   (control plane)
+//   migrateCell(url, region)  → guidance_catalog, governance_rules  (that country's fabric) + seed
+// Raw SQL (no engine binary). Single-DB deployments get both schemas on one database.
 
 import pgPkg from 'pg';
 import { GUIDANCE_SEED, guidanceSeedId, GUIDANCE_KIND_ORDER } from '@anvaya/contracts';
+import type { RegionCode } from '@anvaya/contracts';
 
-const DDL = `
+// --- Control plane (Common DB): org admins + dedapi keys + audit chain. No country content. ---
+const COMMON_DDL = `
 CREATE TABLE IF NOT EXISTS org_users (
   id varchar(64) PRIMARY KEY, email varchar(200) NOT NULL UNIQUE, password_hash text NOT NULL,
   display_name text, role varchar(16) NOT NULL DEFAULT 'viewer', status varchar(24) NOT NULL DEFAULT 'active',
   created_by varchar(64) NOT NULL, created_at bigint NOT NULL, updated_at bigint NOT NULL, last_login bigint
 );
+CREATE TABLE IF NOT EXISTS dedapi_keys (
+  id varchar(64) PRIMARY KEY, name text NOT NULL, prefix varchar(64) NOT NULL UNIQUE,
+  hashed_secret text NOT NULL, scopes text[] NOT NULL, region varchar(4),
+  status varchar(16) NOT NULL DEFAULT 'active', created_by varchar(64) NOT NULL,
+  created_at bigint NOT NULL, last_used_at bigint
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id varchar(64) PRIMARY KEY, entity varchar(80) NOT NULL, operation varchar(16) NOT NULL,
+  row_id varchar(96) NOT NULL, before_hash text, after_hash text, prev_entry_hash text,
+  entry_hash text NOT NULL, changed_by varchar(64) NOT NULL, changed_at bigint NOT NULL
+);
+`;
+
+// --- Country fabric cell (per-region DB): the governed guidance + rules for THAT country. ---
+const CELL_DDL = `
 CREATE TABLE IF NOT EXISTS guidance_catalog (
   id varchar(96) PRIMARY KEY, country varchar(4) NOT NULL, entity_type varchar(48) NOT NULL,
   kind varchar(16) NOT NULL, label text NOT NULL, url text, summary text,
@@ -25,25 +44,15 @@ CREATE TABLE IF NOT EXISTS governance_rules (
   created_at bigint NOT NULL, updated_at bigint NOT NULL
 );
 CREATE INDEX IF NOT EXISTS governance_rules_lookup_idx ON governance_rules (country, entity_type, status);
-CREATE TABLE IF NOT EXISTS dedapi_keys (
-  id varchar(64) PRIMARY KEY, name text NOT NULL, prefix varchar(64) NOT NULL UNIQUE,
-  hashed_secret text NOT NULL, scopes text[] NOT NULL, region varchar(4),
-  status varchar(16) NOT NULL DEFAULT 'active', created_by varchar(64) NOT NULL,
-  created_at bigint NOT NULL, last_used_at bigint
-);
-CREATE TABLE IF NOT EXISTS audit_log (
-  id varchar(64) PRIMARY KEY, entity varchar(80) NOT NULL, operation varchar(16) NOT NULL,
-  row_id varchar(96) NOT NULL, before_hash text, after_hash text, prev_entry_hash text,
-  entry_hash text NOT NULL, changed_by varchar(64) NOT NULL, changed_at bigint NOT NULL
-);
 `;
 
 const esc = (s: string) => s.replace(/'/g, "''");
 
-// Seed the governed guidance catalogue from the shared @anvaya/contracts reference (official links).
-// Insert-missing only (ON CONFLICT DO NOTHING) so admin edits are never clobbered on re-migrate.
-function guidanceSeedSql(now: number): string {
-  const values = GUIDANCE_SEED.map((s) => {
+// Seed ONLY this country's governed guidance into its cell (insert-missing, so admin edits stick).
+function guidanceSeedSql(region: RegionCode, now: number): string {
+  const rows = GUIDANCE_SEED.filter((s) => s.country === region);
+  if (!rows.length) return '';
+  const values = rows.map((s) => {
     const id = guidanceSeedId(s);
     const seq = GUIDANCE_KIND_ORDER.indexOf(s.kind);
     const url = s.url ? `'${esc(s.url)}'` : 'NULL';
@@ -56,21 +65,43 @@ ON CONFLICT (id) DO NOTHING;
 `;
 }
 
-export async function migrateOrg(connectionString: string, now: number = Date.now()): Promise<void> {
+async function run(connectionString: string, sql: string): Promise<void> {
   const client = new pgPkg.Client({ connectionString });
   await client.connect();
-  try {
-    await client.query(DDL);
-    await client.query(guidanceSeedSql(now));
-  } finally {
-    await client.end();
-  }
+  try { await client.query(sql); } finally { await client.end(); }
+}
+
+export async function migrateCommon(connectionString: string): Promise<void> {
+  await run(connectionString, COMMON_DDL);
+}
+
+export async function migrateCell(connectionString: string, region: RegionCode, now: number = Date.now()): Promise<void> {
+  await run(connectionString, CELL_DDL + guidanceSeedSql(region, now));
+}
+
+/** Apply both schemas to one DB — single-DB deployments (every country seeded). */
+export async function migrateOrg(connectionString: string, now: number = Date.now()): Promise<void> {
+  const seeds = (['IN', 'UK', 'US'] as RegionCode[]).map((r) => guidanceSeedSql(r, now)).join('\n');
+  await run(connectionString, COMMON_DDL + CELL_DDL + seeds);
 }
 
 if (require.main === module) {
-  const url = process.env.ORG_DATABASE_URL ?? process.env.DATABASE_URL;
-  if (!url) { console.error('Set ORG_DATABASE_URL'); process.exit(1); }
-  migrateOrg(url)
-    .then(() => { console.log('org.anvaya.one migration complete'); process.exit(0); })
-    .catch((err) => { console.error(err); process.exit(1); });
+  const base = process.env.ORG_DATABASE_URL ?? process.env.DATABASE_URL;
+  const commonUrl = process.env.ORG_COMMON_DATABASE_URL ?? base;
+  if (!commonUrl) { console.error('Set ORG_COMMON_DATABASE_URL and/or ORG_DATABASE_URL[_IN|_UK|_US]'); process.exit(1); }
+  (async () => {
+    await migrateCommon(commonUrl);
+    // Group regions by DB URL so a dedicated cell DB is migrated once; shared/single-DB get all seeds.
+    const byUrl = new Map<string, RegionCode[]>();
+    for (const r of ['IN', 'UK', 'US'] as RegionCode[]) {
+      const u = process.env[`ORG_DATABASE_URL_${r}`] ?? base;
+      if (u) byUrl.set(u, [...(byUrl.get(u) ?? []), r]);
+    }
+    for (const [u, rs] of byUrl) {
+      await run(u, CELL_DDL);
+      for (const r of rs) await migrateCell(u, r);
+    }
+    console.log('org.anvaya.one migration complete');
+    process.exit(0);
+  })().catch((err) => { console.error(err); process.exit(1); });
 }

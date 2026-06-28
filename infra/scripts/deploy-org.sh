@@ -51,7 +51,13 @@ ORG_PG_PASSWORD=$ORG_PG_PASSWORD
 EOF
 echo "    secrets persisted to $ENVFILE"
 
-ORG_DATABASE_URL="postgres://anvaya_org:${ORG_PG_PASSWORD}@${PG_CTR}:5432/anvaya_org"
+# Fabric topology (mirrors me.anvaya): a Common control-plane DB + per-country cell DBs, all in the
+# org Postgres cluster (logical isolation now; move a cell to its own host later = change its URL).
+PG_BASE="postgres://anvaya_org:${ORG_PG_PASSWORD}@${PG_CTR}:5432"
+ORG_COMMON_DATABASE_URL="${PG_BASE}/anvaya_org"
+ORG_DATABASE_URL_IN="${PG_BASE}/anvaya_org_in"
+ORG_DATABASE_URL_UK="${PG_BASE}/anvaya_org_uk"
+ORG_DATABASE_URL_US="${PG_BASE}/anvaya_org_us"
 
 echo "==> Postgres ($PG_CTR) — dedicated to org.anvaya.one"
 if ! docker ps --format '{{.Names}}' | grep -qx "$PG_CTR"; then
@@ -65,9 +71,19 @@ for i in $(seq 1 30); do
   sleep 2
 done
 
-echo "==> Migrate + seed governed catalogue"
+echo "==> Provision Common + per-country cell databases"
+for db in anvaya_org_in anvaya_org_uk anvaya_org_us; do
+  if ! docker exec "$PG_CTR" psql -U anvaya_org -tAc "SELECT 1 FROM pg_database WHERE datname='${db}'" 2>/dev/null | grep -q 1; then
+    docker exec "$PG_CTR" psql -U anvaya_org -c "CREATE DATABASE ${db}" >/dev/null && echo "    created ${db}"
+  fi
+done
+
+echo "==> Migrate Common + each country cell (seeds each country's governed catalogue)"
 docker run --rm --network "$NET" -v "$API_DIR":/app -w /app \
-  -e ORG_DATABASE_URL="$ORG_DATABASE_URL" \
+  -e ORG_COMMON_DATABASE_URL="$ORG_COMMON_DATABASE_URL" \
+  -e ORG_DATABASE_URL_IN="$ORG_DATABASE_URL_IN" \
+  -e ORG_DATABASE_URL_UK="$ORG_DATABASE_URL_UK" \
+  -e ORG_DATABASE_URL_US="$ORG_DATABASE_URL_US" \
   "$NODE_IMAGE" node dist/db/migrate.js || { echo "ERROR: org migration failed"; exit 1; }
 
 echo "==> org-api container ($API_CTR :$API_PORT)"
@@ -75,7 +91,11 @@ docker rm -f "$API_CTR" >/dev/null 2>&1 || true
 docker run -d --name "$API_CTR" --restart unless-stopped --network "$NET" \
   -v "$API_DIR":/app -w /app \
   -e NODE_ENV=production -e ORG_PORT="$API_PORT" \
-  -e ORG_DATABASE_URL="$ORG_DATABASE_URL" \
+  -e ORG_COMMON_DATABASE_URL="$ORG_COMMON_DATABASE_URL" \
+  -e ORG_DATABASE_URL_IN="$ORG_DATABASE_URL_IN" \
+  -e ORG_DATABASE_URL_UK="$ORG_DATABASE_URL_UK" \
+  -e ORG_DATABASE_URL_US="$ORG_DATABASE_URL_US" \
+  -e ORG_DEFAULT_REGION=IN \
   -e ORG_SESSION_SECRET="$ORG_SESSION_SECRET" \
   -e ORG_APP_BASE="https://${APP_DOMAIN}" \
   "$NODE_IMAGE" node dist/main.js

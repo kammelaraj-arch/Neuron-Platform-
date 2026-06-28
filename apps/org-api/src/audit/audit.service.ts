@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { desc } from 'drizzle-orm';
 import { appendEntry, verifyChain } from '@anvaya/domain';
 import type { AuditLogEntry, AuditOperation } from '@anvaya/contracts';
-import { OrgDbService } from '../db/client';
+import { OrgRegionRouter } from '../db/client';
 import * as s from '../db/schema';
 
 const sha = (v: unknown): string | undefined =>
@@ -13,8 +13,8 @@ const sha = (v: unknown): string | undefined =>
 // primitives (appendEntry / verifyChain). Never stores plaintext — only snapshot hashes.
 @Injectable()
 export class AuditService {
-  constructor(private readonly dbs: OrgDbService) {}
-  private get db() { return this.dbs.db; }
+  constructor(private readonly router: OrgRegionRouter) {}
+  private get db() { return this.router.common(); }
 
   /** Append a chained entry for a governance change. before/after are snapshots (hashed, not stored). */
   async record(entity: string, operation: AuditOperation, rowId: string, changedBy: string, before?: unknown, after?: unknown): Promise<void> {

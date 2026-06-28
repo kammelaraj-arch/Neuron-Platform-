@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { generateApiKey, parseApiKey, verifySecret } from '@anvaya/domain';
 import type { GuidanceItem, RegionCode } from '@anvaya/contracts';
-import { OrgDbService } from '../db/client';
+import { OrgRegionRouter } from '../db/client';
 import { AuditService } from '../audit/audit.service';
 import type { OrgPrincipal } from '../auth/auth.service';
 import * as s from '../db/schema';
@@ -17,23 +17,23 @@ const DEFAULT_SCOPES = ['guidance:read', 'rules:read', 'validate'];
 // platforms (me.anvaya) over an API-key-authenticated channel, plus key lifecycle for admins.
 @Injectable()
 export class DedapiService {
-  constructor(private readonly dbs: OrgDbService, private readonly audit: AuditService) {}
-  private get db() { return this.dbs.db; }
+  constructor(private readonly router: OrgRegionRouter, private readonly audit: AuditService) {}
+  private get common() { return this.router.common(); }
 
-  // --- API-key auth (used by the guard) ---
+  // --- API-key auth (used by the guard) — keys live in the Common control plane ---
   async authenticate(presented: string): Promise<{ id: string; scopes: string[]; region: string | null } | null> {
     const parsed = parseApiKey(presented);
     if (!parsed) return null;
-    const row = (await this.db.select().from(s.dedapiKeys).where(and(eq(s.dedapiKeys.prefix, parsed.prefix), eq(s.dedapiKeys.status, 'active'))))[0];
+    const row = (await this.common.select().from(s.dedapiKeys).where(and(eq(s.dedapiKeys.prefix, parsed.prefix), eq(s.dedapiKeys.status, 'active'))))[0];
     if (!row) return null;
     if (!verifySecret(presented, row.prefix, row.hashedSecret)) return null;
-    void this.db.update(s.dedapiKeys).set({ lastUsedAt: Date.now() }).where(eq(s.dedapiKeys.id, row.id)).catch(() => undefined);
+    void this.common.update(s.dedapiKeys).set({ lastUsedAt: Date.now() }).where(eq(s.dedapiKeys.id, row.id)).catch(() => undefined);
     return { id: row.id, scopes: row.scopes, region: row.region };
   }
 
-  // --- Served (governed) data ---
+  // --- Served (governed) data — read from the COUNTRY cell ---
   async guidance(country: string, entityType: string): Promise<GuidanceItem[]> {
-    const rows = await this.db.select().from(s.guidanceCatalog)
+    const rows = await this.router.db(country as RegionCode).select().from(s.guidanceCatalog)
       .where(and(eq(s.guidanceCatalog.country, country), eq(s.guidanceCatalog.entityType, entityType), eq(s.guidanceCatalog.status, 'active')));
     return rows
       .sort((a, b) => a.sequence - b.sequence)
@@ -45,24 +45,28 @@ export class DedapiService {
   }
 
   async rules(country: string, entityType: string) {
-    const rows = await this.db.select().from(s.governanceRules)
+    const rows = await this.router.db(country as RegionCode).select().from(s.governanceRules)
       .where(and(eq(s.governanceRules.country, country), eq(s.governanceRules.entityType, entityType), eq(s.governanceRules.status, 'active')));
     return rows.map((r) => ({ id: r.id, ruleKind: r.ruleKind, config: r.config as Record<string, unknown>, description: r.description }));
   }
 
   async metadata() {
-    const rows = await this.db.select({ country: s.guidanceCatalog.country, entityType: s.guidanceCatalog.entityType })
-      .from(s.guidanceCatalog).where(eq(s.guidanceCatalog.status, 'active'));
     const byCountry = new Map<string, Set<string>>();
-    for (const r of rows) {
-      if (!byCountry.has(r.country)) byCountry.set(r.country, new Set());
-      byCountry.get(r.country)!.add(r.entityType);
+    let total = 0;
+    for (const region of (this.router.regions().length ? this.router.regions() : (['IN', 'UK', 'US'] as RegionCode[]))) {
+      const rows = await this.router.db(region).select({ country: s.guidanceCatalog.country, entityType: s.guidanceCatalog.entityType })
+        .from(s.guidanceCatalog).where(eq(s.guidanceCatalog.status, 'active'));
+      total += rows.length;
+      for (const r of rows) {
+        if (!byCountry.has(r.country)) byCountry.set(r.country, new Set());
+        byCountry.get(r.country)!.add(r.entityType);
+      }
     }
     return {
       governedBy: 'org.anvaya.one',
       countries: [...byCountry.keys()].sort(),
       types: Object.fromEntries([...byCountry.entries()].map(([c, set]) => [c, [...set].sort()])),
-      total: rows.length,
+      total,
     };
   }
 
@@ -101,7 +105,7 @@ export class DedapiService {
 
   // --- Key lifecycle (admin) ---
   async listKeys(): Promise<DedapiKeyView[]> {
-    const rows = await this.db.select().from(s.dedapiKeys).orderBy(sql`${s.dedapiKeys.createdAt} desc`);
+    const rows = await this.common.select().from(s.dedapiKeys).orderBy(sql`${s.dedapiKeys.createdAt} desc`);
     return rows.map((r) => ({ id: r.id, name: r.name, prefix: r.prefix, scopes: r.scopes, region: r.region, status: r.status, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt }));
   }
 
@@ -112,7 +116,7 @@ export class DedapiService {
     const id = `dk_${randomBytes(8).toString('hex')}`;
     const now = Date.now();
     const scopeList = (scopes && scopes.length ? scopes : DEFAULT_SCOPES).filter((x) => DEFAULT_SCOPES.includes(x));
-    await this.db.insert(s.dedapiKeys).values({
+    await this.common.insert(s.dedapiKeys).values({
       id, name: name.trim(), prefix: gen.prefix, hashedSecret: gen.hashedSecret, scopes: scopeList,
       region: region && region.trim() ? region.trim() : null, status: 'active', createdBy: by.userId, createdAt: now,
     });
@@ -121,9 +125,9 @@ export class DedapiService {
   }
 
   async revokeKey(by: OrgPrincipal, id: string): Promise<{ ok: true }> {
-    const row = (await this.db.select().from(s.dedapiKeys).where(eq(s.dedapiKeys.id, id)))[0];
+    const row = (await this.common.select().from(s.dedapiKeys).where(eq(s.dedapiKeys.id, id)))[0];
     if (!row) throw new ForbiddenException('Unknown key.');
-    await this.db.update(s.dedapiKeys).set({ status: 'revoked' }).where(eq(s.dedapiKeys.id, id));
+    await this.common.update(s.dedapiKeys).set({ status: 'revoked' }).where(eq(s.dedapiKeys.id, id));
     await this.audit.record('dedapi_key', 'UPDATE', id, by.userId, { status: row.status }, { status: 'revoked' });
     return { ok: true };
   }
