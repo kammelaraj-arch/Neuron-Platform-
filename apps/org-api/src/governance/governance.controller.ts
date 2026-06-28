@@ -13,6 +13,10 @@ export class GovernanceController {
   @Get('meta')
   meta() { return this.gov.meta(); }
 
+  /** Per-country fabric overview (cells + counts) for the console's Fabric view. */
+  @Get('overview')
+  async overview() { return this.gov.overview(); }
+
   @Get('guidance')
   async guidance(@Query('country') country?: string, @Query('type') type?: string) {
     return { items: await this.gov.listGuidance(country, type) };

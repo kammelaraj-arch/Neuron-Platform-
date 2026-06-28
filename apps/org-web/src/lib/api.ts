@@ -46,6 +46,7 @@ export const api = {
   },
   gov: {
     meta: () => call<GovMeta>('/governance/meta'),
+    overview: () => call<{ cells: { country: string; online: boolean; guidance: number; rules: number }[] }>('/governance/overview'),
     guidance: (country?: string, type?: string) => {
       const q = new URLSearchParams(); if (country) q.set('country', country); if (type) q.set('type', type);
       return call<{ items: GuidanceRow[] }>(`/governance/guidance${q.toString() ? `?${q}` : ''}`);

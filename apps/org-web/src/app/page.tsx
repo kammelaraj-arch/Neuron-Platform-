@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, apiEnabled, ApiError, type OrgUserView, type GuidanceRow, type RuleRow, type DedapiKeyView, type GovMeta, type OrgRole } from '@/lib/api';
 
 type Phase = 'loading' | 'auth' | 'ready' | 'disabled';
-type Tab = 'guidance' | 'rules' | 'keys' | 'users';
+type Tab = 'fabric' | 'guidance' | 'rules' | 'keys' | 'users';
 
 export default function ConsolePage() {
   const [phase, setPhase] = useState<Phase>('loading');
@@ -72,12 +72,12 @@ function AuthGate({ initialised, onAuthed }: { initialised: boolean; onAuthed: (
 }
 
 function Console({ me, onSignOut }: { me: OrgUserView; onSignOut: () => void }) {
-  const [tab, setTab] = useState<Tab>('guidance');
+  const [tab, setTab] = useState<Tab>('fabric');
   const [audit, setAudit] = useState<{ valid: boolean; count: number } | null>(null);
   const canAdmin = me.role === 'owner' || me.role === 'admin';
   useEffect(() => { if (canAdmin) api.gov.auditVerify().then(setAudit).catch(() => undefined); }, [canAdmin]);
   const tabs: { id: Tab; label: string }[] = [
-    { id: 'guidance', label: 'Guidance' }, { id: 'rules', label: 'Rules' },
+    { id: 'fabric', label: 'Fabric' }, { id: 'guidance', label: 'Guidance' }, { id: 'rules', label: 'Rules' },
     ...(canAdmin ? [{ id: 'keys' as Tab, label: 'dedapi keys' }, { id: 'users' as Tab, label: 'Users' }] : []),
   ];
   return (
@@ -93,10 +93,41 @@ function Console({ me, onSignOut }: { me: OrgUserView; onSignOut: () => void }) 
       <div className="org-tabs">
         {tabs.map((t) => <button key={t.id} className={`org-tab${tab === t.id ? ' active' : ''}`} onClick={() => setTab(t.id)}>{t.label}</button>)}
       </div>
+      {tab === 'fabric' && <FabricTab audit={audit} />}
       {tab === 'guidance' && <GuidanceTab role={me.role} />}
       {tab === 'rules' && <RulesTab role={me.role} />}
       {tab === 'keys' && canAdmin && <KeysTab />}
       {tab === 'users' && canAdmin && <UsersTab />}
+    </div>
+  );
+}
+
+function FabricTab({ audit }: { audit: { valid: boolean; count: number } | null }) {
+  const [cells, setCells] = useState<{ country: string; online: boolean; guidance: number; rules: number }[] | null>(null);
+  useEffect(() => { api.gov.overview().then((r) => setCells(r.cells)).catch(() => setCells([])); }, []);
+  const FLAG: Record<string, string> = { IN: '🇮🇳', UK: '🇬🇧', US: '🇺🇸' };
+  return (
+    <div className="org-card">
+      <h2 className="org-h2">Fabric topology</h2>
+      <p className="org-lead">org.anvaya.one runs a Common control-plane (admins · dedapi keys · audit) plus a governed fabric cell per country. Each country&apos;s guidance &amp; rules live in its own cell DB and are served over dedapi.</p>
+      <div className="org-grid">
+        <div className="org-card" style={{ background: '#0A1525' }}>
+          <div className="org-tag" style={{ marginBottom: 8 }}>Common control-plane</div>
+          <div style={{ fontSize: 13 }}>Org admins · dedapi keys</div>
+          <div style={{ fontSize: 13, marginTop: 6 }}>Audit chain: {audit ? <b style={{ color: audit.valid ? '#5BD08A' : '#FF8A8A' }}>{audit.valid ? `intact · ${audit.count} entries` : 'BROKEN'}</b> : <span className="org-muted">checking…</span>}</div>
+        </div>
+        {(cells ?? []).map((c) => (
+          <div key={c.country} className="org-card" style={{ background: '#0A1525' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <span style={{ fontSize: 18 }}>{FLAG[c.country] ?? '🏳️'}</span>
+              <b>One Fabric {c.country}</b>
+              <span className="org-tag" style={{ marginLeft: 'auto', color: c.online ? '#5BD08A' : '#FF8A8A' }}>{c.online ? 'online' : 'offline'}</span>
+            </div>
+            <div style={{ fontSize: 13 }} className="org-muted">{c.guidance} guidance · {c.rules} rules</div>
+          </div>
+        ))}
+        {cells === null && <p className="org-muted" style={{ fontSize: 13 }}>Loading cells…</p>}
+      </div>
     </div>
   );
 }

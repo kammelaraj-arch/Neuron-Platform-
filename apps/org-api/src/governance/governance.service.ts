@@ -103,4 +103,20 @@ export class GovernanceService {
   meta() {
     return { countries: COUNTRIES, kinds: KINDS, ruleKinds: RULE_KINDS };
   }
+
+  /** Per-country fabric overview: each cell's reachability + governed-content counts. Proves the
+   *  per-country topology is live and shows where governed content sits. */
+  async overview() {
+    const cells: { country: RegionCode; online: boolean; guidance: number; rules: number }[] = [];
+    for (const r of this.cells()) {
+      try {
+        const g = await this.router.db(r).select().from(s.guidanceCatalog).where(eq(s.guidanceCatalog.country, r));
+        const ru = await this.router.db(r).select().from(s.governanceRules).where(eq(s.governanceRules.country, r));
+        cells.push({ country: r, online: true, guidance: g.length, rules: ru.length });
+      } catch {
+        cells.push({ country: r, online: false, guidance: 0, rules: 0 });
+      }
+    }
+    return { cells };
+  }
 }
