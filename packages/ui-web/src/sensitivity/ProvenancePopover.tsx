@@ -12,9 +12,12 @@ export interface ProvenancePopoverProps {
   whoCanSee?: string;
   /** Optional deep link into the audit log for this field. */
   auditHref?: string;
+  /** Optional field help/info text (from the catalog) — shown at the top of the popover so a
+   *  single (i) icon carries BOTH the help text and the provenance (no duplicate info icon). */
+  helpText?: string;
 }
 
-export function ProvenancePopover({ provenance, whoCanSee, auditHref }: ProvenancePopoverProps) {
+export function ProvenancePopover({ provenance, whoCanSee, auditHref, helpText }: ProvenancePopoverProps) {
   const [open, setOpen] = useState(false);
   const setAt = new Date(provenance.setAt).toISOString().slice(0, 10);
 
@@ -57,6 +60,11 @@ export function ProvenancePopover({ provenance, whoCanSee, auditHref }: Provenan
             gap: spacing[1.5],
           }}
         >
+          {helpText ? (
+            <div style={{ color: colors.neutral700, lineHeight: 1.45, paddingBottom: spacing[1.5], borderBottom: `1px solid ${colors.neutral200}` }}>
+              {helpText}
+            </div>
+          ) : null}
           <div>
             <strong>Set by:</strong> {provenance.setBy}
           </div>

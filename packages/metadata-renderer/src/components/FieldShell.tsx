@@ -53,11 +53,6 @@ export function FieldShell({ contract, children, whoCanSee, auditHref, editing, 
         >
           {contract.label}
         </label>
-        {contract.helpText ? (
-          <span title={contract.helpText} aria-label={contract.helpText} style={{ display: 'inline-flex', cursor: 'help' }}>
-            <Icon name="info" size={14} color="#98A2B3" />
-          </span>
-        ) : null}
         {required ? (
           <span style={{ color: '#B11F1F', fontSize: 15, fontWeight: 700, lineHeight: 1 }} title="Required">*</span>
         ) : null}
@@ -79,6 +74,7 @@ export function FieldShell({ contract, children, whoCanSee, auditHref, editing, 
           ) : null}
           <ProvenancePopover
             provenance={contract.provenance}
+            {...(contract.helpText ? { helpText: contract.helpText } : {})}
             {...(whoCanSee !== undefined ? { whoCanSee } : {})}
             {...(auditHref !== undefined ? { auditHref } : {})}
           />
