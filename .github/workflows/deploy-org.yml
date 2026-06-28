@@ -1,0 +1,109 @@
+name: Provision & Deploy (org.anvaya.one)
+
+# Builds the INDEPENDENT org.anvaya.one apps (org-api + org-web) on the GitHub runner, then ships the
+# finished bundles to the server and runs them with their OWN Postgres + containers + vhosts
+# (org.anvaya.one + dedapi.org.anvaya.one). Separate from the family app (anvaya.one) — never touches
+# its containers, DB or config. GATED: manual dispatch behind the `production` environment.
+#
+# Required repo Secrets: DEPLOY_USER + (DEPLOY_SSH_KEY or DEPLOY_PASSWORD). Optional: DEPLOY_HOST,
+# CERTBOT_EMAIL, ORG_SESSION_SECRET, ORG_PG_PASSWORD (generated + persisted on the server if absent).
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Why are you promoting org.anvaya.one to production?'
+        required: false
+        default: 'manual promote'
+
+concurrency:
+  group: deploy-org-anvaya
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build org-web (standalone) + org-api
+        run: |
+          NEXT_PUBLIC_ORG_API_URL="https://dedapi.org.anvaya.one" \
+          pnpm turbo run build --filter=@anvaya/org-web --filter=@anvaya/org-api
+
+      - name: Assemble deploy package (org-web + org-api bundle + infra)
+        run: |
+          set -euo pipefail
+          rm -rf deploy-org-pkg && mkdir -p deploy-org-pkg/web
+          # standalone org-web tree (monorepo: server at apps/org-web/server.js)
+          cp -r apps/org-web/.next/standalone/. deploy-org-pkg/web/
+          mkdir -p deploy-org-pkg/web/apps/org-web/.next
+          cp -r apps/org-web/.next/static deploy-org-pkg/web/apps/org-web/.next/static
+          [ -d apps/org-web/public ] && cp -r apps/org-web/public deploy-org-pkg/web/apps/org-web/public || true
+          # self-contained org-api bundle (dist + production node_modules, workspace deps injected)
+          pnpm --filter=@anvaya/org-api deploy --prod deploy-org-pkg/api
+          test -f deploy-org-pkg/api/dist/main.js && echo "org-api bundle ok"
+          cp -r infra deploy-org-pkg/infra
+          tar -czf deploy-org-pkg.tgz -C deploy-org-pkg .
+          echo "package size: $(du -h deploy-org-pkg.tgz | cut -f1)"
+
+      - name: Copy package to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          source: "deploy-org-pkg.tgz"
+          target: "/tmp"
+
+      - name: 1) Unpack org apps on server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          script: |
+            set -euo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+            rm -rf /tmp/deploy-org && mkdir -p /tmp/deploy-org
+            tar -xzf /tmp/deploy-org-pkg.tgz -C /tmp/deploy-org && rm -f /tmp/deploy-org-pkg.tgz
+            $SUDO rm -rf /var/www/anvaya-org /var/www/anvaya-org-api
+            $SUDO mv /tmp/deploy-org/web /var/www/anvaya-org
+            $SUDO mv /tmp/deploy-org/api /var/www/anvaya-org-api
+            $SUDO mkdir -p /var/www/anvaya-org-infra && $SUDO cp -r /tmp/deploy-org/infra /var/www/anvaya-org-infra/infra
+            $SUDO test -f /var/www/anvaya-org-api/dist/main.js && echo "org-api bundle present"
+            $SUDO test -f /var/www/anvaya-org/apps/org-web/server.js && echo "org-web server present"
+
+      - name: 2) Deploy org.anvaya.one + dedapi (add-only) + TLS
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST || '192.248.147.205' }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          command_timeout: "20m"
+          envs: CERTBOT_EMAIL,ORG_SESSION_SECRET,ORG_PG_PASSWORD
+          script: |
+            set -euo pipefail
+            SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+            $SUDO env CERTBOT_EMAIL="${CERTBOT_EMAIL:-}" \
+              ORG_SESSION_SECRET="${ORG_SESSION_SECRET:-}" \
+              ORG_PG_PASSWORD="${ORG_PG_PASSWORD:-}" \
+              bash /var/www/anvaya-org-infra/infra/scripts/deploy-org.sh
+        env:
+          CERTBOT_EMAIL: ${{ secrets.CERTBOT_EMAIL }}
+          ORG_SESSION_SECRET: ${{ secrets.ORG_SESSION_SECRET }}
+          ORG_PG_PASSWORD: ${{ secrets.ORG_PG_PASSWORD }}

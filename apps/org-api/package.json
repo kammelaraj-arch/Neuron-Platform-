@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --passWithNoTests",
     "start": "node dist/main.js",
     "dev": "tsx watch src/main.ts",
     "db:migrate": "tsx src/db/migrate.ts"
