@@ -458,12 +458,15 @@ export const api = {
       return call<AuditResponse>(`/ops/audit${qs ? `?${qs}` : ''}`);
     },
   },
-  // Per-user security PIN (gates revealing sensitive fields like date of birth).
+  // Per-user security PIN (gates revealing sensitive fields like date of birth). Set via an
+  // email-verified reset: request mints a one-time code (shown on screen) + a link emailed to the
+  // registered address; the public reset endpoint completes it (token + code + new PIN).
   security: {
     pinStatus: () => call<{ configured: boolean }>('/security/pin'),
-    setPin: (pin: string, currentPin?: string) => call<{ ok: true }>('/security/pin', { method: 'PUT', body: JSON.stringify({ pin, ...(currentPin ? { currentPin } : {}) }) }),
-    clearPin: (currentPin: string) => call<{ ok: true }>('/security/pin', { method: 'DELETE', body: JSON.stringify({ currentPin }) }),
     verifyPin: (pin: string) => call<{ ok: boolean; configured: boolean }>('/security/pin/verify', { method: 'POST', body: JSON.stringify({ pin }) }),
+    resetRequest: () => call<{ code: string; emailed?: { to: string } | { error: string }; link?: string }>('/security/pin/reset-request', { method: 'POST' }),
+    resetInfo: (token: string) => call<{ valid: boolean }>(`/public/security/pin/reset?token=${encodeURIComponent(token)}`),
+    resetPin: (token: string, code: string, pin: string) => call<{ ok: true }>('/public/security/pin/reset', { method: 'POST', body: JSON.stringify({ token, code, pin }) }),
   },
   signup: (input: SignupInput) => call<AuthedPrincipal>('/auth/signup', { method: 'POST', body: JSON.stringify(input) }),
   login: (email: string, password: string) => call<AuthedPrincipal>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
