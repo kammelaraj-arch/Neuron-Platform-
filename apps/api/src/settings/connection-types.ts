@@ -113,11 +113,11 @@ export const CONNECTION_TYPES: ConnectionTypeDef[] = [
     { key: 'password', label: 'Password', type: 'password', secret: true }, { key: 'private_key', label: 'Private key', type: 'password', secret: true },
   ] },
   { kind: 'smtp', label: 'SMTP email (platform relay — system mail e.g. reset links)', group: 'Messaging', fields: [
-    { key: 'host', label: 'Host', required: true, placeholder: 'smtp-mail.outlook.com' },
+    { key: 'host', label: 'Host (Gmail: smtp.gmail.com)', required: true, placeholder: 'smtp.gmail.com' },
     { key: 'port', label: 'Port (587 = STARTTLS, 465 = SSL)', type: 'number', placeholder: '587' },
-    { key: 'username', label: 'Username', placeholder: 'name@example.com' },
-    { key: 'password', label: 'Password / app password', type: 'password', secret: true },
-    { key: 'from', label: 'From address (defaults to the username)', placeholder: 'name@example.com' },
+    { key: 'username', label: 'Username (your Gmail address)', placeholder: 'name@gmail.com' },
+    { key: 'password', label: 'App password (Google: 16-char app password, not your login password)', type: 'password', secret: true },
+    { key: 'from', label: 'From address (defaults to the username)', placeholder: 'name@gmail.com' },
   ] },
 ];
 
