@@ -7,6 +7,9 @@ SOURCE OF TRUTH + dedapi provider is now a **separate, independent production ap
 - `apps/org-api` — org.anvaya.one governance API (org admins, governed guidance catalogue +
   governance rules, hash-chained audit) and the **dedapi** channel (`/dedapi/guidance`,
   `/dedapi/rules`, `/dedapi/metadata`, `/dedapi/validate-profile`) authenticated by issued API keys.
+  Mirrors me.anvaya's **fabric topology** via `OrgRegionRouter`: a **Common DB** (org admins, API
+  keys, audit) + **per-country cells** (DB India/UK/US) holding each country's governed guidance +
+  rules; the cell split is config (`ORG_DATABASE_URL_<REGION>`), not a rewrite.
 - `apps/org-web` — the org.anvaya.one governance console (bootstrap owner, manage catalogue/rules,
   issue dedapi keys, manage admins, audit-chain integrity).
 - Deployed independently (`infra/scripts/deploy-org.sh`, `.github/workflows/deploy-org.yml`) with its
