@@ -11,6 +11,7 @@ import { Icon, SegmentedControl } from '@anvaya/ui-web';
 import type { AudienceScope, RegionCode } from '@anvaya/contracts';
 import { LibraryField } from '@/components/family/LibraryField';
 import { ProfileReadOnly } from '@/components/family/ProfileReadOnly';
+import { CountryProfileBar } from '@/components/family/CountryProfileBar';
 import type { RecordField } from '@/lib/record-fields';
 import { api, apiEnabled, ApiError, type AddFlow, type AddRelativeInput, type CrudGrant } from '@/lib/api';
 import { useOnboarding } from '@/context/onboarding';
@@ -345,6 +346,8 @@ export function ProfileView({ personId, addMode }: { personId?: string; addMode?
           <Icon name="close" size={13} /> Back to family
         </button>
       )}
+      {/* Your country profiles (My UK · My India …) — switch or add a new in-country profile. Self only. */}
+      {isSelf && <CountryProfileBar />}
       {/* Sleek profile hero — gradient banner + avatar + identity chips. */}
       <div className="anv-card" style={{ padding: 0, marginBottom: 18, overflow: 'hidden', border: '1px solid var(--fam-line)', borderRadius: 16 }}>
         <div style={{ height: 72, background: 'linear-gradient(120deg,#0A6CE0 0%,#6366F1 55%,#8B5CF6 100%)' }} />
