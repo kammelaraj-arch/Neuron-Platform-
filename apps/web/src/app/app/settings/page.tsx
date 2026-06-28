@@ -13,7 +13,7 @@ import { CircleRole as Roles } from '@anvaya/contracts';
 import { membersOf } from '@anvaya/domain';
 import { useOnboarding } from '@/context/onboarding';
 import { api, apiEnabled } from '@/lib/api';
-import { PinSettings } from '@/components/family/PinSettings';
+import { SecurityResetCard } from '@/components/family/SecurityResetCard';
 
 const COUNTRIES: { code: RegionCode; label: string }[] = [
   { code: 'IN', label: '🇮🇳 India' }, { code: 'UK', label: '🇬🇧 United Kingdom' }, { code: 'US', label: '🇺🇸 United States' },
@@ -141,8 +141,9 @@ export default function SettingsPage() {
             <h2>Security</h2>
           </div>
           <div style={{ padding: '0 18px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <PinSettings />
-            <p style={{ margin: 0, fontSize: 12, color: '#8A94A6', lineHeight: 1.5 }}>Password change, authenticator (OTP) and trusted devices arrive with the full step-up security build.</p>
+            <SecurityResetCard kind="pin" />
+            <SecurityResetCard kind="password" />
+            <p style={{ margin: 0, fontSize: 12, color: '#8A94A6', lineHeight: 1.5 }}>Authenticator (OTP) and trusted devices arrive with the full step-up security build.</p>
             <button type="button" className="anv-btn" onClick={signOut} style={{ alignSelf: 'flex-start', color: '#B42318' }}>
               <Icon name="lock" size={14} color="#B42318" /> Sign out
             </button>

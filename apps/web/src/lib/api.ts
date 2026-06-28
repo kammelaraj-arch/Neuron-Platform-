@@ -47,6 +47,10 @@ export interface IncomingRequest {
   createdAt: number;
 }
 
+/** Response to a PIN/password reset request: the one-time code to show on screen, whether the
+ *  link was emailed, and (when it couldn't be) the link itself as a fallback. */
+export interface ResetTicketResponse { code: string; emailed?: { to: string } | { error: string }; link?: string }
+
 /** One of the accounts a login can switch between (e.g. an India account + a UK account). */
 export interface AccountSummary {
   circleId: string;
@@ -464,9 +468,13 @@ export const api = {
   security: {
     pinStatus: () => call<{ configured: boolean }>('/security/pin'),
     verifyPin: (pin: string) => call<{ ok: boolean; configured: boolean }>('/security/pin/verify', { method: 'POST', body: JSON.stringify({ pin }) }),
-    resetRequest: () => call<{ code: string; emailed?: { to: string } | { error: string }; link?: string }>('/security/pin/reset-request', { method: 'POST' }),
-    resetInfo: (token: string) => call<{ valid: boolean }>(`/public/security/pin/reset?token=${encodeURIComponent(token)}`),
+    // PIN reset (email-verified): request → code on screen + emailed link; complete on the public page.
+    resetRequest: () => call<ResetTicketResponse>('/security/pin/reset-request', { method: 'POST' }),
+    // Password reset — same email-verified flow.
+    passwordResetRequest: () => call<ResetTicketResponse>('/security/password/reset-request', { method: 'POST' }),
+    resetInfo: (token: string) => call<{ valid: boolean; kind?: 'pin' | 'password' }>(`/public/security/reset?token=${encodeURIComponent(token)}`),
     resetPin: (token: string, code: string, pin: string) => call<{ ok: true }>('/public/security/pin/reset', { method: 'POST', body: JSON.stringify({ token, code, pin }) }),
+    resetPassword: (token: string, code: string, password: string) => call<{ ok: true }>('/public/security/password/reset', { method: 'POST', body: JSON.stringify({ token, code, password }) }),
   },
   signup: (input: SignupInput) => call<AuthedPrincipal>('/auth/signup', { method: 'POST', body: JSON.stringify(input) }),
   login: (email: string, password: string) => call<AuthedPrincipal>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),

@@ -225,25 +225,26 @@ export class SettingsService implements OnModuleInit {
     await this.db('MAIN').delete(s.settings).where(eq(s.settings.id, this.userPinId(userId)));
   }
 
-  // --- PIN RESET tickets (email-verified) — keyed by the reset token's hash so the public reset
-  // endpoint can resolve the user from the link alone. Holds the one-time code hash + expiry.
-  private pinResetId(tokenHash: string): string { return `sys_security.pinreset.${tokenHash}`; }
-  async setPinReset(tokenHash: string, payload: { userId: string; codeHash: string; expiresAt: number }, by: string): Promise<void> {
-    const id = this.pinResetId(tokenHash);
+  // --- RESET tickets (email-verified) for PIN or PASSWORD — keyed by the reset token's hash so the
+  // public reset endpoint resolves the user from the link alone. Holds the one-time code hash, the
+  // reset kind ('pin' | 'password') and expiry.
+  private resetTicketId(tokenHash: string): string { return `sys_security.reset.${tokenHash}`; }
+  async setResetTicket(tokenHash: string, payload: { userId: string; codeHash: string; expiresAt: number; kind: 'pin' | 'password' }, by: string): Promise<void> {
+    const id = this.resetTicketId(tokenHash);
     const sealed = this.sealValue('MAIN', JSON.stringify(payload), this.aad('MAIN', id));
     const now = Date.now();
     const existing = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, id)))[0];
     if (existing) await this.db('MAIN').update(s.settings).set({ valueEnvelope: sealed, secret: true, updatedBy: by, updatedAt: now }).where(eq(s.settings.id, id));
-    else await this.db('MAIN').insert(s.settings).values({ id, sourceId: 'sys_security', key: `pinreset.${tokenHash}`, valueEnvelope: sealed, secret: true, status: 'active', updatedBy: by, updatedAt: now });
+    else await this.db('MAIN').insert(s.settings).values({ id, sourceId: 'sys_security', key: `reset.${tokenHash}`, valueEnvelope: sealed, secret: true, status: 'active', updatedBy: by, updatedAt: now });
   }
-  async readPinReset(tokenHash: string): Promise<{ userId: string; codeHash: string; expiresAt: number } | undefined> {
-    const id = this.pinResetId(tokenHash);
+  async readResetTicket(tokenHash: string): Promise<{ userId: string; codeHash: string; expiresAt: number; kind: 'pin' | 'password' } | undefined> {
+    const id = this.resetTicketId(tokenHash);
     const row = (await this.db('MAIN').select().from(s.settings).where(eq(s.settings.id, id)))[0];
     if (!row?.valueEnvelope) return undefined;
     try { return JSON.parse(this.openValue('MAIN', row.valueEnvelope as EnvelopeEnvelope, this.aad('MAIN', id)) ?? '{}'); } catch { return undefined; }
   }
-  async clearPinReset(tokenHash: string): Promise<void> {
-    await this.db('MAIN').delete(s.settings).where(eq(s.settings.id, this.pinResetId(tokenHash)));
+  async clearResetTicket(tokenHash: string): Promise<void> {
+    await this.db('MAIN').delete(s.settings).where(eq(s.settings.id, this.resetTicketId(tokenHash)));
   }
 
   // --- Per-user authenticator (TOTP) second factor ---
