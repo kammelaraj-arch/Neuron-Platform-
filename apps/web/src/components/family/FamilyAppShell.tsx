@@ -143,30 +143,29 @@ const LEVEL_PILL: Record<AccessLevel, { bg: string; fg: string }> = {
 
 function LibraryTree({ region, onNavigate }: { region: RegionCode; onNavigate?: () => void }) {
   const [open, setOpen] = useState<Record<string, boolean>>({}); // all categories collapsed by default
-  const { level, requestLevel } = useAccessLevel();
+  const { level } = useAccessLevel();
   const inRegion = (t: { regions?: RegionCode[] }) => !t.regions || t.regions.includes(region);
+  // Only show categories AT OR BELOW the current access level. At L0 (default) only L0 items show
+  // (Utilities, Subscriptions); raising the LEVEL (with step-up) reveals the higher-level items.
+  const visible = INFO_LIBRARY.filter((cat) => ((CATEGORY_LEVEL[cat.id] ?? 0) as AccessLevel) <= level && cat.types.some(inRegion));
   return (
     <div className="fam-libtree">
-      {INFO_LIBRARY.map((cat) => {
+      {visible.length === 0 && <p style={{ margin: '4px 8px', fontSize: 11.5, color: '#98A2B3', lineHeight: 1.4 }}>Raise your LEVEL above to reveal more of your library.</p>}
+      {visible.map((cat) => {
         const types = cat.types.filter(inRegion);
-        if (!types.length) return null;
         const catLevel = (CATEGORY_LEVEL[cat.id] ?? 0) as AccessLevel;
-        const locked = catLevel > level;
-        const isOpen = !!open[cat.id] && !locked;
+        const isOpen = !!open[cat.id];
         const pill = LEVEL_PILL[catLevel];
         return (
           <div key={cat.id} className="fam-libcat-wrap">
             <button type="button" className="fam-libcat" aria-expanded={isOpen}
-              onClick={() => { if (locked) requestLevel(catLevel); else setOpen((o) => ({ ...o, [cat.id]: !o[cat.id] })); }}
-              title={locked ? `Locked — needs Level ${catLevel}. Click to unlock.` : undefined}>
+              onClick={() => setOpen((o) => ({ ...o, [cat.id]: !o[cat.id] }))}>
               <span className="fam-libcat-ico" style={{ background: cat.accent }}><Ico d={cat.icon} /></span>
-              <span className="fam-libcat-label" style={locked ? { color: '#98A2B3' } : undefined}>{cat.label}</span>
+              <span className="fam-libcat-label">{cat.label}</span>
               {catLevel > 0 && (
                 <span style={{ fontSize: 9.5, fontWeight: 800, padding: '1px 6px', borderRadius: 999, background: pill.bg, color: pill.fg, letterSpacing: '.02em' }}>L{catLevel}</span>
               )}
-              {locked
-                ? <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#98A2B3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0110 0v4" /></svg>
-                : <svg className={`fam-libcat-chev${isOpen ? ' is-open' : ''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>}
+              <svg className={`fam-libcat-chev${isOpen ? ' is-open' : ''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
             </button>
             {isOpen && (
               <div className="fam-libtypes">
