@@ -1,0 +1,26 @@
+{
+  "name": "@anvaya/org-web",
+  "version": "0.0.1",
+  "private": true,
+  "description": "org.anvaya.one — Organisation governance admin console (Next.js). Manages the governed country catalogue + rules + dedapi keys.",
+  "scripts": {
+    "dev": "next dev --port 3101",
+    "build": "next build",
+    "start": "next start --port 3100",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anvaya/contracts": "workspace:*",
+    "@anvaya/ui-web": "workspace:*",
+    "next": "^15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.3"
+  }
+}
