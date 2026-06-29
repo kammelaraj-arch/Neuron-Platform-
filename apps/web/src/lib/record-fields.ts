@@ -12,7 +12,7 @@ export interface RecordField {
   // The control-library control TYPE assigned to this field (the "attached control id").
   // The renderer uses ONLY this — no inference. phone/email/image map to dedicated
   // control-library controls; text/date/textarea/select to their controls.
-  type?: 'text' | 'date' | 'textarea' | 'select' | 'phone' | 'email' | 'image' | 'address' | 'password' | 'checkbox';
+  type?: 'text' | 'date' | 'textarea' | 'select' | 'phone' | 'email' | 'image' | 'address' | 'company' | 'password' | 'checkbox';
   options?: string[];
   /** Importance axis — drives grouped display (primary first, then secondary, then additional).
    *  Stored at the field level; defaults to 'primary'. */
@@ -280,7 +280,7 @@ const RC_US: RecordField[] = [
 // --- Bank accounts (country-specific routing) -------------------------------
 const ACCOUNT_TYPE = ['Current / Checking', 'Savings', 'Joint', 'ISA / Tax-free', 'Business'];
 const BANK_UK: RecordField[] = [
-  { key: 'bank', label: 'Bank' },
+  { key: 'bank', label: 'Bank', type: 'company' },
   { key: 'accountName', label: 'Account name', wide: true },
   { key: 'accountType', label: 'Account type', type: 'select', options: ACCOUNT_TYPE },
   { key: 'sortCode', label: 'Sort code (XX-XX-XX)' },
@@ -289,7 +289,7 @@ const BANK_UK: RecordField[] = [
   { key: 'bic', label: 'BIC / SWIFT' },
 ];
 const BANK_IN: RecordField[] = [
-  { key: 'bank', label: 'Bank' },
+  { key: 'bank', label: 'Bank', type: 'company' },
   { key: 'accountName', label: 'Account holder name', wide: true },
   { key: 'accountType', label: 'Account type', type: 'select', options: ACCOUNT_TYPE },
   { key: 'accountNo', label: 'Account number' },
@@ -299,7 +299,7 @@ const BANK_IN: RecordField[] = [
   { key: 'upiId', label: 'UPI ID' },
 ];
 const BANK_US: RecordField[] = [
-  { key: 'bank', label: 'Bank' },
+  { key: 'bank', label: 'Bank', type: 'company' },
   { key: 'accountName', label: 'Account name', wide: true },
   { key: 'accountType', label: 'Account type', type: 'select', options: ACCOUNT_TYPE },
   { key: 'routingNo', label: 'Routing number (ABA, 9 digits)' },
@@ -311,7 +311,7 @@ const BANK_US: RecordField[] = [
 const CARD: RecordField[] = [
   { key: 'cardType', label: 'Card type', type: 'select', options: ['Credit', 'Debit', 'Charge', 'Prepaid'] },
   { key: 'network', label: 'Network', type: 'select', options: ['Visa', 'Mastercard', 'American Express', 'RuPay', 'Discover', 'Diners Club'] },
-  { key: 'issuer', label: 'Issuing bank' },
+  { key: 'issuer', label: 'Issuing bank', type: 'company' },
   { key: 'nameOnCard', label: 'Name on card', wide: true },
   { key: 'cardNumber', label: 'Card number' },
   { key: 'last4', label: 'Last 4 digits' },
@@ -510,24 +510,24 @@ const BY_TYPE: Record<string, RecordField[]> = {
   ssn: SSN_US,
   credit_cards: CARD,
   crypto: CRYPTO,
-  mortgage: [{ key: 'lender', label: 'Lender' }, { key: 'accountNo', label: 'Account number' }, { key: 'balance', label: 'Balance', type: 'text' }, { key: 'rate', label: 'Interest rate %' }, { key: 'term', label: 'Term' }, { key: 'renewal', label: 'Renewal / review date', type: 'date' }, { key: 'address', label: 'Property address', type: 'textarea', wide: true }],
-  tenancy: [{ key: 'landlord', label: 'Landlord / agent' }, { key: 'start', label: 'Start date', type: 'date' }, { key: 'end', label: 'End date', type: 'date' }, { key: 'rent', label: 'Rent' }, { key: 'deposit', label: 'Deposit' }, { key: 'address', label: 'Property address', type: 'textarea', wide: true }],
-  electricity: [{ key: 'provider', label: 'Provider' }, { key: 'accountNo', label: 'Account number' }, { key: 'mpan', label: 'MPAN / meter' }, { key: 'tariff', label: 'Tariff' }],
-  gas: [{ key: 'provider', label: 'Provider' }, { key: 'accountNo', label: 'Account number' }, { key: 'mprn', label: 'MPRN / meter' }, { key: 'tariff', label: 'Tariff' }],
-  water: [{ key: 'provider', label: 'Provider' }, { key: 'accountNo', label: 'Account number' }],
-  broadband: [{ key: 'provider', label: 'Provider' }, { key: 'accountNo', label: 'Account number' }, { key: 'speed', label: 'Package / speed' }, { key: 'renewal', label: 'Renewal date', type: 'date' }],
-  bank_accounts: [{ key: 'bank', label: 'Bank' }, { key: 'accountName', label: 'Account name' }, { key: 'sortCode', label: 'Sort code / IFSC' }, { key: 'accountNo', label: 'Account number (last 4)' }],
-  home_insurance: [{ key: 'insurer', label: 'Insurer' }, { key: 'policyNo', label: 'Policy number' }, { key: 'cover', label: 'Cover / sum insured' }, { key: 'renewal', label: 'Renewal date', type: 'date' }, { key: 'address', label: 'Insured address', type: 'textarea', wide: true }],
-  life_insurance: [{ key: 'insurer', label: 'Insurer' }, { key: 'policyNo', label: 'Policy number' }, { key: 'sumAssured', label: 'Sum assured' }, { key: 'beneficiary', label: 'Beneficiary' }, { key: 'renewal', label: 'Premium / renewal date', type: 'date' }],
-  health_insurance: [{ key: 'insurer', label: 'Insurer' }, { key: 'policyNo', label: 'Policy number' }, { key: 'cover', label: 'Cover' }, { key: 'renewal', label: 'Renewal date', type: 'date' }],
-  motor_insurance: [{ key: 'insurer', label: 'Insurer' }, { key: 'policyNo', label: 'Policy number' }, { key: 'vehicle', label: 'Vehicle reg' }, { key: 'renewal', label: 'Renewal date', type: 'date' }],
+  mortgage: [{ key: 'lender', label: 'Lender', type: 'company' }, { key: 'accountNo', label: 'Account number' }, { key: 'balance', label: 'Balance', type: 'text' }, { key: 'rate', label: 'Interest rate %' }, { key: 'term', label: 'Term' }, { key: 'renewal', label: 'Renewal / review date', type: 'date' }, { key: 'address', label: 'Property address', type: 'textarea', wide: true }],
+  tenancy: [{ key: 'landlord', label: 'Landlord / agent', type: 'company' }, { key: 'start', label: 'Start date', type: 'date' }, { key: 'end', label: 'End date', type: 'date' }, { key: 'rent', label: 'Rent' }, { key: 'deposit', label: 'Deposit' }, { key: 'address', label: 'Property address', type: 'textarea', wide: true }],
+  electricity: [{ key: 'provider', label: 'Provider', type: 'company' }, { key: 'accountNo', label: 'Account number' }, { key: 'mpan', label: 'MPAN / meter' }, { key: 'tariff', label: 'Tariff' }],
+  gas: [{ key: 'provider', label: 'Provider', type: 'company' }, { key: 'accountNo', label: 'Account number' }, { key: 'mprn', label: 'MPRN / meter' }, { key: 'tariff', label: 'Tariff' }],
+  water: [{ key: 'provider', label: 'Provider', type: 'company' }, { key: 'accountNo', label: 'Account number' }],
+  broadband: [{ key: 'provider', label: 'Provider', type: 'company' }, { key: 'accountNo', label: 'Account number' }, { key: 'speed', label: 'Package / speed' }, { key: 'renewal', label: 'Renewal date', type: 'date' }],
+  bank_accounts: [{ key: 'bank', label: 'Bank', type: 'company' }, { key: 'accountName', label: 'Account name' }, { key: 'sortCode', label: 'Sort code / IFSC' }, { key: 'accountNo', label: 'Account number (last 4)' }],
+  home_insurance: [{ key: 'insurer', label: 'Insurer', type: 'company' }, { key: 'policyNo', label: 'Policy number' }, { key: 'cover', label: 'Cover / sum insured' }, { key: 'renewal', label: 'Renewal date', type: 'date' }, { key: 'address', label: 'Insured address', type: 'textarea', wide: true }],
+  life_insurance: [{ key: 'insurer', label: 'Insurer', type: 'company' }, { key: 'policyNo', label: 'Policy number' }, { key: 'sumAssured', label: 'Sum assured' }, { key: 'beneficiary', label: 'Beneficiary' }, { key: 'renewal', label: 'Premium / renewal date', type: 'date' }],
+  health_insurance: [{ key: 'insurer', label: 'Insurer', type: 'company' }, { key: 'policyNo', label: 'Policy number' }, { key: 'cover', label: 'Cover' }, { key: 'renewal', label: 'Renewal date', type: 'date' }],
+  motor_insurance: [{ key: 'insurer', label: 'Insurer', type: 'company' }, { key: 'policyNo', label: 'Policy number' }, { key: 'vehicle', label: 'Vehicle reg' }, { key: 'renewal', label: 'Renewal date', type: 'date' }],
   will: [{ key: 'location', label: 'Where it is kept' }, { key: 'executor', label: 'Executor' }, { key: 'solicitor', label: 'Solicitor' }, { key: 'dated', label: 'Date executed', type: 'date' }],
   registration: [{ key: 'reg', label: 'Registration number' }, { key: 'make', label: 'Make & model' }, { key: 'vin', label: 'VIN / chassis' }, { key: 'firstRegistered', label: 'First registered', type: 'date' }],
 };
 
 const DEFAULT_FIELDS: RecordField[] = [
   { key: 'reference', label: 'Reference / number' },
-  { key: 'provider', label: 'Provider / issuer' },
+  { key: 'provider', label: 'Provider / issuer', type: 'company' },
   { key: 'expiry', label: 'Date / expiry', type: 'date' },
 ];
 

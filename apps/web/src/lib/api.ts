@@ -532,5 +532,15 @@ export const api = {
     // Validate a draft record/profile against the governed rules (org.anvaya.one) before saving.
     validateProfile: (type: string, country: string, payload: Record<string, unknown>) =>
       call<{ valid: boolean; issues: { field?: string; message: string }[] }>('/federation/validate-profile', { method: 'POST', body: JSON.stringify({ type, country, payload }) }),
+    // Company search/select via the governed dedapi channel (org.anvaya.one → Companies House for UK).
+    // Used by the reusable Company control across the library — no free-text company names.
+    orgSearch: (q: string, country?: string) => {
+      const params = new URLSearchParams({ q });
+      if (country) params.set('country', country);
+      return call<{ query: string; results: OrgHit[] }>(`/federation/org/search?${params.toString()}`);
+    },
   },
 };
+
+// A verified organisation returned by the governed company search (dedapi → Companies House).
+export interface OrgHit { ref: string; name: string; domains: string[]; sector: string | null; country: string | null; verified: boolean }

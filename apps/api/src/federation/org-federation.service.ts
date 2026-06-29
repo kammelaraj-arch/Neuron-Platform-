@@ -61,10 +61,40 @@ export class OrgFederationService {
   async searchByName(region: string, query: string, limit = 6): Promise<FederatedOrg[]> {
     const q = query.trim();
     if (q.length < 2) return [];
+    // 1) Governed channel FIRST: org.anvaya.one via dedapi (the single source of truth for company
+    //    verification). Repointable by config; no client-hardcoded directory.
+    const dedapi = await this.companiesDedapiSearch(region, q, limit);
+    if (dedapi !== undefined) return dedapi;
+    // 2) Direct Companies House, if a key is configured under this (UK) fabric (pre-dedapi fallback).
     const live = await this.companiesHouseSearch(region, q, limit);
     if (live !== undefined) return live;
+    // 3) Built-in mock directory so the seam works before any registry is configured.
     const rows = await this.router.common().select().from(s.orgMock).where(sql`${s.orgMock.name} ILIKE ${'%' + q + '%'}`).limit(limit);
     return rows.map((r) => this.toOrg(r));
+  }
+
+  /** Search companies through the GOVERNED dedapi channel (org.anvaya.one) when the region's
+   *  `org_federation` endpoint is configured. undefined ⇒ not configured / org says CH not set up
+   *  there (caller falls back); [] ⇒ configured but no match. */
+  private async companiesDedapiSearch(region: string, query: string, limit: number): Promise<FederatedOrg[] | undefined> {
+    const endpoint = await this.fedConfig(region, 'org_federation', 'endpoint');
+    if (!endpoint) return undefined;
+    try {
+      const token = await this.fedConfig(region, 'org_federation', 'api_key');
+      const base = endpoint.replace(/\/+$/, '');
+      const res = await fetch(`${base}/companies/search?q=${encodeURIComponent(query)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!res.ok) return [];
+      const j = (await res.json()) as { configured?: boolean; items?: Array<{ number: string; name: string; status?: string; address?: string }> };
+      if (j.configured === false) return undefined; // org reachable but its CH key isn't set → fall back
+      return (j.items ?? []).slice(0, limit).map((i) => ({
+        ref: `ch://companieshouse.gov.uk/${i.number}`,
+        name: i.name,
+        domains: [],
+        sector: i.address ? `Companies House · ${i.address}` : (i.status ? `Companies House · ${i.status}` : 'Companies House'),
+        country: 'UK',
+        verified: true,
+      }));
+    } catch { return []; }
   }
 
   /** Call Companies House (UK registry) when its key is configured under the caller's (UK) fabric.

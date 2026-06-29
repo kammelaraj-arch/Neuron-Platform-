@@ -23,9 +23,12 @@ export class FederationController {
   /** Search the caller's region registry by name (UK → Companies House when configured, else mock)
    *  — for the "add company" type-ahead so the user can pick a verified organisation. */
   @Get('org/search')
-  async search(@CurrentUser() p: Principal, @Query('q') q?: string) {
+  async search(@CurrentUser() p: Principal, @Query('q') q?: string, @Query('country') country?: string) {
     const query = (q ?? '').trim();
-    const results = query.length >= 2 ? await this.org.searchByName(p.region, query, 6) : [];
+    // Search the record's country registry when given (e.g. a UK bank on a UK record), else the
+    // caller's active region. Companies House is UK-only; other countries' registries plug in here.
+    const region = (country && ['IN', 'UK', 'US'].includes(country)) ? country : p.region;
+    const results = query.length >= 2 ? await this.org.searchByName(region, query, 6) : [];
     return { query, results };
   }
 
