@@ -16,7 +16,7 @@ function Ico({ d, size = 18 }: { d: string; size?: number }) {
 const CHEVRON = 'M9 6l6 6-6 6';
 const LOCK = 'M6 10V8a6 6 0 1112 0v2M5 10h14v10H5z';
 
-export function InfoTree({ counts = {}, region, onAdd, categoryFilter }: { counts?: Record<string, number>; region?: RegionCode; onAdd?: (categoryId: string, typeId: string, typeLabel: string) => void; categoryFilter?: (categoryId: string) => boolean }) {
+export function InfoTree({ counts = {}, region, onAdd, categoryFilter, expandAll = false }: { counts?: Record<string, number>; region?: RegionCode; onAdd?: (categoryId: string, typeId: string, typeLabel: string) => void; categoryFilter?: (categoryId: string) => boolean; expandAll?: boolean }) {
   const [open, setOpen] = useState<Record<string, boolean>>({ identity: true });
   const [q, setQ] = useState('');
 
@@ -48,7 +48,7 @@ export function InfoTree({ counts = {}, region, onAdd, categoryFilter }: { count
 
       <div className="lib-tree">
         {filtered.map((cat) => {
-          const isOpen = q.trim() ? true : !!open[cat.id];
+          const isOpen = q.trim() ? true : (open[cat.id] ?? expandAll);
           const catCount = cat.types.reduce((n, t) => n + (counts[`${cat.id}.${t.id}`] ?? 0), 0);
           return (
             <section key={cat.id} className={`lib-cat${isOpen ? ' is-open' : ''}`}>

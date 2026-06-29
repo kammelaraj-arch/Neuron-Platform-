@@ -50,7 +50,7 @@ function LibraryInner() {
       {selected ? (
         <RecordTypePanel category={selected.category} type={selected.type} label={selected.label} onChanged={refresh} />
       ) : (
-        <InfoTree counts={counts} region={region} categoryFilter={byLevel} onAdd={openType} />
+        <InfoTree counts={counts} region={region} categoryFilter={byLevel} onAdd={openType} expandAll />
       )}
     </div>
   );
