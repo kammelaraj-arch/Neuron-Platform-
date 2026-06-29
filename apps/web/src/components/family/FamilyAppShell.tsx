@@ -150,6 +150,10 @@ function LibraryTree({ region, onNavigate }: { region: RegionCode; onNavigate?: 
   const visible = INFO_LIBRARY.filter((cat) => ((CATEGORY_LEVEL[cat.id] ?? 0) as AccessLevel) <= level && cat.types.some(inRegion));
   return (
     <div className="fam-libtree">
+      <Link href="/app/library" onClick={onNavigate} className="fam-libtype fam-lib-seeall">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+        <b>See all</b>
+      </Link>
       {visible.length === 0 && <p style={{ margin: '4px 8px', fontSize: 11.5, color: '#98A2B3', lineHeight: 1.4 }}>Raise your LEVEL above to reveal more of your library.</p>}
       {visible.map((cat) => {
         const types = cat.types.filter(inRegion);

@@ -5,15 +5,21 @@
 // width, with Add / Renew / Delete. No middle column.
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { INFO_LIBRARY, INFO_TYPE_COUNT } from '@/lib/info-library';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { INFO_LIBRARY, CATEGORY_LEVEL, type AccessLevel } from '@/lib/info-library';
 import { RecordTypePanel } from '@/components/family/RecordTypePanel';
+import { InfoTree } from '@/components/family/InfoTree';
+import { useOnboarding } from '@/context/onboarding';
+import { useAccessLevel } from '@/context/access-level';
 import { api, apiEnabled } from '@/lib/api';
 
 function LibraryInner() {
   const sp = useSearchParams();
+  const router = useRouter();
   const cat = sp.get('cat');
   const type = sp.get('type');
+  const { region } = useOnboarding();
+  const { level } = useAccessLevel();
   const [counts, setCounts] = useState<Record<string, number>>({});
 
   const refresh = useCallback(() => {
@@ -29,20 +35,22 @@ function LibraryInner() {
     return t ? { category: cat, type, label: t.label } : null;
   }, [cat, type]);
 
-  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  // The "See all" main view shows every category at or below the current access level (same gate as
+  // the sidebar), so raising your LEVEL reveals more — never less than the menu shows.
+  const byLevel = useCallback((categoryId: string) => ((CATEGORY_LEVEL[categoryId] ?? 0) as AccessLevel) <= level, [level]);
+  const openType = useCallback((categoryId: string, typeId: string) => {
+    router.push(`/app/library?cat=${categoryId}&type=${typeId}`);
+  }, [router]);
 
   return (
     <div>
       <h1 className="fam-h1">Information library</h1>
-      <p className="fam-lead">Everything your family keeps through life, organised. Pick a type from the menu on the left, then add, renew or remove an entry.</p>
+      <p className="fam-lead">Everything your family keeps through life, organised. {selected ? 'Add, renew or remove an entry below.' : 'Browse every category and type below, or pick one from the menu on the left.'}</p>
 
       {selected ? (
         <RecordTypePanel category={selected.category} type={selected.type} label={selected.label} onChanged={refresh} />
       ) : (
-        <div className="anv-card" style={{ padding: 28, textAlign: 'center' }}>
-          <p style={{ margin: 0, fontSize: 14, color: '#475467' }}>Pick a type from the <b>Information library</b> menu on the left to view and file documents.</p>
-          <p style={{ margin: '8px 0 0', fontSize: 12.5, color: '#8A94A6' }}>{INFO_LIBRARY.length} categories · {INFO_TYPE_COUNT} types · {total} item{total === 1 ? '' : 's'} filed</p>
-        </div>
+        <InfoTree counts={counts} region={region} categoryFilter={byLevel} onAdd={openType} />
       )}
     </div>
   );

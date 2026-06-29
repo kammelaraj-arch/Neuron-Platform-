@@ -16,7 +16,7 @@ function Ico({ d, size = 18 }: { d: string; size?: number }) {
 const CHEVRON = 'M9 6l6 6-6 6';
 const LOCK = 'M6 10V8a6 6 0 1112 0v2M5 10h14v10H5z';
 
-export function InfoTree({ counts = {}, region, onAdd }: { counts?: Record<string, number>; region?: RegionCode; onAdd?: (categoryId: string, typeId: string, typeLabel: string) => void }) {
+export function InfoTree({ counts = {}, region, onAdd, categoryFilter }: { counts?: Record<string, number>; region?: RegionCode; onAdd?: (categoryId: string, typeId: string, typeLabel: string) => void; categoryFilter?: (categoryId: string) => boolean }) {
   const [open, setOpen] = useState<Record<string, boolean>>({ identity: true });
   const [q, setQ] = useState('');
 
@@ -25,12 +25,14 @@ export function InfoTree({ counts = {}, region, onAdd }: { counts?: Record<strin
 
   const filtered = useMemo<InfoCategory[]>(() => {
     const term = q.trim().toLowerCase();
-    const base = INFO_LIBRARY.map((c) => ({ ...c, types: c.types.filter(inRegion) }));
+    // Optional gate (e.g. access level): only categories the caller permits.
+    const source = categoryFilter ? INFO_LIBRARY.filter((c) => categoryFilter(c.id)) : INFO_LIBRARY;
+    const base = source.map((c) => ({ ...c, types: c.types.filter(inRegion) }));
     if (!term) return base;
     return base.map((c) => ({ ...c, types: c.types.filter((t) => t.label.toLowerCase().includes(term) || c.label.toLowerCase().includes(term)) }))
       .filter((c) => c.types.length > 0 || c.label.toLowerCase().includes(term));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, region]);
+  }, [q, region, categoryFilter]);
 
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
 
