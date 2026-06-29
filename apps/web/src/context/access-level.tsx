@@ -8,6 +8,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AccessLevel } from '@/lib/info-library';
+import { ACCESS_LEVELS_ENABLED } from '@/lib/feature-flags';
 import { StepUpModal } from '@/components/family/StepUpModal';
 
 interface AccessLevelCtx {
@@ -23,6 +24,15 @@ export const useAccessLevel = () => useContext(Ctx);
 const TIMEOUT_MIN = 5;
 
 export function AccessLevelProvider({ children }: { children: ReactNode }) {
+  // Levels switched off for build/testing: report max level so nothing is gated, no step-up, no
+  // auto-revert. (Single point — every useAccessLevel() consumer sees L3 and shows everything.)
+  if (!ACCESS_LEVELS_ENABLED) {
+    return <Ctx.Provider value={{ level: 3, requestLevel: () => {}, timeoutMin: TIMEOUT_MIN }}>{children}</Ctx.Provider>;
+  }
+  return <AccessLevelProviderImpl>{children}</AccessLevelProviderImpl>;
+}
+
+function AccessLevelProviderImpl({ children }: { children: ReactNode }) {
   const [level, setLevel] = useState<AccessLevel>(0);
   const [pending, setPending] = useState<AccessLevel | null>(null);
   const levelRef = useRef<AccessLevel>(0);

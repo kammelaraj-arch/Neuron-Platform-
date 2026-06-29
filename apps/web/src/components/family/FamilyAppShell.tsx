@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 import { ThemeProvider } from '@anvaya/ui-web';
 import { FAMILY_MENU, FAMILY_SECTIONS, SECTION_ORDER } from '@/lib/family-menu';
 import { INFO_LIBRARY, CATEGORY_LEVEL, type AccessLevel } from '@/lib/info-library';
+import { ACCESS_LEVELS_ENABLED } from '@/lib/feature-flags';
 import type { RegionCode } from '@anvaya/contracts';
 import { Breadcrumbs } from '@/components/family/Breadcrumbs';
 import { useOnboarding } from '@/context/onboarding';
@@ -166,7 +167,7 @@ function LibraryTree({ region, onNavigate }: { region: RegionCode; onNavigate?: 
               onClick={() => setOpen((o) => ({ ...o, [cat.id]: !o[cat.id] }))}>
               <span className="fam-libcat-ico" style={{ background: cat.accent }}><Ico d={cat.icon} /></span>
               <span className="fam-libcat-label">{cat.label}</span>
-              {catLevel > 0 && (
+              {ACCESS_LEVELS_ENABLED && catLevel > 0 && (
                 <span style={{ fontSize: 9.5, fontWeight: 800, padding: '1px 6px', borderRadius: 999, background: pill.bg, color: pill.fg, letterSpacing: '.02em' }}>L{catLevel}</span>
               )}
               <svg className={`fam-libcat-chev${isOpen ? ' is-open' : ''}`} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
@@ -195,7 +196,7 @@ function NavLinks({ pathname, region, fullName, onNavigate }: { pathname: string
           <div key={section} className="fam-nav-group">
             <p className="fam-nav-heading" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {FAMILY_SECTIONS[section]}
-              {section === 'profile' && <LevelSelector />}
+              {section === 'profile' && ACCESS_LEVELS_ENABLED && <LevelSelector />}
             </p>
             {items.map((m) => {
               const active = pathname === m.href;

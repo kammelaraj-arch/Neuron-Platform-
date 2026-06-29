@@ -10,6 +10,7 @@ import Link from 'next/link';
 import type { RegionCode } from '@anvaya/contracts';
 import { api, apiEnabled, type RecordItem, type Relative } from '@/lib/api';
 import { INFO_LIBRARY, CATEGORY_LEVEL, type AccessLevel } from '@/lib/info-library';
+import { ACCESS_LEVELS_ENABLED } from '@/lib/feature-flags';
 import { useAccessLevel } from '@/context/access-level';
 
 const COUNTRY: Record<string, { name: string; flag: string }> = {
@@ -100,7 +101,7 @@ export default function ProfilesDashboard() {
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={c.icon} /></svg>
                           </span>
                           <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: '#1F2A3D' }}>{c.label}</h3>
-                          {lvl > 0 && <span style={{ fontSize: 9.5, fontWeight: 800, padding: '1px 6px', borderRadius: 999, background: '#FEE4E2', color: '#B42318' }}>L{lvl}</span>}
+                          {ACCESS_LEVELS_ENABLED && lvl > 0 && <span style={{ fontSize: 9.5, fontWeight: 800, padding: '1px 6px', borderRadius: 999, background: '#FEE4E2', color: '#B42318' }}>L{lvl}</span>}
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 }}>
                           {items.map((rec) => (
