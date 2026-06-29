@@ -44,6 +44,8 @@ export type { ControlBodyProps } from './controls/inputs';
 // File / image upload + address (search + manual override + GPS)
 export { FileUploadControl, ImageUploadControl, AddressControl, DocumentUploadControl } from './controls/media';
 export type { PickedDoc } from './controls/media';
+
+export { CompanyControl } from './controls/company';
 // Typeahead / FK-lookup reference picker (table or list matches + create-new)
 export { TypeaheadControl } from './controls/typeahead';
 // Multi-line text + rich-text editor

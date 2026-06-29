@@ -21,6 +21,7 @@ export const ControlType = {
   fileUpload: 'fileUpload',
   imageUpload: 'imageUpload',
   address: 'address',
+  company: 'company',
   sensitivityField: 'sensitivityField',
 } as const;
 export type ControlType = (typeof ControlType)[keyof typeof ControlType];

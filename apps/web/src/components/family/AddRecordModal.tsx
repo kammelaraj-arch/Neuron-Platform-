@@ -16,7 +16,6 @@ import { recordFields, type RecordField } from '@/lib/record-fields';
 import { entityIdForType } from '@/lib/info-catalog';
 import { useOnboarding } from '@/context/onboarding';
 import { LibraryField } from './LibraryField';
-import { CompanyField } from './CompanyField';
 import { CameraCapture } from './CameraCapture';
 
 const COUNTRIES: { code: RegionCode; label: string }[] = [
@@ -283,9 +282,7 @@ export function AddRecordModal({ category, type, label, supersedesId, initialDat
           <div className="anv-field-grid">
             {fields.map((f) => (
               <div key={f.key} style={f.wide ? { gridColumn: '1 / -1' } : undefined}>
-                {f.type === 'company'
-                  ? <CompanyField field={f} country={country} value={values[f.key] ?? ''} onChange={(v) => set(f.key, v)} />
-                  : <LibraryField field={f} country={country} value={values[f.key] ?? ''} onChange={(v) => set(f.key, v)} />}
+                <LibraryField field={f} country={country} value={values[f.key] ?? ''} onChange={(v) => set(f.key, v)} />
               </div>
             ))}
           </div>

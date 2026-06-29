@@ -173,6 +173,25 @@ export interface ControlContract {
    * mode (search + draggable pin) when configured; absent/unconfigured ⇒ no map button.
    */
   onAddressMapConfig?: () => Promise<{ configured: boolean; key?: string }>;
+  /**
+   * Company lookup hook — host-provided, runs the per-country company registry (UK → Companies
+   * House via the governed dedapi channel; other countries plug in their registry) for the
+   * search-and-select company control. The control never hard-codes results; when this is absent
+   * it shows a "lookup not configured" state (no fake data, no free-text entry).
+   */
+  onCompanySearch?: (query: string) => Promise<CompanyHit[]>;
+}
+
+/** One company-registry candidate returned by the per-country provider (e.g. Companies House). */
+export interface CompanyHit {
+  /** Stable registry reference/number (stored alongside the chosen name). */
+  ref: string;
+  /** Official registered company name (the value stored in the field). */
+  name: string;
+  /** Secondary line — status / registered address / registry label. */
+  sublabel?: string;
+  /** Whether the registry verified this organisation. */
+  verified?: boolean;
 }
 
 /** One address-lookup candidate returned by the per-country provider. `id` is the provider's

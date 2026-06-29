@@ -5,7 +5,7 @@
 // jurisdiction all derived from metadata), not hand-rolled <input> elements.
 
 import type {
-  CatalogField, ControlContract, ControlType, FieldDataType, Jurisdiction, RegionCode, ValidationPattern, AddressSearchResult,
+  CatalogField, ControlContract, ControlType, FieldDataType, Jurisdiction, RegionCode, ValidationPattern, AddressSearchResult, CompanyHit,
 } from '@anvaya/contracts';
 import { resolveControl } from '@anvaya/metadata-renderer';
 import type { RecordField } from './record-fields';
@@ -29,6 +29,13 @@ async function resolveAddress(placeId: string, region?: RegionCode): Promise<Add
   const res = await api.address.resolve(placeId, region);
   return res.candidate ? { ...res.candidate, provider: 'google' } : null;
 }
+// Company search/select, routed to the FIELD's country registry via the governed dedapi channel
+// (UK → Companies House). Same shape as the address lookup — only the data point differs.
+async function searchCompanies(query: string, region?: RegionCode): Promise<CompanyHit[]> {
+  if (!apiEnabled()) return [];
+  const res = await api.federation.orgSearch(query, region);
+  return res.results.map((o) => ({ ref: o.ref, name: o.name, ...(o.sector ? { sublabel: o.sector } : {}), verified: o.verified }));
+}
 
 const PRIVACY_REGIME: Record<RegionCode, string> = { IN: 'DPDP_2023', UK: 'UK_GDPR', US: 'CCPA' };
 const LOCALE: Record<RegionCode, string> = { IN: 'en-IN', UK: 'en-GB', US: 'en-US' };
@@ -43,6 +50,7 @@ const controlFor = (t: RecordField['type']): ControlType =>
   : t === 'email' ? 'email'
   : t === 'image' ? 'imageUpload'
   : t === 'address' ? 'address'
+  : t === 'company' ? 'company'
   : t === 'password' ? 'secureText'
   : t === 'checkbox' ? 'checkbox'
   : 'text';
@@ -97,6 +105,11 @@ export function recordFieldContract(field: RecordField, country: RegionCode, val
       onAddressSearch: (query: string) => searchAddress(query, country),
       onAddressResolve: (placeId: string) => resolveAddress(placeId, country),
       onAddressMapConfig: () => (apiEnabled() ? api.address.mapConfig(country) : Promise.resolve({ configured: false })),
+    } : {}),
+    // Company fields get the per-country registry lookup (search-and-select), scoped to the field's
+    // country — exactly like address, only the data point differs.
+    ...(field.type === 'company' ? {
+      onCompanySearch: (query: string) => searchCompanies(query, country),
     } : {}),
   }, { validationPatterns });
 }

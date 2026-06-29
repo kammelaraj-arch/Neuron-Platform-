@@ -45,6 +45,8 @@ export interface ResolveControlInput {
   onAddressResolve?: ControlContract['onAddressResolve'];
   /** Map-picker config hook — whether an interactive map is configured (+ the browser key). */
   onAddressMapConfig?: ControlContract['onAddressMapConfig'];
+  /** Company lookup hook — runs the per-country company registry for the company control. */
+  onCompanySearch?: ControlContract['onCompanySearch'];
   maskingState?: MaskingState; // server-decided; defaults from canView
   verificationState?: VerificationState;
   assuranceLevel?: number;
@@ -218,6 +220,7 @@ export function resolveControl(
     ...(input.onAddressSearch ? { onAddressSearch: input.onAddressSearch } : {}),
     ...(input.onAddressResolve ? { onAddressResolve: input.onAddressResolve } : {}),
     ...(input.onAddressMapConfig ? { onAddressMapConfig: input.onAddressMapConfig } : {}),
+    ...(input.onCompanySearch ? { onCompanySearch: input.onCompanySearch } : {}),
     // Upload capabilities by control type (dangerous types are always blocked centrally).
     ...(controlType === 'imageUpload' ? { upload: { multiple: true, camera: true, accept: 'image/*', ...input.upload } } : {}),
     ...(controlType === 'fileUpload' ? { upload: { multiple: true, folder: true, ...input.upload } } : {}),

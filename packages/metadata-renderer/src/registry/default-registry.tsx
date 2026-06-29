@@ -9,6 +9,7 @@ import {
   FileUploadControl,
   ImageUploadControl,
   AddressControl,
+  CompanyControl,
   TypeaheadControl,
   MultiLineTextControl,
   RichTextControl,
@@ -40,6 +41,7 @@ const radio: ControlRenderer = ({ contract, value, onChange }) => <RadioGroupCon
 const file: ControlRenderer = ({ contract }) => <FileUploadControl contract={contract} />;
 const image: ControlRenderer = ({ contract, value, onChange }) => <ImageUploadControl contract={contract} {...ctl(value, onChange)} />;
 const address: ControlRenderer = ({ contract, value, onChange }) => <AddressControl contract={contract} {...ctl(value, onChange)} />;
+const company: ControlRenderer = ({ contract, value, onChange }) => <CompanyControl contract={contract} {...ctl(value, onChange)} />;
 const typeahead: ControlRenderer = ({ contract }) => <TypeaheadControl contract={contract} />;
 const multiline: ControlRenderer = ({ contract, value, onChange }) => <MultiLineTextControl contract={contract} {...ctl(value, onChange)} />;
 const richText: ControlRenderer = ({ contract }) => <RichTextControl contract={contract} />;
@@ -62,6 +64,7 @@ const DEFAULT_ENTRIES: Array<[ControlType, ControlRenderer]> = [
   ['fileUpload', file],
   ['imageUpload', image],
   ['address', address],
+  ['company', company],
   ['typeahead', typeahead],
   ['multilineText', multiline],
   ['richText', richText],
@@ -88,6 +91,7 @@ export const CONTROL_TYPE_LABELS: Partial<Record<ControlType, string>> = {
   fileUpload: 'File upload',
   imageUpload: 'Image / photo upload',
   address: 'Address (search & select)',
+  company: 'Company (search & select)',
   typeahead: 'Typeahead',
   multilineText: 'Multi-line text',
   richText: 'Rich text',
